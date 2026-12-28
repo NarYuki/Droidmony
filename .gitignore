@@ -1,0 +1,20 @@
+/build/
+/local.env
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+.DS_Store
+*.o
+# never: firmware, packages, keys, secrets
+*.zip
+*.img
+*.hap
+*.app
+*.apk
+*.jks
+*.pem
+*.key
+*.der
+*.tee/
