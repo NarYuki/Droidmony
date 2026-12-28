@@ -3,20 +3,20 @@
 # tools/licenses.sh compares the libraries with those Gradle really puts in.
 
 = Inside the app | アプリに含まれるもの
-Mesa|26.3.0-devel|MIT, BSD, BSL-1.0, CC0|Brian Paul, Intel, Red Hat, Valve, Google, Igalia, Collabora …|https://gitlab.freedesktop.org/mesa/mesa|mesa.txt|Turnip, zink, EGL and OpenGL ES: the drivers for the GPU. Changed for Droidmony|Turnip・zink・EGL・OpenGL ES。GPUのドライバ。改変あり
-OpenHarmony HUKS||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/security_huks|apache-2.0.txt|The key store. Changed for Droidmony|鍵の保管。改変あり
-OpenHarmony Drivers Peripheral||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_peripheral|apache-2.0.txt|PIN and user authentication. Changed for Droidmony|PINとユーザー認証。改変あり
-OpenHarmony Drivers Interface||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_interface|apache-2.0.txt|How HarmonyOS calls its drivers, with the headers of the audio driver|ドライバの呼び出し方の定義と、音声ドライバのヘッダー
-OpenHarmony HDF Core||BSD-3-Clause, Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_hdf_core|bsd-3-hdf.txt|The frame of the drivers and the tool that writes their calls|ドライバの枠組みと、呼び出し部分の生成ツール
-OpenHarmony C Utils, HiLog, User Auth Framework||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony|apache-2.0.txt|Headers|ヘッダー
-Bounds Checking Function||MulanPSL-2.0|Huawei Technologies Co., Ltd.|https://github.com/openharmony/third_party_bounds_checking_function|mulanpsl-2.0.txt|Headers|ヘッダー
-LLVM libc++, compiler-rt|15.0.7, NDK r29|Apache-2.0 WITH LLVM-exception|LLVM Project contributors|https://llvm.org|apache-2.0-llvm.txt|The C++ library and what the compiler adds|C++ライブラリ
-libstdc++||GPL-3.0 WITH GCC-exception-3.1|Free Software Foundation, Inc.|https://gcc.gnu.org/onlinedocs/libstdc++/|gpl-3.0-gcc-exception.txt|The C++ library Mesa is built with|Mesaのビルドに使うC++ライブラリ
-musl||MIT|Rich Felker, et al.|https://musl.libc.org|musl.txt|Headers of the C library|Cライブラリのヘッダー
-Linux||GPL-2.0 WITH Linux-syscall-note|Linus Torvalds and others|https://www.kernel.org|gpl-2.0-syscall-note.txt|Headers of the kernel and of the Adreno driver|カーネルとAdrenoドライバのヘッダー
-Vulkan Headers||Apache-2.0|The Khronos Group Inc.|https://github.com/KhronosGroup/Vulkan-Headers|apache-2.0.txt|Headers|ヘッダー
-Material Symbols||Apache-2.0|Google LLC|https://github.com/google/material-design-icons|apache-2.0.txt|The icons on the pages|画面のアイコン
-Android robot||CC-BY-3.0|Google LLC|https://developer.android.com/distribute/marketing-tools/brand-guidelines|cc-by-3.0.txt|In the app icon, changed. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.|アプリのアイコンに改変して使用。Androidロボットは、Googleが作成・共有した作品を複製または変更したもので、クリエイティブ・コモンズ 表示3.0に従って使用しています。
+Mesa|26.3.0-devel|MIT, BSD, BSL-1.0, CC0|Brian Paul, Intel, Red Hat, Valve, Google, Igalia, Collabora …|https://gitlab.freedesktop.org/mesa/mesa|mesa.txt|Turnip, zink, EGL and OpenGL ES: the drivers for the GPU. Changed for Droidmony|HarmonyOSの画面をGPUで描画するドライバです。Turnip、zink、EGL、OpenGL ESを、Droidmony用に変更して使っています。
+OpenHarmony HUKS||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/security_huks|apache-2.0.txt|The key store. Changed for Droidmony|HarmonyOSの鍵を保管する部品です。Droidmony用に変更して使っています。
+OpenHarmony Drivers Peripheral||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_peripheral|apache-2.0.txt|PIN and user authentication. Changed for Droidmony|PINとユーザー認証を処理する部品です。Droidmony用に変更して使っています。
+OpenHarmony Drivers Interface||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_interface|apache-2.0.txt|How HarmonyOS calls its drivers, with the headers of the audio driver|HarmonyOSがドライバを呼び出す方法の定義です。音声ドライバのヘッダーも使っています。
+OpenHarmony HDF Core||BSD-3-Clause, Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_hdf_core|bsd-3-hdf.txt|The frame of the drivers and the tool that writes their calls|HarmonyOSのドライバの土台です。ドライバを呼び出すコードの生成ツールも使っています。
+OpenHarmony C Utils, HiLog, User Auth Framework||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony|apache-2.0.txt|Headers|HarmonyOS用の部品をビルドするときに、ヘッダーを使っています。
+Bounds Checking Function||MulanPSL-2.0|Huawei Technologies Co., Ltd.|https://github.com/openharmony/third_party_bounds_checking_function|mulanpsl-2.0.txt|Headers|HarmonyOS用の部品をビルドするときに、ヘッダーを使っています。
+LLVM libc++, compiler-rt|15.0.7, NDK r29|Apache-2.0 WITH LLVM-exception|LLVM Project contributors|https://llvm.org|apache-2.0-llvm.txt|The C++ library and what the compiler adds|C++の標準ライブラリと、コンパイラが使う補助ライブラリです。
+libstdc++||GPL-3.0 WITH GCC-exception-3.1|Free Software Foundation, Inc.|https://gcc.gnu.org/onlinedocs/libstdc++/|gpl-3.0-gcc-exception.txt|The C++ library Mesa is built with|Mesaのビルドに使っているC++の標準ライブラリです。
+musl||MIT|Rich Felker, et al.|https://musl.libc.org|musl.txt|Headers of the C library|C言語の標準ライブラリです。ビルドするときに、ヘッダーを使っています。
+Linux||GPL-2.0 WITH Linux-syscall-note|Linus Torvalds and others|https://www.kernel.org|gpl-2.0-syscall-note.txt|Headers of the kernel and of the Adreno driver|ビルドするときに、LinuxカーネルとAdrenoドライバのヘッダーを使っています。
+Vulkan Headers||Apache-2.0|The Khronos Group Inc.|https://github.com/KhronosGroup/Vulkan-Headers|apache-2.0.txt|Headers|ビルドするときに、Vulkanのヘッダーを使っています。
+Material Symbols||Apache-2.0|Google LLC|https://github.com/google/material-design-icons|apache-2.0.txt|The icons on the pages|Droidmonyの画面に表示しているアイコンです。
+Android robot||CC-BY-3.0|Google LLC|https://developer.android.com/distribute/marketing-tools/brand-guidelines|cc-by-3.0.txt|In the app icon, changed. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.|Droidmonyのアイコンに、変更を加えて使っています。Androidロボットは、Googleが作成・共有した作品を複製または変更したもので、クリエイティブ・コモンズ 表示3.0に従って使用しています。
 
 = Libraries | ライブラリ
 AndroidX Compose Animation|1.13.1|Apache-2.0|The Android Open Source Project|https://developer.android.com/jetpack/androidx|apache-2.0.txt|androidx.compose.animation: animation, animation-core|androidx.compose.animation: animation, animation-core

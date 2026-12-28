@@ -19,8 +19,8 @@ private fun text(c: Context, f: String) = c.assets.open("licenses/$f").use { it.
 private var read: List<Parts>? = null
 private fun parts(c: Context) = read ?: Licences.read(text(c, "list.txt")).also { read = it }
 private fun droidmony(ja: Boolean) = Part("Droidmony", "", "AGPL-3.0", "NarYuki", SOURCE, "agpl-3.0.txt", "", "").let { if (ja) it.copy(ja = OWN_JA) else it.copy(en = OWN) }
-private const val OWN = "Free software: you may pass it on and change it under the terms of the GNU Affero General Public License, version 3. It comes without any warranty."
-private const val OWN_JA = "GNU Affero General Public License バージョン3の条件で、自由に再配布・改変できるフリーソフトウェアです。いかなる保証もありません。"
+private const val OWN = "Droidmony is open source software, released under the GNU Affero General Public License v3.0. You may use, change and share it under the terms of that license. It comes without any warranty."
+private const val OWN_JA = "Droidmonyは、GNU Affero General Public License v3.0のもとで公開しているオープンソースソフトウェアです。ライセンスの条件に従って、自由に使用、改変、再配布できます。動作についての保証はありません。"
 private fun web(c: Context, url: String) { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: android.content.ActivityNotFoundException) {} }
 
 /** Droidmony's own licence, and everything in it that others made. */
