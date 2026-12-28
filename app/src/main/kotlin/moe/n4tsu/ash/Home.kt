@@ -28,6 +28,10 @@ class Home : ComponentActivity() {
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); page(i) }
     /** From the notification: to the work that goes on. */
     private var wanted by mutableStateOf<String?>(null); private fun page(i: android.content.Intent) { if (i.getStringExtra("page") == "jobs") { i.removeExtra("page"); wanted = Installer.jobs.firstOrNull { it.big }?.let { "job/${it.number}" } }; i.getStringExtra("route")?.takeIf { Regex("device/[a-z0-9-]+(/[a-z]+)?").matches(it) }?.let { i.removeExtra("route"); wanted = it } }
+    /** Sees the window's touches before the pages do; true: they are not for the pages (Practice.kt). */
+    var first: ((android.view.MotionEvent) -> Boolean)? = null; private var away = false
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { val mine = first?.invoke(e) == true; if (!mine) { away = false; return super.dispatchTouchEvent(e) }
+        if (!away) { away = true; val c = android.view.MotionEvent.obtain(e); c.action = android.view.MotionEvent.ACTION_CANCEL; super.dispatchTouchEvent(c); c.recycle() }; return true }
     private var front by mutableStateOf(false)
     override fun onStart() { super.onStart(); front = true }
     override fun onStop() { super.onStop(); front = false }
@@ -53,7 +57,7 @@ class Home : ComponentActivity() {
                     w[0] == "new" -> CreatePage(live.device(id), back) { j -> back(); open("job/${j.number}") }
                     w[0] == "job" -> { val j = Installer.jobs.firstOrNull { "${it.number}" == id }; if (j == null) LaunchedEffect(Unit) { if (stack.last() == st.last()) back() } else JobPage(j, back) { r -> back(); open(r) } }
                     d == null -> LaunchedEffect(live.devices) { if (live.devices.isNotEmpty() && stack.last() == st.last()) { while (stack.size > 1) stack.removeAt(stack.size - 1) } }
-                    else -> when (w.getOrNull(2)) { null -> DevicePage(d, back, open); "speed" -> SpeedPage(d, back); "net" -> NetPage(d, back); "apps" -> AppsPage(d, back); "logs" -> LogsPage(d, back); "files" -> FilesPage(d, back); "system" -> SystemPage(d, back) { open("device/$id/$it") }; "para" -> ParametersPage(d, back); "shell" -> ShellPage(d, back) } } } }
+                    else -> when (w.getOrNull(2)) { null -> DevicePage(d, back, open); "speed" -> SpeedPage(d, back); "net" -> NetPage(d, back); "apps" -> AppsPage(d, back); "logs" -> LogsPage(d, back); "files" -> FilesPage(d, back); "about" -> AboutPage(d, back); "system" -> SystemPage(d, back) { open("device/$id/$it") }; "para" -> ParametersPage(d, back); "shell" -> ShellPage(d, back) } } } }
         }
     }
 

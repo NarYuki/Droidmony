@@ -37,16 +37,17 @@ fun askWifi(h: Home?) = h?.ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifes
 /** Droidmony's own setup, before the first container: what the phone is, the two limits that would stop HarmonyOS, and what it may use. `first`: nobody has been through it yet. */
 @Composable fun SetupPage(first: Boolean, close: () -> Unit, create: (() -> Unit)?) {
     val c = LocalContext.current; val l = LocalLive.current; val home = androidx.activity.compose.LocalActivity.current as? Home; val v = rememberLeave()
-    val steps = listOf("hello", "phone", "battery", "processes", "allow", "done"); var step by rememberSaveable { mutableIntStateOf(0) }; val at = steps[step]; val on = { if (step < steps.lastIndex) step++ }; BackHandler(step > 0) { step-- }
-    val todo = at == "battery" && !v.battery || at == "processes" && !v.processes
-    Steps(step - 1, steps.size - 1, if (first) null else close, if (step > 0) ({ step-- }) else null, if (todo) on else null, { h -> when {
+    val steps = listOf("hello", "phone", "battery", "processes", "allow", "swipe", "done"); var step by rememberSaveable { mutableIntStateOf(0) }; var tried by rememberSaveable { mutableStateOf(false) }; val at = steps[step]; var way by remember { mutableStateOf(Store.app(c)[Settings.MENU]) }; val practice = rememberPractice(at == "swipe", way) { tried = true }; val on = { if (step < steps.lastIndex) step++ }; BackHandler(step > 0) { step-- }
+    val todo = at == "battery" && !v.battery || at == "processes" && !v.processes || at == "swipe" && !tried
+    Box(Modifier.fillMaxSize()) { Steps(step - 1, steps.size - 1, if (first) null else close, if (step > 0) ({ step-- }) else null, if (todo) on else null, { h -> when {
         at == "hello" -> Onward(t("Begin", "はじめる"), h) { on() }
         at == "battery" && todo -> Onward(t("Lift the limit", "制限を外す"), h, R.drawable.ic_battery_full) { Limits.openBattery(c) }
         at == "processes" && todo -> ProcessButton(v, h)
+        at == "swipe" -> Onward(t("Next", "次へ"), h, enabled = tried) { on() }
         at == "done" -> if (create != null) Onward(t("Create a container", "コンテナを作成"), h, R.drawable.ic_add) { create() } else Onward(t("Done", "完了"), h) { close() }
         else -> Onward(t("Next", "次へ"), h) { on() } } }) { i -> when (steps[i + 1]) {
         "hello" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(32.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Box(Modifier.size(176.dp).clip(CircleShape).background(Color(0xffd3e3fd)), Alignment.Center) { Image(painterResource(R.drawable.front), null, Modifier.requiredSize(264.dp)) }
+            Logo(176.dp)
             Text(t("Welcome to Droidmony", "Droidmonyへようこそ"), style = MaterialTheme.typography.headlineLargeEmphasized, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         "phone" -> { val room = Firmware.room("phone").first; val much = l.free == 0L || l.free > room; Question(R.drawable.ic_phone_android, t("Requirements", "動作要件"), t("What it takes to run HarmonyOS.", "HarmonyOSを動かすために必要な条件です。")) {
             Group { line(R.drawable.ic_memory, l.t("Chip", "チップ"), listOf(Build.SOC_MANUFACTURER.replace("QTI", "Qualcomm"), Build.SOC_MODEL).filter { it != Build.UNKNOWN }.joinToString(" ").ifEmpty { "—" } + l.t(" · needs Snapdragon", "（必要: Snapdragon）")) { State(Limits.snapdragon) }; line(R.drawable.ic_settings, "Android", Build.VERSION.RELEASE + l.t(" · needs 12 or newer", "（必要: 12以上）")) { State(true) }; line(R.drawable.ic_terminal, l.t("Kernel", "カーネル"), Limits.kernel.substringBefore('-') + l.t(" · needs 4.19 or newer", "（必要: 4.19以上）")) { State(Limits.kernelGood) }; line(R.drawable.ic_storage, l.t("Free space", "空き容量"), Meter.size(l.free) + l.t(" · needs ${Meter.size(room)}", "（必要: ${Meter.size(room)}以上）")) { State(much) } }
@@ -61,16 +62,17 @@ fun askWifi(h: Home?) = h?.ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifes
             tap(R.drawable.ic_notifications, l.t("Notifications", "通知"), l.t("Progress of a download, and a running container", "ダウンロードの進み具合と、動作中のコンテナを表示します"), end = { Mark(v.note) }) { askNotes(home) }
             tap(R.drawable.ic_camera, l.t("Camera and microphone", "カメラとマイク"), l.t("For the apps inside HarmonyOS", "HarmonyOSのアプリで撮影や録音に使います"), end = { Mark(v.media) }) { askMedia(home) }
             tap(R.drawable.ic_wifi, l.t("Location", "位置情報"), l.t("Only for the name of the Wi-Fi, which Android tells no app without", "Wi-Fiの名前を知るためだけに使います"), end = { Mark(v.wifi) }) { askWifi(home) } } }
+        "swipe" -> PracticePage(practice, tried, way) { Store.app(c, Settings.MENU, it); way = it; tried = false }
         else -> { val all = v.battery && v.processes; Question(if (all) R.drawable.ic_check_circle else R.drawable.ic_warning, if (all) t("All is ready", "準備ができました") else t("A limit is still on", "制限が残っています"), if (all) t("Next comes a container: one HarmonyOS of its own.", "HarmonyOSを入れるコンテナを作りましょう。") else t("Android can stop HarmonyOS while a limit is on. Tap a limit to lift it.", "制限があると、HarmonyOSが途中で止まることがあります。項目を押すと、制限を外す画面に戻ります。")) { Group {
             tap(R.drawable.ic_battery_full, l.t("Battery limit", "電池の制限"), if (v.battery) l.t("No limit", "制限なし") else l.t("Limited", "制限されています"), end = { State(v.battery) }) { step = steps.indexOf("battery") }
             tap(R.drawable.ic_account_tree, l.t("Limit on processes", "プロセス数の制限"), if (v.processes) l.t("No limit", "制限なし") else l.t("Limited", "制限されています"), end = { State(v.processes) }) { step = steps.indexOf("processes") } }
             if (create != null) TextButton(close, modifier = Modifier.align(Alignment.CenterHorizontally), shapes = ButtonDefaults.shapes()) { Text(t("Create one later", "あとで作成する")) } } }
-    } }
+    } }; practice?.let { PracticeMenu(it) } }
 }
 @Composable private fun State(good: Boolean) = Sign(if (good) R.drawable.ic_check_circle else R.drawable.ic_warning, null, tint = if (good) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
 private fun Rows.line(icon: Int, title: String, below: String, end: (@Composable () -> Unit)? = null) = row { s -> SegmentedListItem(s, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright), leadingContent = { Sign(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant) }, supportingContent = { Text(below) }, trailingContent = end) { Text(title) } }
 /** How one of the limits stands, large. */
-@Composable private fun Standing(good: Boolean, yes: String, no: String, below: String) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(36.dp), if (good) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceBright) { Box(Modifier.padding(24.dp)) { Head(if (good) yes else no, below, { Art(if (good) R.drawable.ic_check_circle else R.drawable.ic_lock, 56.dp, good) }) } }
+@Composable fun Standing(good: Boolean, yes: String, no: String, below: String, icon: Int = R.drawable.ic_lock) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(36.dp), if (good) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceBright) { Box(Modifier.padding(24.dp)) { Head(if (good) yes else no, below, { Art(if (good) R.drawable.ic_check_circle else icon, 56.dp, good) }) } }
 
 fun Rows.maker(l: Live, go: () -> Unit) = if (Limits.samsung) tap(R.drawable.ic_bolt, l.t("Never auto sleeping apps", "自動でスリープしないアプリ"), l.t("Add Droidmony to the list", "一覧にDroidmonyを追加します"), onClick = go) else tap(R.drawable.ic_bolt, l.t("Background autostart", "バックグラウンドでの自動起動"), l.t("Switch it on for Droidmony", "一覧のDroidmonyをオンにします"), onClick = go)
 

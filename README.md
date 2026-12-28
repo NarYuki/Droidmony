@@ -27,7 +27,7 @@ Droidmony starts HUAWEI's own HarmonyOS 7 on your Android phone. Its programs ru
 - **In step with your phone.** Network, SIM status, battery, clock and time zone follow Android.
 - **Install `.hap` apps.** Unsigned ones too: Droidmony signs them on the phone.
 - **Change what is inside.** Edit the model and serial number, open a root shell, read the logs, or start HUAWEI's own recovery.
-- **Three-finger menu.** Swipe down for the on-screen PC keyboard, the performance overlay and power options.
+- **Three-finger menu.** Swipe down for the on-screen PC keyboard, the performance overlay and power options. A button on the screen can open it too.
 
 ## How it works
 
@@ -50,6 +50,10 @@ Android 12 and Linux 4.19 or newer are needed. Making a container needs 13 GB of
 
 - AppGallery cannot download apps, because it only trusts HUAWEI's own hardware. Signing in with a HUAWEI ID works.
 - No calls, SMS, Bluetooth, location or NFC.
+
+## Taking part
+
+Faults, requests and reports on phones are welcome as [issues](https://github.com/NarYuki/Droidmony/issues/new/choose), questions in the [discussions](https://github.com/NarYuki/Droidmony/discussions). [CONTRIBUTING.md](CONTRIBUTING.md) says how, also for pull requests. Please report security problems [in private](SECURITY.md).
 
 ## Legal
 

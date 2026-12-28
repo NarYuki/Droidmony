@@ -82,9 +82,9 @@ object Installer {
             at(1); var seen = 0L; var then = System.nanoTime(); var pace = 0.0
             Firmware.unpack(s, pack, part, { n -> if (stop) throw Stopped(); val t = System.nanoTime(); if (t - then > 700_000_000L) { val v = (n - seen) / ((t - then) / 1e9); pace = if (pace == 0.0) v else pace * .8 + v * .2; seen = n; then = t; val v2 = pace; main.post { speed = v2.toLong(); left = if (v2 > 1) ((pack.packed - n) / v2).toLong() else null }; on(n.toFloat() / pack.packed, "${Meter.size(n)} / ${Meter.size(pack.packed)}") } }) { n, f -> rest(); now = hands.submit { take(n, f) } }
             main.post { speed = 0; left = null }; at(2); while (now?.isDone == false) { on(null, what); Thread.sleep(300) }; rest(); hands.shutdown(); if (!File(part, "recovery/bin/updater").exists()) log("no recovery program")
-            at(3); val k = pack.offer?.kind ?: Firmware.kind(root); val mine = { java.util.zip.GZIPInputStream(c.assets.open("msh.bin").buffered()) }; Firmware.adjust(root, k, mine).forEach { log(it) }; mine().use { Firmware.lay(it, "recovery", File(part, "recovery")) }
+            at(3); val k = pack.offer?.kind ?: Firmware.kind(root); val mine = { java.util.zip.GZIPInputStream(c.assets.open("msh.bin").buffered()) }; Firmware.adjust(part, k, mine).forEach { log(it) }; mine().use { Firmware.lay(it, "recovery", File(part, "recovery")) }
             at(4); Chip.provision(File(root, "dev/msh_tee"))
-            at(5); val conf = Fleet.adopt("", k, name); conf[Fleet.VERSION] = pack.offer?.version ?: pack.version; conf[Fleet.MODEL] = pack.offer?.name ?: pack.model.substringBefore(';'); val to = Store.folder(c, id); if (!part.renameTo(to)) throw IOException("$to"); Store.write(Store.confFile(c, id), conf.toString())
+            at(5); val conf = Fleet.adopt("", k, name); conf[Fleet.VERSION] = pack.offer?.version ?: pack.version; conf[Fleet.MODEL] = pack.offer?.name ?: pack.model.substringBefore(';'); val r = born(c, k, if (net) "net" else "file"); r[Record.VERSION] = conf[Fleet.VERSION]; r[Record.MODEL] = conf[Fleet.MODEL]; r[Record.PACKAGE] = pack.version; r[Record.CODES] = pack.model; r[Record.SOURCE] = pack.offer?.id ?: from.name; r[Record.SIZE] = "${pack.size}"; Record.write(part, r); val to = Store.folder(c, id); if (!part.renameTo(to)) throw IOException("$to"); Store.write(Store.confFile(c, id), conf.toString())
         }
     }
     private fun Job.log(t: String) { main.post { log.add(t) } }
@@ -115,7 +115,9 @@ object Installer {
             if (data) { val was = free(c); val full = need - (400L shl 20); val t = java.util.Timer(true); t.schedule(object : java.util.TimerTask() { override fun run() { try { val n = was - free(c); on(if (full > 0) (n.toFloat() / full).coerceIn(0f, .99f) else null, "${Meter.size(n.coerceAtLeast(0))} / ${Meter.size(full)}") } catch (e: Stopped) { cancel() } } }, 500, 500)
                 try { reach(File(mine, "root/data")); copy(File(mine, "root/data"), root); File(root, "dev").mkdirs(); copy(File(mine, "root/dev/msh_tee"), File(root, "dev")) } finally { t.cancel() } }
             else { on(null, ""); File(root, "data").mkdirs(); File(root, "dev").mkdirs(); File(root, ".fake/proc/dsmm/developer").delete(); Chip.provision(File(root, "dev/msh_tee")); for (n in listOf("dev/bus/usb/001")) File(root, n).mkdirs() }
-            at(4); val conf = Fleet.beside(Device(from.id, Store.conf(c, from.id)), name); val to = Store.folder(c, id); if (!part.renameTo(to)) throw IOException("$to"); Store.write(Store.confFile(c, id), conf.toString())
+            at(4); val conf = Fleet.beside(Device(from.id, Store.conf(c, from.id)), name)
+            // its files are those of the container it is built on, and so is their state
+            val r = born(c, conf[Settings.KIND], if (data) "copy" else "shared"); val b = Record.read(source); r[Record.FROM] = from.id; for (k in listOf(Record.LEVEL, Record.PARTS, Record.APP, Record.VERSION, Record.MODEL, Record.PACKAGE, Record.CODES, Record.SOURCE, Record.SIZE)) r[k] = b[k]; for (n in listOf("laid", "original")) File(source, n).let { if (it.exists()) copy(it, part) }; Record.write(part, r); val to = Store.folder(c, id); if (!part.renameTo(to)) throw IOException("$to"); Store.write(Store.confFile(c, id), conf.toString())
         }
     }
 
@@ -148,10 +150,32 @@ object Installer {
     }
     private val untrusted = Regex("signature|not trusted|pkcs7|provision|unauthorized|certificate|95682(5[7-9]|6[0-6])|956832[0-9]", RegexOption.IGNORE_CASE); private val other = Regex("9568332|sign info inconsistent", RegexOption.IGNORE_CASE)
     private fun keys(c: Context) = Signer.keys(File(c.filesDir, "devices/sign")); private fun security(c: Context, id: String) = File(Store.root(c, id), "system/etc/security")
-    /** Before HarmonyOS starts: msh's programs in the container become those of this app, and HarmonyOS learns whose apps it takes. */
-    @JvmStatic fun before(c: Context, id: String, pc: Boolean) {
-        try { val now = c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime.toString(); val f = File(Store.folder(c, id), "msh.version"); if ((if (f.isFile) f.readText() else "") != now) { Firmware.renew(Store.root(c, id), if (pc) "pc" else "phone") { java.util.zip.GZIPInputStream(c.assets.open("msh.bin").buffered(1 shl 16), 1 shl 16) }; Store.write(f, now) } } catch (e: Exception) { android.util.Log.w("msh", "renew", e) }
-        try { Signer.trust(security(c, id), keys(c)) } catch (e: Exception) { android.util.Log.w("msh", "trust", e) } }
+    // ---- what a container is made of, and bringing it up to date (shared/.../Upgrade.kt) ----
+    fun version(c: Context): String { val p = c.packageManager.getPackageInfo(c.packageName, 0); return "${p.versionName} (${p.longVersionCode})" }
+    private fun archive(c: Context) = java.util.zip.GZIPInputStream(c.assets.open("msh.bin").buffered(1 shl 16), 1 shl 16)
+    @Volatile private var hash: String? = null
+    /** The name of the files this app lays into containers. */
+    fun parts(c: Context): String = hash ?: java.security.MessageDigest.getInstance("SHA-256").let { m -> c.assets.open("msh.bin").use { i -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; m.update(b, 0, k) } }; m.digest().take(8).joinToString("") { "%02x".format(it) } }.also { hash = it }
+    private fun born(c: Context, kind: String, way: String): Settings { val r = Settings(); val app = version(c); r[Record.MADE] = "${System.currentTimeMillis()}"; r[Record.MADE_APP] = app; r[Record.MADE_LEVEL] = "${Upgrade.LEVEL}"; r[Record.MADE_PARTS] = parts(c); r[Record.ANDROID] = "${android.os.Build.VERSION.RELEASE} (${android.os.Build.VERSION.SDK_INT})"; r[Record.KERNEL] = Os.uname().release; r[Record.WAY] = way; r[Record.KIND] = kind
+        r[Record.LEVEL] = "${Upgrade.LEVEL}"; r[Record.PARTS] = parts(c); r[Record.APP] = app; return r }
+    /** Whether the next start brings this container, or the one it is built on, up to date. */
+    fun due(c: Context, d: Device) = listOfNotNull(d.id, d.base).any { Upgrade.due(Record.read(Store.folder(c, it)), parts(c)) }
+    /** How far an upgrade is: the container (this one, or the one it is built on), the part, files done and in all, the whole from 0 to 1. */
+    fun interface Eye { fun see(name: String, part: Upgrade.Part, done: Int, of: Int, whole: Float) }
+    /** What went wrong, in words, out of what the system said (Record.FAILED keeps that). */
+    fun cause(m: String, ja: Boolean) = when { "ENOSPC" in m || "No space" in m -> if (ja) "Androidの空き容量が足りません。200 MB以上の空きを作ってから、もう一度試してください。" else "Android has too little free space. Make room for at least 200 MB, then try again."
+        "ENOENT" in m || "NoSuchFile" in m -> if (ja) "コンテナに必要なファイルが見つかりません。" else "A file the container needs is missing."; "cut off" in m || "ZipException" in m || "gzip" in m -> if (ja) "Droidmonyに含まれる更新用のファイルを読み込めません。Droidmonyをインストールし直してください。" else "The files Droidmony brings cannot be read. Install Droidmony again."; else -> if (ja) "更新の途中でエラーが発生しました。" else "An error came up during the upgrade." }
+    fun plain(c: Context, m: String) = m.replace(c.filesDir.path + "/", "")
+    /** Before HarmonyOS starts: the container becomes what this app expects, first the one it is built on; and HarmonyOS learns whose apps it takes. Gives what is to be told if it must not start. */
+    @JvmStatic fun before(c: Context, id: String, conf: Settings, eye: Eye): Refusal? { val ja = Store.japanese(c); val app = version(c)
+        try { val all = listOfNotNull(conf[Settings.BASE].ifEmpty { null }, id).filter { Upgrade.due(Record.read(Store.folder(c, it)), parts(c)) }
+            all.forEachIndexed { k, x -> val dir = Store.folder(c, x); val name = Store.conf(c, x)[Settings.NAME].ifEmpty { x }; if (free(c) < 200L shl 20) throw IOException("No space left")
+                Upgrade.run(Upgrade.Box(dir, conf[Settings.KIND], Store.confFile(c, x)), File(c.filesDir, "devices/$x.backup"), app, parts(c), System.currentTimeMillis(), ear = { p, n, of -> eye.see(name, p, n, of, (k + p.whole(n, of)) / all.size) }) { archive(c) }; android.util.Log.i("msh", "$x upgraded") }
+        } catch (e: Upgrade.Newer) { val a = e.app.substringBefore(' '); val b = app.substringBefore(' ')
+            return if (ja) Refusal("Droidmonyの更新が必要です", "このコンテナはDroidmony ${a}で使われていたため、現在のDroidmony ${b}では起動できません。\n\nDroidmonyを${a}以降に更新してから、もう一度起動してください。", null, null, false) else Refusal("Droidmony needs an update", "This container was used with Droidmony $a. The Droidmony installed now, $b, cannot start it.\n\nUpdate Droidmony to $a or later, then start it again.", null, null, false)
+        } catch (e: Exception) { android.util.Log.w("msh", "upgrade", e); val m = e.message ?: "$e"
+            return if (ja) Refusal("コンテナを更新できませんでした", "HarmonyOSの起動を中止しました。アプリとデータはそのまま残っています。\n\n「もう一度試す」を押すと、更新を最初からやり直します。", cause(m, true), plain(c, m), true) else Refusal("The container could not be upgraded", "HarmonyOS was not started. Its apps and data are still there.\n\n“Try again” starts the upgrade from the beginning.", cause(m, false), plain(c, m), true) }
+        try { Signer.trust(security(c, id), keys(c)) } catch (e: Exception) { android.util.Log.w("msh", "trust", e) }; return null }
 
     class App(val bundle: String)
     fun apps(c: Context, id: String): Pair<List<App>, String> { val a = Store.shell(c, id, "bm dump -a", 20); val l = a.text.lines().map { it.trim() }.filter { Regex("[A-Za-z][\\w]*(\\.[\\w-]+)+").matches(it) }.distinct().sorted().map { App(it) }; return l to if (l.isEmpty()) a.text.take(300).ifEmpty { "bm: ${a.code}" } else "" }

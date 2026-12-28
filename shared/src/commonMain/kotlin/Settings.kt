@@ -35,13 +35,17 @@ class Settings(text: String = "") {
         /** How rich HarmonyOS draws glass: 0 all of it, 1 less, 2 the least, "firmware" what this model has of itself. */
         const val GLASS = "glass"
         const val HDR = "hdr"
+        /** HarmonyOS' own log is written to a file all the time (Journal.kt). */
+        const val JOURNAL = "log.all"
         const val NET = "net.mode"; const val WIFI = "net.wifi"
         // of the app itself
         const val LAST = "last"; const val AUTOSTART = "start.auto"; const val SETUP = "setup"
+        /** What opens the menu over HarmonyOS: "swipe" (three fingers), "button" (on the screen), "both". */
+        const val MENU = "menu"
 
         val DEFAULTS = mapOf(
             KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "600", FULL to "1", VOLUME to "1",
-            OVERLAY to "0", GLASS to "0", HDR to "0", NET to "auto", AUTOSTART to "0",
+            OVERLAY to "0", GLASS to "0", HDR to "0", JOURNAL to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe",
         )
     }
 }

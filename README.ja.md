@@ -27,7 +27,7 @@ Droidmonyは、HUAWEI純正のHarmonyOS 7をAndroidスマホで起動します�
 - **Androidと連動。** ネットワーク、SIMの状態、電池、時計、タイムゾーンはAndroidに合わせて変わります。
 - **`.hap` をインストール。** 未署名でも、Droidmonyがスマホ上で署名して入れます。
 - **システムの編集。** 型番やシリアル番号を変えたり、rootシェルやログ、HUAWEI純正のリカバリーを開いたりできます。
-- **3本指メニュー。** 上からスワイプすると、PC配列のキーボード、パフォーマンス表示、電源メニューが出ます。
+- **3本指メニュー。** 上からスワイプすると、PC配列のキーボード、パフォーマンス表示、電源メニューが出ます。画面上のボタンでも開けます。
 
 ## 仕組み
 
@@ -50,6 +50,10 @@ Android 12以降、カーネル4.19以上が必要です。コンテナの作成
 
 - AppGalleryからはアプリをダウンロードできません。HUAWEIの実機しか信用しない仕組みのためです。HUAWEI IDのログインはできます。
 - 通話、SMS、Bluetooth、位置情報、NFCは使えません。
+
+## 参加する
+
+不具合、要望、スマホでの動作報告は[issue](https://github.com/NarYuki/Droidmony/issues/new/choose)へ、質問は[Discussions](https://github.com/NarYuki/Droidmony/discussions)へお願いします。プルリクエストの送り方は[CONTRIBUTING.ja.md](CONTRIBUTING.ja.md)にあります。脆弱性は[非公開で報告](SECURITY.md#セキュリティ)してください。
 
 ## 権利表記
 

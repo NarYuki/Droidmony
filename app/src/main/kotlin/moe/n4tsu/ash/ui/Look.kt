@@ -36,6 +36,8 @@ val LocalLive = staticCompositionLocalOf<Live> { error("no Live") }
 
 @Composable fun Sign(id: Int, label: String? = null, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) = Icon(painterResource(id), label, modifier, tint)
 
+/** Droidmony's own icon, round as on the home screen. */
+@Composable fun Logo(size: Dp) = Box(Modifier.size(size).clip(CircleShape).background(Color(0xffd3e3fd)), Alignment.Center) { androidx.compose.foundation.Image(painterResource(R.drawable.front), null, Modifier.requiredSize(size * 1.5f)) }
 /** The device's picture: a circle, in the strong colour while it runs. */
 @Composable fun Face(pc: Boolean, awake: Boolean, size: Dp = 64.dp, modifier: Modifier = Modifier) {
     val back by animateColorAsState2(if (awake) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer); val fore by animateColorAsState2(if (awake) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer)
@@ -49,7 +51,7 @@ val LocalLive = staticCompositionLocalOf<Live> { error("no Live") }
     val l = LocalLive.current; val s = l.states[d.id]; val g = l.stage(d.id); val shows = awake && s?.asleep != true && g != droidmony.Stage.STOPPING && g.ordinal >= droidmony.Stage.PICTURE.ordinal && g != droidmony.Stage.RECOVERY; val size = if (shows) screenSize() else null
     val p = picture; Box(if (p == null && size == null) Modifier.width(96.dp) else Modifier.size(96.dp), Alignment.Center) { if (p == null && size == null) Face(d.pc, awake) else DeviceFrame(p, d.pc, !awake || s?.asleep == true, size) } }
 /** The head of a card: a circle, and right of it what it is and how it stands. */
-@Composable fun Head(title: String, below: String, circle: @Composable () -> Unit, end: (@Composable () -> Unit)? = null) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { circle(); Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text(title, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis); if (below.isNotEmpty()) Text(below, style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = .8f), maxLines = 4, overflow = TextOverflow.Ellipsis) }; end?.invoke() }
+@Composable fun Head(title: String, below: String, circle: @Composable () -> Unit, end: (@Composable () -> Unit)? = null) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { circle(); Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text(title, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis); if (below.isNotEmpty()) Text(below, style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = .8f), maxLines = 8, overflow = TextOverflow.Ellipsis) }; end?.invoke() }
 /** How far something is, around its percentage. */
 @Composable fun Ring(whole: Float, size: Dp) { val p by animateFloatAsState(whole, WavyProgressIndicatorDefaults.ProgressAnimationSpec, label = "ring"); val d = androidx.compose.ui.platform.LocalDensity.current; val line = remember(d, size) { with(d) { androidx.compose.ui.graphics.drawscope.Stroke((size / 15).toPx(), cap = StrokeCap.Round) } }
     Box(Modifier.size(size), Alignment.Center) { CircularWavyProgressIndicator({ p }, Modifier.fillMaxSize(), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = .2f), line, line, wavelength = size / 4); Text("${(whole * 100).toInt()}%", style = if (size > 80.dp) MaterialTheme.typography.headlineSmallEmphasized else MaterialTheme.typography.labelLargeEmphasized) } }
@@ -139,3 +141,6 @@ fun Rows.edit(icon: Int?, title: String, value: String, hint: String = "", numbe
 fun Modifier.graphicsLayerPulled(p: () -> Float) = graphicsLayer { val k = p(); val s = 1f - .08f * k; scaleX = s; scaleY = s; if (k > 0f) { shape = RoundedCornerShape((32 * k).dp); clip = true } }
 /** The arrow of a list, turned to where the page comes from. */
 fun Modifier.turned() = rotate(-90f)
+/** A round button with its name below; without `tap` only its picture. */
+@Composable fun Quick(icon: Int, name: String, on: Boolean = false, tap: (() -> Unit)? = null) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) { val s = MaterialTheme.colorScheme; val m = Modifier.size(56.dp); val back = if (on) s.primary else s.primaryContainer; val fore = if (on) s.onPrimary else s.onPrimaryContainer; val face = @Composable { Box(contentAlignment = Alignment.Center) { Sign(icon, name, Modifier.size(26.dp)) } }
+    if (tap != null) Surface(tap, m, shape = CircleShape, color = back, contentColor = fore, content = face) else Surface(m, CircleShape, back, fore, content = face); Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1) }

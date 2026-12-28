@@ -17,8 +17,10 @@ import kotlinx.coroutines.*
     val sizes by produceState(emptyMap<String, Long>(), l.devices.map { it.id }) { val m = LinkedHashMap<String, Long>(); for (d in l.devices) { m[d.id] = withContext(Dispatchers.IO) { Installer.size(c, Store.folder(c, d.id)) }; value = LinkedHashMap(m) } }
     val own = remember { Limits.maker(c) }; val yes = allowed(true); val no = allowed(false)
     Page(t("Settings", "設定"), null, large = true) { p -> Column(p) {
-        Surface(Modifier.fillMaxWidth(), RoundedCornerShape(36.dp), MaterialTheme.colorScheme.primaryContainer) { Box(Modifier.padding(24.dp)) { Head("Droidmony", t("Version $v", "バージョン $v"), { Face(false, true) }) } }
+        Surface(Modifier.fillMaxWidth(), RoundedCornerShape(36.dp), MaterialTheme.colorScheme.primaryContainer) { Box(Modifier.padding(24.dp)) { Head("Droidmony", t("Version $v", "バージョン $v"), { Logo(64.dp) }) } }
         Group(t("Start", "起動")) { switch(R.drawable.ic_play_arrow, t("Start the last container with the app", "アプリを開いたら前回のコンテナを起動"), null, s.on(Settings.AUTOSTART)) { Store.app(c, Settings.AUTOSTART, if (it) "1" else "0"); s = Store.app(c) } }
+        Group(t("Menu over HarmonyOS", "HarmonyOSの画面で開くメニュー"), t("If three fingers already do something else in Android, choose the button. It can be dragged anywhere on the screen.", "Androidの3本指スクリーンショットなどと干渉する場合は、ボタンを選んでください。ボタンは指で好きな場所に動かせます。")) {
+            choice(R.drawable.ic_menu, t("Open it with", "メニューの開き方"), listOf("swipe" to l.t("3 fingers", "3本指"), "button" to l.t("Button", "ボタン"), "both" to l.t("Both", "両方")), s[Settings.MENU]) { Store.app(c, Settings.MENU, it); s = Store.app(c) } }
         Group(t("Storage", "ストレージ")) { for (d in l.devices) info(if (d.pc) R.drawable.ic_laptop_mac else R.drawable.ic_phone_android, d.name, sizes[d.id]?.let { Meter.size(it) } ?: "…"); info(R.drawable.ic_storage, l.t("Free in Android", "Androidの空き容量"), Meter.size(l.free)) }
         Group(t("Android's permissions", "Androidの権限"), t("Location is only for the name of the Wi-Fi network: Android tells it to no app without.", "位置情報は、Wi-Fiの名前を知るためだけに使います。Androidの決まりで、これがないと名前を取得できません。")) {
             tap(R.drawable.ic_battery_full, l.t("Battery limit", "電池の制限"), if (g.battery) l.t("No limit", "制限なし") else l.t("Limited: HarmonyOS can stop with the screen off", "制限あり。画面を消すとHarmonyOSが止まることがあります")) { Limits.openBattery(c) }

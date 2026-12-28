@@ -25,6 +25,7 @@ import kotlinx.coroutines.*
     val open = { x: String -> go("device/${d.id}/$x") }
     val l = LocalLive.current; val c = LocalContext.current; val power = rememberPower(); val g = l.stage(d.id); val s = l.states[d.id]
     val version by produceState("", d.id, d.conf) { value = withContext(Dispatchers.IO) { Store.version(c, d) } }
+    val due by produceState(false, d.id, g) { value = withContext(Dispatchers.IO) { Installer.due(c, d) } }
     var menu by remember { mutableStateOf(false) }; var name by remember { mutableStateOf(false) }; var gone by remember { mutableStateOf(false) }; val users = Fleet.users(d.id, l.devices)
     if (name) Ask(t("Name", "名前"), d.name, check = { if (it.isBlank() || it.length > 40) l.t("1 to 40 characters", "1〜40文字") else null }, close = { name = false }) { name = false; l.set(d.id, Settings.NAME, it) }
     if (gone) Sure(t("Delete “${d.name}”?", "「${d.name}」を削除しますか？"), t("All its apps, data and keys are deleted. This cannot be undone.", "アプリ・データ・鍵がすべて消えます。元には戻せません。"), t("Delete", "削除"), true, { gone = false }) { Installer.remove(c, d, l.ja); back() }
@@ -42,14 +43,15 @@ import kotlinx.coroutines.*
             PowerButtons(d, power, true) } }
         for (j in Installer.jobs.filter { it.device == d.id && !(it.big && it.done) }) key(j.number) { JobCard(j) { go("job/${j.number}") } }
         val m = s?.meter; val sim = d.conf["sim.0.type"]
-        Group(note = if (d.pc) t("On HarmonyOS' screen, swipe with three fingers from the left for the menu.", "HarmonyOSの画面では、左から三本指でスワイプするとメニューが出ます。") else t("On HarmonyOS' screen, swipe with three fingers from the top for the menu (from the left when it lies on its side).", "HarmonyOSの画面では、上から三本指でスワイプするとメニューが出ます（横向きのときは左から）。")) {
+        val way = remember { moe.n4tsu.ash.Store.app(c)[Settings.MENU] }; Group(note = if (way == "button") t("On HarmonyOS' screen, the round button opens the menu.", "HarmonyOSの画面では、丸いボタンを押すとメニューが出ます。") else if (d.pc) t("On HarmonyOS' screen, swipe with three fingers from the left for the menu.", "HarmonyOSの画面では、左から3本指でスワイプするとメニューが出ます。") else t("On HarmonyOS' screen, swipe with three fingers from the top for the menu (from the left when it lies on its side).", "HarmonyOSの画面では、上から3本指でスワイプするとメニューが出ます（横向きのときは左から）。")) {
             page(R.drawable.ic_speed, t("Performance", "パフォーマンス"), if (g == Stage.READY && m != null) "${m.fps.toInt()} FPS · CPU ${m.cpu.toInt()}%" else if (d.conf.on(Settings.OVERLAY)) t("Overlay on", "オーバーレイ表示中") else t("Overlay off", "オーバーレイなし")) { open("speed") }
             page(R.drawable.ic_wifi, t("Network", "ネットワーク"), if (d.conf[Settings.NET] == "auto" && sim.isEmpty()) t("As Android's", "Androidと同じ") else listOfNotNull(modeName(d.conf[Settings.NET]).takeIf { d.conf[Settings.NET] != "auto" }, Link.kinds.firstOrNull { it.first == sim }?.second).joinToString(" · ")) { open("net") }
             page(R.drawable.ic_apps, t("Apps", "アプリ"), t("Install HAP", "HAPの導入")) { open("apps") }
-            page(R.drawable.ic_description, t("Logs", "ログ"), "hilog · kernel · init") { open("logs") }
+            page(R.drawable.ic_description, t("Logs", "ログ"), "hilog · kernel · init · runtime") { open("logs") }
             page(R.drawable.ic_terminal, t("Root shell", "rootシェル"), if (l.sessions[d.id] != null) t("Open", "接続中") else t("Type commands", "コマンドで操作")) { open("shell") }
             page(R.drawable.ic_folder, t("Files", "ファイル"), t("Look and edit", "システムとデータのファイルを確認・編集")) { open("files") }
             page(R.drawable.ic_tune, t("System", "システム編集"), d.conf["device.name"].ifEmpty { t("Identity, display, …", "機種情報・画面など") }) { open("system") }
+            page(R.drawable.ic_info, t("About this container", "コンテナの情報"), if (due) t("Upgraded at the next start", "次回の起動時に更新されます") else t("Origin, versions, upgrades", "作成日・バージョン・更新履歴")) { open("about") }
         }
         Storage(d)
     } }

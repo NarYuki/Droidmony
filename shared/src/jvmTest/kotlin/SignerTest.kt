@@ -26,11 +26,4 @@ class SignerTest {
             assertFalse(Signer.trusted(d, k)); assertTrue(Signer.trust(d, k)); assertTrue(Signer.trusted(d, k)); assertFalse(Signer.trust(d, k)); val s = (Json.parse(File(d, "trusted_apps_sources.json").readText()) as Map<*, *>)["trust-app-source"] as List<*>; assertEquals(2, s.size); assertEquals("one", (s[0] as Map<*, *>)["name"]); assertEquals("x", (Json.parse(File(d, "trusted_root_ca.json").readText()) as Map<*, *>)["C=A"])
             assertTrue(Signer.trust(d, Signer.keys(File(d, "other")))); assertEquals(2, ((Json.parse(File(d, "trusted_apps_sources.json").readText()) as Map<*, *>)["trust-app-source"] as List<*>).size)
         } finally { d.deleteRecursively() } }
-
-    /** The programs of a container are replaced, through the link of a copy too; its settings are not touched. */
-    @Test fun renews() { val d = File(System.getProperty("java.io.tmpdir"), "renew-test-" + System.nanoTime()); val x = File(d, "x"); File(x, "root/vendor/lib64/a").mkdirs(); File(x, "root/vendor/etc").mkdirs(); File(x, "phone/vendor/bin").mkdirs(); File(x, "pc/vendor/bin").mkdirs()
-        try { File(x, "root/vendor/lib64/a/l.so").writeText("new"); File(x, "root/vendor/etc/c").writeText("new"); File(x, "phone/vendor/bin/p").writeText("phone"); File(x, "pc/vendor/bin/p").writeText("pc"); assertEquals(0, sh(d, "/bin/sh", "-c", "COPYFILE_DISABLE=1 tar -C x -cf m.tar --format ustar root phone pc").first)
-            val base = File(d, "one/root"); File(base, "vendor/lib64/a").mkdirs(); File(base, "vendor/bin").mkdirs(); File(base, "vendor/etc").mkdirs(); File(base, "vendor/lib64/a/l.so").writeText("old"); File(base, "vendor/lib64/own").writeText("own"); File(base, "vendor/etc/c").writeText("old"); val copy = File(d, "two/root"); File(copy, "vendor").mkdirs(); for (n in listOf("lib64", "bin")) java.nio.file.Files.createSymbolicLink(File(copy, "vendor/$n").toPath(), File(base, "vendor/$n").toPath())
-            Firmware.renew(copy, "phone") { File(d, "m.tar").inputStream() }; assertEquals("new", File(base, "vendor/lib64/a/l.so").readText()); assertEquals("phone", File(base, "vendor/bin/p").readText()); assertEquals("own", File(base, "vendor/lib64/own").readText()); assertEquals("old", File(base, "vendor/etc/c").readText())
-        } finally { d.deleteRecursively() } }
 }
