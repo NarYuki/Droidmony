@@ -1,9 +1,9 @@
 diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
 new file mode 100644
-index 0000000..613403e
+index 0000000..e02a17d
 --- /dev/null
 +++ b/src/panfrost/lib/kmod/kbase_kmod.c
-@@ -0,0 +1,2315 @@
+@@ -0,0 +1,2325 @@
 +/*
 + * SPDX-License-Identifier: MIT
 + *
@@ -672,7 +672,9 @@ index 0000000..613403e
 +
 +   pthread_mutex_lock(&s->lock);
 +   struct kbase_syncobj *o = kb_sync_get(s, handle);
-+   bool ok = o && kb_sync_collect(o, 0, &fences);
++   bool ok = o != NULL;
++   if (ok && !kb_sync_collect(o, 0, &fences))
++      mesa_logw("kbase: a file of a fence nobody promised");
 +   pthread_mutex_unlock(&s->lock);
 +
 +   if (!ok) {
@@ -1753,7 +1755,15 @@ index 0000000..613403e
 +         if (ops[j].flags & DRM_PANTHOR_SYNC_OP_SIGNAL)
 +            continue;
 +         struct kbase_syncobj *o = kb_sync_get(s, ops[j].handle);
-+         bad |= !o || !kb_sync_collect(o, ops[j].timeline_value, &fences);
++         if (!o) {
++            bad = true;
++         } else if (!kb_sync_collect(o, ops[j].timeline_value, &fences)) {
++            /* Nobody promised to signal it, and nobody will: waiting would
++             * be for ever. Other drivers let the work run, so do that. */
++            static uint32_t told;
++            if (p_atomic_inc_return(&told) <= 5)
++               mesa_logw("kbase: work waits for what nobody promised, runs");
++         }
 +      }
 +      pthread_mutex_unlock(&s->lock);
 +
@@ -1783,7 +1793,7 @@ index 0000000..613403e
 +         bad |= kb_kcpu_cqs(fd, q->kcpu, KB_CMD_CQS_SET, &set, 1) != 0;
 +      }
 +      if (bad) {
-+         mesa_loge("kbase: work waits for what nobody promised");
++         mesa_loge("kbase: work with a wait that cannot be made");
 +         errno = EINVAL;
 +         goto out;
 +      }
@@ -2446,7 +2456,7 @@ index e0e6e1d..3577d90 100644
        container_of(dev, struct panthor_kmod_dev, base);
  
 diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
-index e1ba143..374a90f 100644
+index e1ba143..297897c 100644
 --- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
 +++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
 @@ -18,6 +18,7 @@
@@ -2535,6 +2545,15 @@ index e1ba143..374a90f 100644
     subq->reg_file =
        vk_zalloc(&dev->vk.alloc, sizeof(uint32_t) * 256, sizeof(uint64_t),
                  VK_SYSTEM_ALLOCATION_SCOPE_DEVICE);
+@@ -332,7 +366,7 @@ init_utrace(struct panvk_gpu_queue *queue)
+       to_panvk_physical_device(dev->vk.physical);
+    VkResult result;
+ 
+-   const struct vk_sync_type *sync_type = phys_dev->sync_types[0];
++   const struct vk_sync_type *sync_type = &phys_dev->trace_sync_type;
+    assert(sync_type && vk_sync_type_is_drm_syncobj(sync_type) &&
+           (sync_type->features & VK_SYNC_FEATURE_TIMELINE));
+ 
 @@ -554,7 +588,7 @@ init_subqueue(struct panvk_gpu_queue *queue, enum panvk_subqueue_id subqueue)
  
     pan_kmod_flush_bo_map_syncs(dev->kmod.dev);
@@ -2667,7 +2686,7 @@ index b519885..f98720f 100644
        panvk_physical_device_try_create;
     instance->vk.physical_devices.destroy = panvk_destroy_physical_device;
 diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
-index 8625f23..793e769 100644
+index 8625f23..da4f73b 100644
 --- a/src/panfrost/vulkan/panvk_physical_device.c
 +++ b/src/panfrost/vulkan/panvk_physical_device.c
 @@ -27,6 +27,7 @@
@@ -2709,6 +2728,36 @@ index 8625f23..793e769 100644
     if (stat(drm_device->nodes[DRM_NODE_RENDER], &st)) {
        return vk_errorf(instance, VK_ERROR_INITIALIZATION_FAILED,
                         "failed to query render node stat");
+@@ -315,9 +322,14 @@ get_device_sync_types(struct panvk_physical_device *device,
+                        "failed to query syncobj features");
+    }
+ 
++   device->trace_sync_type = device->drm_syncobj_type;
+    device->sync_types[sync_type_count++] = &device->drm_syncobj_type;
+ 
+-   if (arch >= 10) {
++   /* With kbase the timelines are Mesa's own: the runtime would otherwise
++    * start submit threads and then wait without limit for binary semaphores
++    * that nobody signals. Applications made for other drivers have those.
++    */
++   if (arch >= 10 && !pan_kmod_dev_is_kbase(device->kmod.dev)) {
+       assert(device->drm_syncobj_type.features & VK_SYNC_FEATURE_TIMELINE);
+    } else {
+       /* We don't support timelines in the uAPI yet and we don't want it getting
+diff --git a/src/panfrost/vulkan/panvk_physical_device.h b/src/panfrost/vulkan/panvk_physical_device.h
+index c44a661..b12eac6 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.h
++++ b/src/panfrost/vulkan/panvk_physical_device.h
+@@ -70,6 +70,9 @@ struct panvk_physical_device {
+ 
+    struct vk_sync_type drm_syncobj_type;
+    struct vk_sync_timeline_type sync_timeline_type;
++
++   /* As the kernel layer offers it, for the driver's own timelines */
++   struct vk_sync_type trace_sync_type;
+    const struct vk_sync_type *sync_types[3];
+ 
+    struct wsi_device wsi_device;
 diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
 index a28094a..d4144d6 100644
 --- a/src/panfrost/vulkan/panvk_vX_device.c
