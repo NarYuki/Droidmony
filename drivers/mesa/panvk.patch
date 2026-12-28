@@ -1,9 +1,9 @@
 diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
 new file mode 100644
-index 0000000..e02a17d
+index 0000000..6b50688
 --- /dev/null
 +++ b/src/panfrost/lib/kmod/kbase_kmod.c
-@@ -0,0 +1,2325 @@
+@@ -0,0 +1,2337 @@
 +/*
 + * SPDX-License-Identifier: MIT
 + *
@@ -1728,7 +1728,11 @@ index 0000000..e02a17d
 +   uint32_t kick = 0, signals = 0;
 +   int ret = -1;
 +
++   /* When a submission takes long, which part of it did */
++   const int64_t t0 = kb_now();
++   int64_t t2 = 0, t3 = 0;
 +   simple_mtx_lock(&g->lock);
++   const int64_t t1 = kb_now();
 +   if (p_atomic_read(&g->lost)) {
 +      errno = ECANCELED;
 +      goto out;
@@ -1850,6 +1854,7 @@ index 0000000..e02a17d
 +      }
 +   }
 +
++   t2 = kb_now();
 +#if DETECT_ARCH_AARCH64
 +   __asm__ volatile("dsb sy" ::: "memory");
 +#else
@@ -1870,6 +1875,7 @@ index 0000000..e02a17d
 +      }
 +   }
 +
++   t3 = kb_now();
 +   if (signals) {
 +      /* One fence for the whole submission */
 +      struct kb_cqs_op wait[KB_MAX_QUEUES];
@@ -1924,6 +1930,12 @@ index 0000000..e02a17d
 +
 +out:
 +   simple_mtx_unlock(&g->lock);
++   const int64_t t4 = kb_now();
++   static uint32_t slow;
++   if (t4 - t0 > 6000000 && t3 && p_atomic_inc_return(&slow) <= 500)
++      mesa_logw("kbase: slow submit: lock %d, waits and ring %d, kick %d, "
++                "fence %d us", (int)((t1 - t0) / 1000), (int)((t2 - t1) / 1000),
++                (int)((t3 - t2) / 1000), (int)((t4 - t3) / 1000));
 +   return ret;
 +}
 +
