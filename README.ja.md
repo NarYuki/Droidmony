@@ -1,3 +1,5 @@
+<img src="docs/icon.svg" width="96" alt="">
+
 # Droidmony
 
 [English](README.md)
@@ -43,6 +45,6 @@ Xiaomi 14 Ultraでは以前のバージョンで初期設定の最初の画面�
 * HarmonyOS内のファイル署名とSELinuxは、応答するだけで強制はしません。
 
 ## ライセンス
-Apache License 2.0（[LICENSE](LICENSE)）。他者の成果物は [THIRD_PARTY.md](THIRD_PARTY.md) にまとめています。手法は [iDroid](https://github.com/tiann/iDroid) を参考にしましたが、コードは使っていません。
+Apache License 2.0（[LICENSE](LICENSE)）。他者の成果物は [THIRD_PARTY.md](THIRD_PARTY.md) にまとめています。手法は [iDroid](https://github.com/tiann/iDroid) を参考にしましたが、コードは使っていません。アイコンのドロイドは、Googleが作成・公開したAndroidロボットを改変したもので、[クリエイティブ・コモンズ 表示3.0](https://creativecommons.org/licenses/by/3.0/)に従って使っています。
 
 HarmonyOS、HUAWEI、Pura、MateBook、AppGalleryはHuaweiの商標です。本プロジェクトはHuaweiとは無関係です。ファームウェアをこのように使えるかどうかは、そのライセンスとお住まいの地域の法律によります。

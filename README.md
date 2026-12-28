@@ -1,3 +1,5 @@
+<img src="docs/icon.svg" width="96" alt="">
+
 # Droidmony
 
 [日本語](README.ja.md)
@@ -56,6 +58,6 @@ Several containers side by side (phone and computer editions), made from a file 
 * File signatures and SELinux are answered, not enforced, inside HarmonyOS.
 
 ## Licence
-Apache License 2.0, see [LICENSE](LICENSE); parts of others: [THIRD_PARTY.md](THIRD_PARTY.md). The method follows [iDroid](https://github.com/tiann/iDroid); none of its code is used.
+Apache License 2.0, see [LICENSE](LICENSE); parts of others: [THIRD_PARTY.md](THIRD_PARTY.md). The method follows [iDroid](https://github.com/tiann/iDroid); none of its code is used. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
 
 HarmonyOS, HUAWEI, Pura, MateBook and AppGallery are trademarks of Huawei. This project has no connection with Huawei. Whether you may use a firmware this way depends on its licence and the law where you live.
