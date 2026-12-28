@@ -82,6 +82,7 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 
 ## What is not real
 * **Security chip**: software (`chip/`). The attestation is signed by our own CA, "msh software attestation (not a Huawei device)". Its secrets are in `root/dev/msh_tee`; whoever can read the app's files can read them.
+* **AppGallery** asks the security chip for a certificate that Huawei puts into its own devices. There is none here, so its downloads fail; signing in with a HUAWEI ID and Cloud work.
 * **Checks on files** (fs-verity, code signatures, labels) are answered, not enforced.
 * **SIM**: the numbers of the card (IMSI, ICCID) are made up, zeros behind the operator's code. Calls and SMS do not work.
 * Activation and the recovery page of the setup guide are left out.

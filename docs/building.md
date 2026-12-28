@@ -21,3 +21,15 @@ Then:
 * `./gradlew :shared:jvmTest` (part of `build.sh`). `DROIDMONY_SIGNER=hap-sign-tool.jar` also checks signed HAPs with OpenHarmony's own tool, `DROIDMONY_HAP=FILE` with a real package.
 * `sh tools/try.sh UPDATE.zip DIR` makes a HarmonyOS out of an update package on the computer, with the code that runs on the phone.
 * `tests/` holds small programs for the runtime, each with its use in its head.
+
+## Folders
+| Folder | What |
+|---|---|
+| `app/` | the Android app: pages, the screen HarmonyOS runs in, recovery |
+| `shared/` | the app's logic without Android (firmware, containers, HAP signing), with tests |
+| `native/` | Android's side of screen, sound, video, camera and terminal; reader of firmware images |
+| `runtime/` | the kernel's parts: system calls, binder, paths, devices, network |
+| `drivers/` | HarmonyOS' side of the hardware, and the patch for Mesa |
+| `protocol/` | what `native/` and `drivers/` say to each other |
+| `chip/` | the security chip as software |
+| `overlay/` | files laid over a firmware's |

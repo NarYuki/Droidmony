@@ -1,63 +1,58 @@
-<img src="docs/icon.svg" width="96" alt="">
+<p align="center"><img src="docs/header.svg" alt="Droidmony" width="880"></p>
 
-# Droidmony
+<p align="center"><b>English</b> | <a href="README.ja.md">日本語</a></p>
 
-[日本語](README.ja.md)
+Droidmony runs HarmonyOS as an ordinary Android app. HarmonyOS' own programs run directly on the phone's processor, and Droidmony connects them to its screen, sound, cameras and network.
 
-Runs HarmonyOS as an ordinary app on an arm64 Android phone: no virtual machine, no root, no unlocked boot loader. HarmonyOS' own programs run directly on the phone's processor; a small runtime plays the parts of the kernel that an Android app may not use, and drivers of its own hand screen, touch, sound, video, camera, Wi-Fi and SIM over to Android.
+> [!IMPORTANT]
+> **Only Snapdragon phones are supported for now.** MediaTek, Exynos, Tensor and Kirin do not work, because the graphics driver is for Adreno GPUs.
 
-**No firmware is contained here.** You bring the update package of a HUAWEI device, or let the app load it from Huawei's update server.
+> [!WARNING]
+> This is an early version. Do not keep anything in it that you cannot afford to lose.
 
-> Early version. It has been used on one phone model; expect rough edges, and do not keep anything in it that you cannot lose.
+## Features
 
-## What works
-Tried on a Galaxy S26 (Snapdragon, Adreno 840, Android 17) with HarmonyOS 7.0 of the Pura 70 Pro+ and of the MateBook Pro:
+- Several HarmonyOS containers side by side, each made from a HUAWEI update package
+- GPU acceleration at up to 120 fps, with HarmonyOS' glass effects
+- Sound, microphone, video, cameras and network
+- Installing HAP packages, unsigned ones included
+- On-screen PC keyboard, performance overlay, logs, root shell and recovery
 
-| | |
+## Requirements
+
+- Snapdragon phone (arm64, Adreno GPU)
+- Android 12 or later
+- 13 to 22 GB of free storage
+
+| Phone | Status |
 |---|---|
-| Home screen, system apps, themes, full glass | yes, up to 120 pictures a second |
-| Touch, keyboard, mouse, a computer's keyboard on the screen | yes (outside devices: tried with made-up input only) |
-| Sound, microphone, video decoding and encoding | yes |
-| Web pages, WebGL | yes |
-| Camera: ultra wide to 100x, films | yes, with Droidmony's own colours; portrait, night and pro mode take ordinary photos |
-| Wi-Fi, state of both SIMs, time, battery | follow Android |
-| Calls, SMS, Bluetooth, location, NFC | no |
-| HUAWEI ID | signing in and Cloud worked; **downloads from AppGallery do not**: they need a certificate that Huawei puts into its own devices |
-| HAP packages, also unsigned ones | installed from Droidmony |
-| HDR | on trial, switched off at first |
+| Galaxy S26 (Snapdragon, Adreno 840) | Works |
+| Xiaomi 14 Ultra (Snapdragon 8 Gen 3) | Started up to the setup guide; not tested further |
 
-On a Xiaomi 14 Ultra an earlier version reached the first page of the setup guide; nothing beyond that was tried.
-
-## The app
-Several containers side by side (phone and computer editions), made from a file or a download; live picture of the running one; performance overlay; logs; root shell; files; network view; model, serial number, parameters; recovery and factory reset with the firmware's own program. Three fingers from the top (from the left when the phone lies on its side) open a menu over HarmonyOS, with the on-screen keyboard in it.
-
-## Needs
-* Android 12 or later on arm64, with a Qualcomm Adreno GPU (`/dev/kgsl-3d0`)
-* free storage while a container is made: 13 GB (phone) or 21.5 GB (computer), and 12 to 13 GB of it stay in use
-* Android limits an app's child processes ("phantom processes", 32) and HarmonyOS has more than 100. On the test phone this limit was already off; with it on Droidmony is untested.
-
-## Build
-[docs/building.md](docs/building.md). In short: `sh tools/sysroot.sh`, `sh drivers/mesa/mesa.sh`, `sh chip/build.sh`, `sh build.sh all`.
-
-## Where things are
-| Folder | What |
+| HarmonyOS | Version |
 |---|---|
-| `app/` | the Android app: pages (Compose, Material 3 Expressive), the screen HarmonyOS runs in, recovery |
-| `shared/` | what the app decides, without Android: firmware, containers, identity, HAP signing, logs, keyboard; with tests |
-| `native/` | Android's side of screen, sound, video, camera, terminal; reader of firmware images |
-| `runtime/` | the kernel's parts: system calls, binder, paths, users, devices, network |
-| `drivers/` | HarmonyOS' side of the hardware, and the patch for Mesa |
-| `protocol/` | what `native/` and `drivers/` say to each other |
-| `chip/` | the security chip as software |
-| `overlay/` | files laid over a firmware's |
-| `docs/` | [how it works](docs/how-it-works.md), [building](docs/building.md) |
+| Pura 70 Pro+ | 7.0.0.107 |
+| MateBook Pro | 7.0.0.105 |
 
-## Safety
-* HarmonyOS runs with the rights of this one app. It cannot reach other apps, and it can end only its own processes.
-* The security chip is software: whoever can read the app's files can read its keys. Its certificates are signed by a CA of its own that says "not a Huawei device" in every name.
-* File signatures and SELinux are answered, not enforced, inside HarmonyOS.
+## Getting started
 
-## Licence
-Apache License 2.0, see [LICENSE](LICENSE); parts of others: [THIRD_PARTY.md](THIRD_PARTY.md). The method follows [iDroid](https://github.com/tiann/iDroid); none of its code is used. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
+There is no ready-made APK yet: [build it](docs/building.md) and install it. Then create a container in the app, from an update package you have or by letting the app download one. No firmware is included in this repository.
 
-HarmonyOS, HUAWEI, Pura, MateBook and AppGallery are trademarks of Huawei. This project has no connection with Huawei. Whether you may use a firmware this way depends on its licence and the law where you live.
+Swipe down with three fingers to open Droidmony's menu over HarmonyOS. In landscape, swipe in from the left.
+
+## Not working
+
+- Downloads from AppGallery
+- Calls, SMS, Bluetooth, location and NFC
+- HUAWEI's own camera processing (XMAGE), portrait and night mode
+
+## Documentation
+
+- [Building](docs/building.md)
+- [How it works](docs/how-it-works.md)
+
+## License
+
+[Apache License 2.0](LICENSE). Third-party work is listed in [THIRD_PARTY.md](THIRD_PARTY.md). The approach was inspired by [iDroid](https://github.com/tiann/iDroid); no code is shared.
+
+Droidmony is not affiliated with Huawei or Google. HarmonyOS and HUAWEI are trademarks of Huawei. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
