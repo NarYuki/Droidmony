@@ -42,7 +42,7 @@ public final class Main extends Activity {
 
     private void start() {
         if (running) return; busy(true); file.delete();
-        append(file.getPath(), "Droidmony GPU test 1\n" + Build.MANUFACTURER + " " + Build.MODEL + ", " + Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL + ", Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), patch " + Build.VERSION.SECURITY_PATCH + "\nkernel " + System.getProperty("os.version") + "\n");
+        append(file.getPath(), "Droidmony GPU test 2\n" + Build.MANUFACTURER + " " + Build.MODEL + ", " + Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL + ", Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), patch " + Build.VERSION.SECURITY_PATCH + "\nkernel " + System.getProperty("os.version") + "\n");
         stage(0);
     }
     private void busy(boolean on) { running = on; again.setEnabled(!on); copy.setEnabled(!on); share.setEnabled(!on); }
