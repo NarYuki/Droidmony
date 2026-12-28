@@ -79,7 +79,7 @@ int ioctl(int fd,unsigned long op,...){ va_list va; va_start(va,op); void*arg=va
   switch(nr){
   case 52: ((uint16_t*)arg)[1]=30; break;
   case 1: if(c->flags){ e=EINVAL; break; } c->flags=1; pthread_create(&c->th,0,run,c); break;
-  case 3:{ struct{ u64 b; u32 n,f; }*p=arg; static const struct{ u32 k; u64 v; }P[]={{55,0xd8300015},{25,0xee0077},{51,0x809},{31,0x301},{32,0x2830},{29,0x8130306},{30,0x50000004},{52,0xc7fe001e},{56,0x800},{57,0x400},{58,0x400},{59,0x10010000}}; int n=sizeof P/sizeof*P; ret=n*12; if(p->n){ u8*b=(u8*)p->b; for(int i=0;i<n;i++){ u32 k=P[i].k<<2|3; memcpy(b,&k,4); memcpy(b+4,&P[i].v,8); b+=12; } } break; }
+  case 3:{ struct{ u64 b; u32 n,f; }*p=arg; static const struct{ u32 k; u64 v; }P[]={{55,0xd8300015},{25,0xee0077},{51,0x809},{31,0x301},{32,0x2830},{29,0x8130306},{30,0x50000004},{52,0xc7fe001e},{56,0x800},{57,0x400},{58,0x400},{59,0x10010000},{85,0xf}}; int n=sizeof P/sizeof*P; ret=n*12; if(p->n){ u8*b=(u8*)p->b; for(int i=0;i<n;i++){ u32 k=P[i].k<<2|3; memcpy(b,&k,4); memcpy(b+4,&P[i].v,8); b+=12; } } break; }
   case 7:{ struct region*r=0; for(int i=0;i<c->nr;i++)if(!c->r[i]->freed&&((c->r[i]->va&&c->r[i]->va==w[0])||c->r[i]->cookie*PG==w[0]))r=c->r[i]; if(!r)die("free of %llx",(unsigned long long)w[0]); drop(r); break; }
   case 14: if(c->jit||c->nr||!w[0]||w[2]>w[0]){ e=c->nr?ENOMEM:EINVAL; break; } c->jit=1; break; // the only addresses the kernel has for a 64-bit process's heaps
   case 15: break;

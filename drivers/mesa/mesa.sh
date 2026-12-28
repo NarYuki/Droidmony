@@ -1,9 +1,9 @@
 #!/bin/sh
 # builds Mesa's drivers for HarmonyOS: Turnip (Vulkan for Adreno on /dev/kgsl-3d0), output build/vulkan.tu.so, PanVK (for Mali and Immortalis on /dev/mali0), output build/vulkan.mali.so, and EGL with OpenGL ES on top of whatever Vulkan
 # the system has (zink), output build/gles/*.so: HarmonyOS' web engine draws with nothing else, and Huawei's own driver only knows its own chip
-#   MESA=GIT_CHECKOUT DRM=GIT_CHECKOUT sh drivers/mesa/mesa.sh [vulkan|mali|gles]      (Mesa 26.3.0-devel, commit bffd91947efc1932da99aca69fc540d6d4201b0c; libdrm, tag libdrm-2.4.133)
+#   MESA=GIT_CHECKOUT DRM=GIT_CHECKOUT sh drivers/mesa/mesa.sh [vulkan|mali|gles]      (Mesa 27.0.0-devel, commit 3942883ac0861246d0e275082177530b51612afc; libdrm, tag libdrm-2.4.133)
 # Needed: meson, ninja, bison, flex, python3 with mako and pyyaml, Rust's rust-lld, and the headers (tools/sysroot.sh). For PanVK also what panvk.sh names
-set -e; cd "$(dirname "$0")"; H=$PWD; R=$(cd "$H/../.." && pwd); cd "$R"; . tools/env.sh; cd "$H"; S=$(cd "$SYSROOT" && pwd); W=${MESA_BUILD:-$(cd "$R" && mkdir -p build/mesa && cd build/mesa && pwd)}; COMMIT=bffd91947efc1932da99aca69fc540d6d4201b0c
+set -e; cd "$(dirname "$0")"; H=$PWD; R=$(cd "$H/../.." && pwd); cd "$R"; . tools/env.sh; cd "$H"; S=$(cd "$SYSROOT" && pwd); W=${MESA_BUILD:-$(cd "$R" && mkdir -p build/mesa && cd build/mesa && pwd)}; COMMIT=3942883ac0861246d0e275082177530b51612afc
 OC=$(dirname "$LLD")/rust-objcopy; mkdir -p "$W/bin" "$W/lib"; ln -sf "$LLD" "$W/bin/ld.lld"; cp "$H/gnuar" "$W/bin/"; chmod 755 "$W/bin/gnuar"
 CXXDIR=$(ls -d "$S"/include/c++/* | head -1); CXXARCH=$(dirname "$(ls -d "$CXXDIR"/*/bits/c++config.h | head -1)"); CXXARCH=$(dirname "$CXXARCH")
 if [ ! -d "$W/mesa" ]; then [ -n "$MESA" ] || { echo "MESA= names a git checkout of Mesa"; exit 1; }; mkdir "$W/mesa.new"; git -C "$MESA" archive $COMMIT | tar -xf - -C "$W/mesa.new"; cat "$H/mesa.patch" "$H/panvk.patch" | patch -s -p1 -d "$W/mesa.new"; mv "$W/mesa.new" "$W/mesa"; fi
@@ -34,7 +34,7 @@ make() { d=$1; shift; ninja -C "$W/$d" "$@" > "$W/link.log" 2>&1 || { grep -E 'e
 O=$R/build; mkdir -p "$O/gles"
 case $1 in ""|vulkan) setup out -Dgallium-drivers= -Dgles1=disabled -Dgles2=disabled -Degl=disabled; make out src/freedreno/vulkan/libvulkan_freedreno.so; cp "$W/out/src/freedreno/vulkan/libvulkan_freedreno.so" "$O/vulkan.tu.so";; esac
 case $1 in ""|mali) PANVK_BUILD=$W sh "$H/panvk.sh" ohos;; esac
-case $1 in ""|gles) setup outgl -Dgallium-drivers=zink -Dgles1=enabled -Dgles2=enabled -Degl=enabled; G=src/gallium/targets/dri/libgallium-26.3.0-devel.so; A=src/mesa/glapi; make outgl src/egl/libEGL.so.1.0.0 $G $A/es1api/libGLESv1_CM.so.1.1.0 $A/es2api/libGLESv2.so.2.0.0
+case $1 in ""|gles) setup outgl -Dgallium-drivers=zink -Dgles1=enabled -Dgles2=enabled -Degl=enabled; G=src/gallium/targets/dri/libgallium-27.0.0-devel.so; A=src/mesa/glapi; make outgl src/egl/libEGL.so.1.0.0 $G $A/es1api/libGLESv1_CM.so.1.1.0 $A/es2api/libGLESv2.so.2.0.0
   # the names that HarmonyOS' own libEGL.so loads its driver by; ES 3 is the same library as ES 2
-  for x in src/egl/libEGL.so.1.0.0:libEGL_impl $A/es1api/libGLESv1_CM.so.1.1.0:libGLESv1_impl $A/es2api/libGLESv2.so.2.0.0:libGLESv2_impl $A/es2api/libGLESv2.so.2.0.0:libGLESv3_impl $G:libgallium-26.3.0-devel; do DYLD_LIBRARY_PATH=${OC%/lib/rustlib*}/lib LD_LIBRARY_PATH=${OC%/lib/rustlib*}/lib "$OC" --strip-unneeded "$W/outgl/${x%:*}" "$O/gles/${x#*:}.so"; done;; esac
+  for x in src/egl/libEGL.so.1.0.0:libEGL_impl $A/es1api/libGLESv1_CM.so.1.1.0:libGLESv1_impl $A/es2api/libGLESv2.so.2.0.0:libGLESv2_impl $A/es2api/libGLESv2.so.2.0.0:libGLESv3_impl $G:libgallium-27.0.0-devel; do DYLD_LIBRARY_PATH=${OC%/lib/rustlib*}/lib LD_LIBRARY_PATH=${OC%/lib/rustlib*}/lib "$OC" --strip-unneeded "$W/outgl/${x%:*}" "$O/gles/${x#*:}.so"; done;; esac
 ls -la "$O"/vulkan.*.so "$O"/gles

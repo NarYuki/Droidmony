@@ -1,9 +1,22 @@
+diff --git a/meson.build b/meson.build
+index a266d946..a941baf6 100644
+--- a/meson.build
++++ b/meson.build
+@@ -515,7 +515,7 @@ with_platform_wayland = _platforms.contains('wayland')
+ with_platform_haiku = _platforms.contains('haiku')
+ with_platform_windows = _platforms.contains('windows')
+ with_platform_macos = _platforms.contains('macos')
+-with_platform_display = system_has_kms_drm and not cc.has_define('__ANDROID__')
++with_platform_display = system_has_kms_drm and not cc.has_define('__ANDROID__') and cc.get_define('MSH_OHOS') == ''
+ 
+ with_glx = get_option('glx')
+ if with_glx == 'auto'
 diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
 new file mode 100644
-index 0000000..6b50688
+index 00000000..4f730529
 --- /dev/null
 +++ b/src/panfrost/lib/kmod/kbase_kmod.c
-@@ -0,0 +1,2337 @@
+@@ -0,0 +1,2338 @@
 +/*
 + * SPDX-License-Identifier: MIT
 + *
@@ -2104,6 +2117,7 @@ index 0000000..6b50688
 +      case 56: props->max_threads_per_core = v; break;
 +      case 57: props->max_threads_per_wg = v; break;
 +      case 59: threads = v; break;
++      case 85: props->gpu_features = v; break;
 +      default: break;
 +      }
 +   }
@@ -2343,7 +2357,7 @@ index 0000000..6b50688
 +};
 diff --git a/src/panfrost/lib/kmod/kbase_kmod.h b/src/panfrost/lib/kmod/kbase_kmod.h
 new file mode 100644
-index 0000000..8af9345
+index 00000000..8af93456
 --- /dev/null
 +++ b/src/panfrost/lib/kmod/kbase_kmod.h
 @@ -0,0 +1,38 @@
@@ -2386,7 +2400,7 @@ index 0000000..8af9345
 +}
 +#endif
 diff --git a/src/panfrost/lib/kmod/meson.build b/src/panfrost/lib/kmod/meson.build
-index 20ee6db..e5dd67f 100644
+index 20ee6db8..e5dd67fc 100644
 --- a/src/panfrost/lib/kmod/meson.build
 +++ b/src/panfrost/lib/kmod/meson.build
 @@ -8,6 +8,7 @@ libpankmod_lib_code = [
@@ -2398,7 +2412,7 @@ index 20ee6db..e5dd67f 100644
  
  if with_panfrost_vdrm
 diff --git a/src/panfrost/lib/kmod/pan_kmod.c b/src/panfrost/lib/kmod/pan_kmod.c
-index 141bb49..69c1d88 100644
+index 141bb49d..69c1d887 100644
 --- a/src/panfrost/lib/kmod/pan_kmod.c
 +++ b/src/panfrost/lib/kmod/pan_kmod.c
 @@ -14,6 +14,7 @@
@@ -2421,7 +2435,7 @@ index 141bb49..69c1d88 100644
        "panfrost",
        &panfrost_kmod_ops,
 diff --git a/src/panfrost/lib/kmod/pan_kmod.h b/src/panfrost/lib/kmod/pan_kmod.h
-index c5231c3..c875d13 100644
+index e63c7c60..ab2f7c07 100644
 --- a/src/panfrost/lib/kmod/pan_kmod.h
 +++ b/src/panfrost/lib/kmod/pan_kmod.h
 @@ -130,6 +130,10 @@ enum pan_kmod_bo_flags {
@@ -2436,7 +2450,7 @@ index c5231c3..c875d13 100644
  
  /* Allowed group priority flags. */
 diff --git a/src/panfrost/lib/kmod/panthor_kmod.c b/src/panfrost/lib/kmod/panthor_kmod.c
-index e0e6e1d..3577d90 100644
+index b54818b6..49899174 100644
 --- a/src/panfrost/lib/kmod/panthor_kmod.c
 +++ b/src/panfrost/lib/kmod/panthor_kmod.c
 @@ -24,6 +24,7 @@
@@ -2447,7 +2461,7 @@ index e0e6e1d..3577d90 100644
  #include "pan_kmod_backend.h"
  #include "pan_props.h"
  
-@@ -1417,6 +1418,9 @@ panthor_kmod_vm_sync_unlock(struct pan_kmod_vm *vm, uint64_t new_sync_point)
+@@ -1432,6 +1433,9 @@ panthor_kmod_vm_sync_unlock(struct pan_kmod_vm *vm, uint64_t new_sync_point)
  uint32_t
  panthor_kmod_get_flush_id(const struct pan_kmod_dev *dev)
  {
@@ -2457,7 +2471,7 @@ index e0e6e1d..3577d90 100644
     struct panthor_kmod_dev *panthor_dev =
        container_of(dev, struct panthor_kmod_dev, base);
  
-@@ -1426,6 +1430,9 @@ panthor_kmod_get_flush_id(const struct pan_kmod_dev *dev)
+@@ -1441,6 +1445,9 @@ panthor_kmod_get_flush_id(const struct pan_kmod_dev *dev)
  const struct drm_panthor_csif_info *
  panthor_kmod_get_csif_props(const struct pan_kmod_dev *dev)
  {
@@ -2468,7 +2482,7 @@ index e0e6e1d..3577d90 100644
        container_of(dev, struct panthor_kmod_dev, base);
  
 diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
-index e1ba143..297897c 100644
+index 4c1b6515..517a6c39 100644
 --- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
 +++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
 @@ -18,6 +18,7 @@
@@ -2513,7 +2527,7 @@ index e1ba143..297897c 100644
        struct pan_kmod_vm_op op = {
           .type = PAN_KMOD_VM_OP_TYPE_UNMAP,
           .va = {
-@@ -110,6 +130,14 @@ init_render_desc_ringbuf(struct panvk_gpu_queue *queue)
+@@ -113,6 +133,14 @@ init_render_desc_ringbuf(struct panvk_gpu_queue *queue)
                               "Failed to CPU map ringbuf BO");
     }
  
@@ -2528,7 +2542,7 @@ index e1ba143..297897c 100644
     /* We choose the alignment to guarantee that we won't ever cross a 4G
      * boundary when accessing the mapping. This way we can encode the wraparound
      * using 32-bit operations. */
-@@ -157,6 +185,8 @@ init_render_desc_ringbuf(struct panvk_gpu_queue *queue)
+@@ -160,6 +188,8 @@ init_render_desc_ringbuf(struct panvk_gpu_queue *queue)
  
     ringbuf->addr.dev = dev_addr;
  
@@ -2537,7 +2551,7 @@ index e1ba143..297897c 100644
     panvk_address_binding_report(dev, NULL, ringbuf->addr.dev, ringbuf->size,
                                  VK_DEVICE_ADDRESS_BINDING_TYPE_BIND_EXT);
  
-@@ -174,7 +204,7 @@ init_render_desc_ringbuf(struct panvk_gpu_queue *queue)
+@@ -177,7 +207,7 @@ init_render_desc_ringbuf(struct panvk_gpu_queue *queue)
        .alignment = 64,
     };
  
@@ -2546,7 +2560,7 @@ index e1ba143..297897c 100644
     if (!panvk_priv_mem_check_alloc(ringbuf->syncobj))
        return panvk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY,
                            "Failed to create the render desc ringbuf context");
-@@ -242,6 +272,10 @@ init_subqueue_tracing(struct panvk_gpu_queue *queue,
+@@ -245,6 +275,10 @@ init_subqueue_tracing(struct panvk_gpu_queue *queue,
     if (!PANVK_DEBUG(TRACE))
        return VK_SUCCESS;
  
@@ -2557,7 +2571,7 @@ index e1ba143..297897c 100644
     subq->reg_file =
        vk_zalloc(&dev->vk.alloc, sizeof(uint32_t) * 256, sizeof(uint64_t),
                  VK_SYSTEM_ALLOCATION_SCOPE_DEVICE);
-@@ -332,7 +366,7 @@ init_utrace(struct panvk_gpu_queue *queue)
+@@ -337,7 +371,7 @@ init_utrace(struct panvk_gpu_queue *queue)
        to_panvk_physical_device(dev->vk.physical);
     VkResult result;
  
@@ -2566,7 +2580,7 @@ index e1ba143..297897c 100644
     assert(sync_type && vk_sync_type_is_drm_syncobj(sync_type) &&
            (sync_type->features & VK_SYNC_FEATURE_TIMELINE));
  
-@@ -554,7 +588,7 @@ init_subqueue(struct panvk_gpu_queue *queue, enum panvk_subqueue_id subqueue)
+@@ -561,7 +595,7 @@ init_subqueue(struct panvk_gpu_queue *queue, enum panvk_subqueue_id subqueue)
  
     pan_kmod_flush_bo_map_syncs(dev->kmod.dev);
  
@@ -2575,7 +2589,7 @@ index e1ba143..297897c 100644
                              &gsubmit);
     if (ret)
        return panvk_errorf(dev->vk.physical, VK_ERROR_INITIALIZATION_FAILED,
-@@ -607,7 +641,7 @@ init_queue(struct panvk_gpu_queue *queue)
+@@ -614,7 +648,7 @@ init_queue(struct panvk_gpu_queue *queue)
        .alignment = 64,
     };
  
@@ -2584,7 +2598,7 @@ index e1ba143..297897c 100644
     if (!panvk_priv_mem_check_alloc(queue->syncobjs))
        return panvk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY,
                            "Failed to allocate subqueue sync objects");
-@@ -683,7 +717,7 @@ create_group(struct panvk_gpu_queue *queue,
+@@ -690,7 +724,7 @@ create_group(struct panvk_gpu_queue *queue,
        .vm_id = pan_kmod_vm_handle(dev->kmod.vm),
     };
  
@@ -2593,7 +2607,7 @@ index e1ba143..297897c 100644
     if (ret)
        return panvk_errorf(dev, VK_ERROR_INITIALIZATION_FAILED,
                            "Failed to create a scheduling group");
-@@ -701,7 +735,7 @@ destroy_group(struct panvk_gpu_queue *queue)
+@@ -708,7 +742,7 @@ destroy_group(struct panvk_gpu_queue *queue)
     };
  
     ASSERTED int ret =
@@ -2602,7 +2616,7 @@ index e1ba143..297897c 100644
     assert(!ret);
  }
  
-@@ -753,7 +787,7 @@ init_tiler(struct panvk_gpu_queue *queue)
+@@ -769,7 +803,7 @@ init_tiler(struct panvk_gpu_queue *queue)
        .target_in_flight = 65535,
     };
  
@@ -2611,7 +2625,7 @@ index e1ba143..297897c 100644
                              &thc);
     if (ret) {
        result = panvk_errorf(dev, VK_ERROR_INITIALIZATION_FAILED,
-@@ -788,7 +822,7 @@ cleanup_tiler(struct panvk_gpu_queue *queue)
+@@ -805,7 +839,7 @@ cleanup_tiler(struct panvk_gpu_queue *queue)
        .handle = tiler_heap->context.handle,
     };
     ASSERTED int ret =
@@ -2620,7 +2634,7 @@ index e1ba143..297897c 100644
     assert(!ret);
  
     panvk_pool_free_mem(&tiler_heap->desc);
-@@ -1227,7 +1261,7 @@ panvk_queue_submit_ioctl(struct panvk_queue_submit *submit)
+@@ -1249,7 +1283,7 @@ panvk_queue_submit_ioctl(struct panvk_queue_submit *submit)
           DRM_PANTHOR_OBJ_ARRAY(submit->qsubmit_count, submit->qsubmits),
     };
  
@@ -2629,7 +2643,7 @@ index e1ba143..297897c 100644
     if (ret)
        return vk_queue_set_lost(&queue->vk, "GROUP_SUBMIT: %m");
  
-@@ -1511,7 +1545,7 @@ panvk_per_arch(gpu_queue_check_status)(struct vk_queue *vk_queue)
+@@ -1533,7 +1567,7 @@ panvk_per_arch(gpu_queue_check_status)(struct vk_queue *vk_queue)
        }
     }
  
@@ -2639,7 +2653,7 @@ index e1ba143..297897c 100644
     if (!ret && !state.state)
        return VK_SUCCESS;
 diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
-index 2ee2e8b..b32c6ca 100644
+index 2ee2e8bf..b32c6ca7 100644
 --- a/src/panfrost/vulkan/panvk_device.h
 +++ b/src/panfrost/vulkan/panvk_device.h
 @@ -194,6 +194,10 @@ panvk_device_adjust_bo_flags(const struct panvk_device *device,
@@ -2654,7 +2668,7 @@ index 2ee2e8b..b32c6ca 100644
  }
  
 diff --git a/src/panfrost/vulkan/panvk_instance.c b/src/panfrost/vulkan/panvk_instance.c
-index b519885..f98720f 100644
+index b5198855..f98720f2 100644
 --- a/src/panfrost/vulkan/panvk_instance.c
 +++ b/src/panfrost/vulkan/panvk_instance.c
 @@ -11,6 +11,9 @@
@@ -2698,7 +2712,7 @@ index b519885..f98720f 100644
        panvk_physical_device_try_create;
     instance->vk.physical_devices.destroy = panvk_destroy_physical_device;
 diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
-index 8625f23..da4f73b 100644
+index 9c14f7f0..f37eb711 100644
 --- a/src/panfrost/vulkan/panvk_physical_device.c
 +++ b/src/panfrost/vulkan/panvk_physical_device.c
 @@ -27,6 +27,7 @@
@@ -2709,28 +2723,23 @@ index 8625f23..da4f73b 100644
  #include "panvk_device.h"
  #include "panvk_entrypoints.h"
  #include "panvk_image.h"
-@@ -76,7 +77,8 @@ static VkResult
+@@ -76,12 +77,13 @@ static VkResult
  create_kmod_dev(struct panvk_physical_device *device,
                  const struct panvk_instance *instance, drmDevicePtr drm_device)
  {
+-   if (!(drm_device->available_nodes & (1 << DRM_NODE_RENDER))) {
++   if (drm_device && !(drm_device->available_nodes & (1 << DRM_NODE_RENDER))) {
+       mesa_logd("DRM device does not have required render node.");
+       return VK_ERROR_INCOMPATIBLE_DRIVER;
+    }
+ 
 -   const char *path = drm_device->nodes[DRM_NODE_RENDER];
 +   const char *path =
 +      drm_device ? drm_device->nodes[DRM_NODE_RENDER] : KBASE_KMOD_PATH;
     int fd = open(path, O_RDWR | O_CLOEXEC);
     if (fd < 0) {
        return panvk_errorf(instance, VK_ERROR_INCOMPATIBLE_DRIVER,
-@@ -94,7 +96,9 @@ create_kmod_dev(struct panvk_physical_device *device,
-       mesa_logi("Found compatible device '%s'.", path);
-    } else if (!device->kmod.dev) {
-       close(fd);
--      return panvk_errorf(instance, VK_ERROR_OUT_OF_HOST_MEMORY,
-+      return panvk_errorf(instance,
-+                          drm_device ? VK_ERROR_OUT_OF_HOST_MEMORY
-+                                     : VK_ERROR_INCOMPATIBLE_DRIVER,
-                           "cannot create device");
-    }
- 
-@@ -108,6 +112,9 @@ get_drm_device_ids(struct panvk_physical_device *device,
+@@ -117,6 +119,9 @@ get_drm_device_ids(struct panvk_physical_device *device,
  {
     struct stat st;
  
@@ -2740,7 +2749,7 @@ index 8625f23..da4f73b 100644
     if (stat(drm_device->nodes[DRM_NODE_RENDER], &st)) {
        return vk_errorf(instance, VK_ERROR_INITIALIZATION_FAILED,
                         "failed to query render node stat");
-@@ -315,9 +322,14 @@ get_device_sync_types(struct panvk_physical_device *device,
+@@ -328,9 +333,14 @@ get_device_sync_types(struct panvk_physical_device *device,
                         "failed to query syncobj features");
     }
  
@@ -2757,10 +2766,10 @@ index 8625f23..da4f73b 100644
     } else {
        /* We don't support timelines in the uAPI yet and we don't want it getting
 diff --git a/src/panfrost/vulkan/panvk_physical_device.h b/src/panfrost/vulkan/panvk_physical_device.h
-index c44a661..b12eac6 100644
+index f909432f..50bee51f 100644
 --- a/src/panfrost/vulkan/panvk_physical_device.h
 +++ b/src/panfrost/vulkan/panvk_physical_device.h
-@@ -70,6 +70,9 @@ struct panvk_physical_device {
+@@ -73,6 +73,9 @@ struct panvk_physical_device {
  
     struct vk_sync_type drm_syncobj_type;
     struct vk_sync_timeline_type sync_timeline_type;
@@ -2771,7 +2780,7 @@ index c44a661..b12eac6 100644
  
     struct wsi_device wsi_device;
 diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
-index a28094a..d4144d6 100644
+index b4283487..291d6fd4 100644
 --- a/src/panfrost/vulkan/panvk_vX_device.c
 +++ b/src/panfrost/vulkan/panvk_vX_device.c
 @@ -84,7 +84,8 @@ panvk_device_init_mempools(struct panvk_device *dev)
@@ -2785,10 +2794,10 @@ index a28094a..d4144d6 100644
        .label = "Device RW uncached memory pool",
        .owns_bos = false,
 diff --git a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
-index 39d824e..26a4ecc 100644
+index b5f86d45..8a3267bb 100644
 --- a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
 +++ b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
-@@ -1022,12 +1022,32 @@ lower_load_constant(nir_builder *b, nir_intrinsic_instr *intr,
+@@ -1104,12 +1104,32 @@ lower_load_constant(nir_builder *b, nir_intrinsic_instr *intr,
     nir_def *base = PAN_ARCH >= 9
                        ? nir_load_constant_base_ptr(b, 1, 64)
                        : load_sysval(b, common, 64, constant_data);
@@ -2825,7 +2834,7 @@ index 39d824e..26a4ecc 100644
     nir_def_replace(&intr->def, val);
  
 diff --git a/src/panfrost/vulkan/panvk_vX_physical_device.c b/src/panfrost/vulkan/panvk_vX_physical_device.c
-index b5d22eb..caef343 100644
+index c342e59f..e573ea2e 100644
 --- a/src/panfrost/vulkan/panvk_vX_physical_device.c
 +++ b/src/panfrost/vulkan/panvk_vX_physical_device.c
 @@ -18,6 +18,7 @@
@@ -2836,7 +2845,7 @@ index b5d22eb..caef343 100644
  #include "panvk_instance.h"
  #include "panvk_buffer.h"
  #include "panvk_cmd_draw.h"
-@@ -301,7 +302,9 @@ panvk_per_arch(get_physical_device_features)(
+@@ -306,7 +307,9 @@ panvk_per_arch(get_physical_device_features)(
     const struct panvk_physical_device *device, struct vk_features *features)
  {
     const bool has_gralloc = vk_android_get_ugralloc() != NULL;
@@ -2847,7 +2856,7 @@ index b5d22eb..caef343 100644
  
     *features = (struct vk_features){
        /* Vulkan 1.0 */
-@@ -424,7 +427,8 @@ panvk_per_arch(get_physical_device_features)(
+@@ -430,7 +433,8 @@ panvk_per_arch(get_physical_device_features)(
        .bufferDeviceAddress = true,
        /* only expose for CSF/panthor, and if we have extended VA ranges */
        .bufferDeviceAddressCaptureReplay =
@@ -2857,42 +2866,3 @@ index b5d22eb..caef343 100644
        .bufferDeviceAddressMultiDevice = false,
        .vulkanMemoryModel = true,
        .vulkanMemoryModelDeviceScope = true,
-diff --git a/src/util/libsync.h b/src/util/libsync.h
-index b22b75a..cfed86b 100644
---- a/src/util/libsync.h
-+++ b/src/util/libsync.h
-@@ -47,7 +47,7 @@
- extern "C" {
- #endif
- 
--#if DETECT_OS_ANDROID
-+#if DETECT_OS_ANDROID && !defined(MESA_OWN_LIBSYNC)
- /* On Android, rely on the system's libsync instead of rolling our own
-  * sync_wait() and sync_merge().  This gives us compatibility with pre-4.7
-  * Android kernels.
-diff --git a/src/vulkan/meson.build b/src/vulkan/meson.build
-index a24d9d3..b79c3df 100644
---- a/src/vulkan/meson.build
-+++ b/src/vulkan/meson.build
-@@ -54,7 +54,7 @@ if with_platform_wayland
-   vulkan_wsi_deps += dep_wayland_client
-   vulkan_wsi_list += '-DVK_USE_PLATFORM_WAYLAND_KHR'
- endif
--if system_has_kms_drm and not with_platform_android
-+if system_has_kms_drm and host_machine.system() != 'android' and cc.get_define('MSH_OHOS') == ''
-   vulkan_wsi_deps += [dep_libdrm, dep_display_info]
-   vulkan_wsi_list += '-DVK_USE_PLATFORM_DISPLAY_KHR'
- endif
-diff --git a/src/vulkan/wsi/meson.build b/src/vulkan/wsi/meson.build
-index 80925d1..ba61c9d 100644
---- a/src/vulkan/wsi/meson.build
-+++ b/src/vulkan/wsi/meson.build
-@@ -38,7 +38,7 @@ if with_platform_macos
-   files_vulkan_wsi += files('wsi_common_metal.c', 'wsi_common_metal_layer.m')
- endif
- 
--if system_has_kms_drm and not with_platform_android
-+if system_has_kms_drm and host_machine.system() != 'android' and cc.get_define('MSH_OHOS') == ''
-   files_vulkan_wsi += files('wsi_common_display.c')
- endif
- 

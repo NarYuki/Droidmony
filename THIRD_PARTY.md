@@ -10,7 +10,7 @@ The app shows the full list with all texts under Settings › Licenses, from `ap
 | OpenHarmony: HUKS, PIN and user authentication drivers. Fetched when building, changed by `chip/msh.patch`; the results are in the app | `chip/` | Apache 2.0 |
 | OpenHarmony: HDF's `hdi-gen` and the bounds checking functions, fetched when building; a tool and headers for the row above | `chip/gen.sh` | BSD 3-Clause; Mulan PSL v2 |
 | LLVM's libc++ 15.0.7, headers, fetched when building | `chip/fetch.sh` | Apache 2.0 with LLVM exceptions |
-| Mesa 26.3.0-devel (Turnip, PanVK, zink, EGL) with libdrm 2.4.133 in PanVK. Built from checkouts, Mesa changed by `drivers/mesa/mesa.patch` and `drivers/mesa/panvk.patch`; the results are in the app | `drivers/mesa/` | MIT; some files BSD, Boost or CC0: `app/src/main/assets/licenses/mesa.txt` |
+| Mesa 27.0.0-devel (Turnip, PanVK, zink, EGL) with libdrm 2.4.133 in PanVK. Built from checkouts, Mesa changed by `drivers/mesa/mesa.patch` and `drivers/mesa/panvk.patch`; the results are in the app | `drivers/mesa/` | MIT; some files BSD, Boost or CC0: `app/src/main/assets/licenses/mesa.txt` |
 | Material Symbols, the icons | `app/src/main/res/drawable/` | Apache 2.0, Google |
 | The Android robot, changed: the app's icon | `app/src/main/res/drawable/front.xml`, `docs/header.svg`, `docs/social.svg` and `.png` | CC BY 3.0, Google |
 | HarmonyOS Sans, the lettering in the header and the preview (outlines; the font itself is not included) | `docs/header.svg`, `docs/social.svg` and `.png` | HarmonyOS Sans Fonts License Agreement, Huawei Device Co., Ltd. |
