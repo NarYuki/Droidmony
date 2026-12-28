@@ -22,7 +22,7 @@ import java.nio.file.Files;
 
 /** Runs the stages one after another and shows what they wrote. Nothing leaves the phone unless the report is copied or shared by hand. */
 public final class Main extends Activity {
-    static final int STAGES = 5;
+    static final int STAGES = 5 + 2 * 7; // test.cc, then vk.cc with our driver and with the phone's
     private TextView text; private Button again, copy, share; private File file; private ServiceConnection link; private boolean running;
 
     static void append(String file, String s) { try (FileOutputStream o = new FileOutputStream(file, true)) { o.write(s.getBytes(StandardCharsets.UTF_8)); } catch (java.io.IOException e) { android.util.Log.e("gputest", s, e); } }
@@ -42,7 +42,7 @@ public final class Main extends Activity {
 
     private void start() {
         if (running) return; busy(true); file.delete();
-        append(file.getPath(), "Droidmony GPU test 2\n" + Build.MANUFACTURER + " " + Build.MODEL + ", " + Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL + ", Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), patch " + Build.VERSION.SECURITY_PATCH + "\nkernel " + System.getProperty("os.version") + "\n");
+        append(file.getPath(), "Droidmony GPU test 3\n" + Build.MANUFACTURER + " " + Build.MODEL + ", " + Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL + ", Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), patch " + Build.VERSION.SECURITY_PATCH + "\nkernel " + System.getProperty("os.version") + "\n");
         stage(0);
     }
     private void busy(boolean on) { running = on; again.setEnabled(!on); copy.setEnabled(!on); share.setEnabled(!on); }

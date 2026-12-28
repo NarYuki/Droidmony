@@ -8,7 +8,7 @@ import android.os.Process;
 
 /** Runs one stage in a process of its own and ends that process: a crash, or what a stage leaves open, does not reach the next one. */
 public final class Stage extends Service {
-    static final int LIMIT = 20_000;
+    static final int LIMIT = 60_000;
 
     /** Appends its lines to the file, the last one is "done". */
     static native void run(int stage, String file);
