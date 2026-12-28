@@ -1,68 +1,37 @@
-<p align="center">
-  <img src="docs/header.svg" alt="Droidmony" width="880">
-</p>
+<p align="center"><img src="docs/header.svg" alt="Droidmony" width="880"></p>
 
-<p align="center">
-  本物のHarmonyOSを、普通のAndroidアプリの中で。<br>
-  書き換えなし。rootなし。仮想マシンなし。
-</p>
+[English](README.md)
 
-<p align="center">
-  <a href="#はじめかた">はじめかた</a> ·
-  <a href="#仕組み">仕組み</a> ·
-  <a href="docs/building.md">ビルド</a> ·
-  <a href="README.md">English</a>
-</p>
-
----
-
-Droidmonyは、HUAWEI純正のHarmonyOS 7をAndroidスマホで起動します。ホーム画面もアプリも、そのまま動きます。プログラムはスマホのarm64 CPUで直接動き、HarmonyOSのカーネルの役目は小さなランタイムが引き受けます。Pura 70 Pro+のHarmonyOSに加えて、MateBook ProのデスクトップHarmonyOSも動きます。
-
-> **開発中です。** まだ粗いところがあります。現状ではSnapdragon搭載スマホのみ対応しています。
+Droidmonyは、Androidスマートフォン上でHUAWEIのHarmonyOS 7を動かすAndroidアプリです。root化、ファームウェアの書き換え、仮想マシンはいずれも不要です。まだ開発初期の段階です。
 
 ## できること
 
-- **普通のアプリ。** Android本体にもデータにも手を加えません。アンインストールすれば、すべて消えます。
-- **ネイティブの速さ。** 命令の変換なしで、HarmonyOSがCPU上で直接動きます。
-- **本物のGPU描画、最大120fps。** 画面もガラス表現もWebGLも、Vulkan経由でスマホのGPUが描きます。
-- **スマホもデスクトップも。** 複数のコンテナを並べて、システム・アプリ・データを別々に持てます。
-- **音、マイク、カメラ。** 超広角から100倍ズームまで、写真も動画も撮れます。
-- **スマホと連動。** ネットワーク、SIMの状態、電池、時計、タイムゾーンはAndroidに合わせて変わります。
-- **`.hap` をインストール。** 未署名でも、Droidmonyがスマホ上で署名して入れます。
-- **自由にいじれる。** 型番やシリアル番号の変更、rootシェル、ログ、HUAWEI純正のリカバリーまで使えます。
-- **どこでもメニュー。** 3本指で上からスワイプすると、PC配列のキーボード、パフォーマンス表示、電源メニューが出ます。
+- Pura 70 Pro+（スマートフォン向けUI）とMateBook Pro（デスクトップ向けUI）の2種類のファームウェアに対応しています。システム・アプリ・データを分けたコンテナを複数入れられます。
+- HarmonyOS向けに拡張したMesaのTurnip Vulkanドライバー経由で端末のGPUを使い、HarmonyOSのガラスエフェクトも描画します。
+- 音声、マイク、動画再生、カメラ、ネットワークはAndroid経由で動作し、バッテリー、時刻、タイムゾーン、SIMの状態もAndroid側を引き継ぎます。
+- アプリ内からHAPパッケージをインストールできます。未署名のものは端末上で署名されます。
+- コンテナごとにモデル名とシリアル番号の変更、HarmonyOS内のrootシェルの起動、ログの確認、HUAWEI独自のリカバリーの起動ができます。
+- 3本指で下にスワイプ（横画面では左からスワイプ）するとHarmonyOSの上にDroidmonyのメニューが開き、オンスクリーンPCキーボード、パフォーマンスオーバーレイ、電源操作を使えます。
+
+## 試し方
+
+グラフィックドライバーがAdreno GPU向けのため、現在はAndroid 12以降のSnapdragon搭載端末でのみ動作します。配布用のAPKはまだないため、自分でビルドする必要があります。手順は[docs/building.md](docs/building.md)（英語）を参照してください。
+
+HarmonyOSは100以上のプロセスを使うため、Androidの「開発者向けオプション」で子プロセス数の制限をオフにしておく必要があります。
+
+コンテナ作成時には、HUAWEIのサーバーからファームウェアをダウンロードする（スマートフォン向け7 GB、デスクトップ向け12 GB）か、手元のアップデートパッケージを読み込みます。空きストレージはスマートフォン向けで13 GB、デスクトップ向けで22 GB必要です。なお、このリポジトリにHUAWEIのファームウェアは含まれていません。
+
+## まだ動かないもの
+
+- AppGalleryからのダウンロード（HUAWEI端末だけが持つ証明書が必要なためです。HUAWEI IDへのサインインは動作します）
+- 通話、SMS、Bluetooth、位置情報、NFC
 
 ## 仕組み
 
-AndroidスマホもHUAWEIの端末も、同じarm64です。だから、置き換えるのはカーネルだけで済みます。
-
-- **ランタイムがカーネルを演じる。** Androidが許さないシステムコールや、HarmonyOSが違う動きを期待するものには、アプリの中で答えます。binder、マウント、ユーザー、デバイス、ネットワークなどです。
-- **本物のプロセス。** HarmonyOSのプロセスは、1つずつがアプリのサンドボックス内のLinuxプロセスです。
-- **HarmonyOSの描画をスマホのGPUで。** MesaのTurnipドライバに、HUAWEIのGPUにしかない機能を補う層を重ねています。
-- **Androidと話すドライバ。** 画面、タッチ、音、動画、カメラ、Wi-Fi、SIMは、Android側の機能につなぎます。
-
-詳しくは [docs/how-it-works.md](docs/how-it-works.md)（英語）へ。
-
-## はじめかた
-
-1. [APKをビルド](docs/building.md)してインストールします。
-2. Androidの開発者向けオプションで **子プロセスの制限を無効化** をオンにします。HarmonyOSは100個以上のプロセスを使います。
-3. Droidmonyを開いてコンテナを作ります。ファームウェアはアプリがHUAWEIのサーバーからダウンロードします（7GB、デスクトップは12GB）。手持ちのアップデートファイルも使えます。
-4. 起動して、初期設定を進めます。
-
-コンテナの作成には13GB、デスクトップは22GBの空き容量が必要です。
-
-## 既知の問題
-
-- AppGalleryからはアプリをダウンロードできません。HUAWEIの実機しか信用しない仕組みのためです。HUAWEI IDのログインはできます。
-- 通話、SMS、Bluetooth、位置情報、NFCは使えません。
-
-## 権利表記
-
-Droidmonyは独立したプロジェクトで、HuaweiおよびGoogleとは提携も承認もありません。HarmonyOS、HUAWEI、Pura、MateBook、AppGalleryはHuaweiの商標、AndroidはGoogle LLCの商標です。このリポジトリにHUAWEIのファームウェアは含まれていません。
-
-アイコンのドロイドは、Googleが作成・公開したAndroidロボットを改変したもので、[クリエイティブ・コモンズ 表示3.0](https://creativecommons.org/licenses/by/3.0/)に従って使っています。
+HarmonyOSのプログラムは端末のarm64 CPU上で直接動きます。Androidがアプリに許可しないシステムコールや、HarmonyOS向けに別の応答が必要なシステムコールを、Droidmonyのランタイムが代わりに処理しています。技術的な詳細は[docs/how-it-works.md](docs/how-it-works.md)（英語）を参照してください。
 
 ## ライセンス
 
-[Apache License 2.0](LICENSE)。他の人の成果物はそれぞれのライセンスに従います（[THIRD_PARTY.md](THIRD_PARTY.md)）。[iDroid](https://github.com/tiann/iDroid)に着想を得ましたが、コードは使っていません。
+[Apache License 2.0](LICENSE)のもとで公開しています。第三者の著作物については[THIRD_PARTY.md](THIRD_PARTY.md)に記載しています。着想は[iDroid](https://github.com/tiann/iDroid)から得ていますが、そのコードは使用していません。HuaweiおよびGoogleとは無関係であり、記載された製品名は各所有者の商標です。
+
+アイコンのドロイドは、Googleが作成・公開したAndroidロボットを改変したもので、[クリエイティブ・コモンズ 表示3.0](https://creativecommons.org/licenses/by/3.0/)に従って使っています。
