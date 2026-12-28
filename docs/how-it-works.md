@@ -16,7 +16,7 @@ The method is the one iDroid (github.com/tiann/iDroid) made known for Android on
 | Wi-Fi | `drivers/wifi/` | a chip and a `wpa_supplicant` of our own: one network is on the air, the one Android is on, and the login has been done already. HarmonyOS joins it by itself |
 | SIM | `drivers/sim/ril.cc` | a modem library of our own: operator, strength and kind of network as Android reports them, the network's time zone; mobile data is `rmnet0` |
 | Screen, touch, sound, video | `drivers/`, `native/`, `protocol/` | HarmonyOS' allocator, composer, sound and codec drivers are ours and talk to the app: pictures are handed to Android's compositor without a copy, sound goes to AAudio, video is decoded by MediaCodec |
-| GPU | `drivers/vulkan/icd.cc`, `drivers/mesa/` | Mesa's Turnip on `/dev/kgsl-3d0`, behind a front that adds what HarmonyOS asks of a Vulkan driver |
+| GPU | `drivers/vulkan/icd.cc`, `drivers/mesa/` | Mesa's Turnip on `/dev/kgsl-3d0` or PanVK on `/dev/mali0`, behind a front that adds what HarmonyOS asks of a Vulkan driver |
 
 **Protection of the phone:** programs of HarmonyOS can signal only processes of this runtime; nothing is written to the real `/proc/sys` or `/sys`; `reboot` only ends or restarts HarmonyOS, mounts are kept per process inside the runtime, namespaces do nothing.
 
@@ -70,6 +70,8 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 * Developer options: the mode is kept by `chip/teec.c`. Use wireless debugging, there is no USB for HarmonyOS here; a session of `hdc` has not been tried.
 
 ## The GPU
+
+* **Mali and Immortalis.** Mesa's PanVK knows the GPUs, but only the drivers of desktop Linux. `drivers/mesa/panvk.patch` adds a way to Arm's own kernel driver (kbase, `/dev/mali0`), the one phones have: `kbase_kmod.c` turns what PanVK asks of the Linux driver into kbase's memory, queues and events, and keeps the sync objects itself. The display's fences come from a queue of kbase's (`drivers/link.h`). The GPU test passes on an Immortalis-G925 (Dimensity 9400); HarmonyOS itself has not been tried on it yet.
 * `vulkan.msh.so` (the front): buffers and fences of HarmonyOS as dma-bufs and sync files, swapchain images, formats.
 * **Order of overlapping triangles.** DDGR (HarmonyOS' renderer) counts the edges of its paths by reading the pixel it draws over. Huawei's GPU keeps their order by itself; Turnip is asked for it by the front, for every shader that reads its target.
 * **Frosted glass** is drawn with a blur built into Huawei's GPU (HPS). `drivers/vulkan/blur.h` does it with four small shaders.

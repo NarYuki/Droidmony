@@ -9,7 +9,7 @@
 首次构建时，依次执行：
 
 1. `sh tools/sysroot.sh`：将HarmonyOS部分所需的头文件放入`build/sysroot`。
-2. `MESA=git检出目录 sh drivers/mesa/mesa.sh`：构建Turnip和OpenGL ES（`build/vulkan.tu.so`、`build/gles`）。所用的提交写在脚本中。
+2. `MESA=git检出目录 DRM=libdrm检出目录 sh drivers/mesa/mesa.sh`：构建Turnip、PanVK和OpenGL ES（`build/vulkan.tu.so`、`build/vulkan.mali.so`、`build/gles`）。所用的提交写在脚本中。
 3. `sh chip/build.sh`：下载OpenHarmony的源代码，构建安全芯片（`build/chip`）。所用的提交写在`chip/sources.txt`中。不需要固件。
 
 之后：

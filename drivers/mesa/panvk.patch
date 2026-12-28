@@ -2770,7 +2770,7 @@ index b22b75a..cfed86b 100644
   * sync_wait() and sync_merge().  This gives us compatibility with pre-4.7
   * Android kernels.
 diff --git a/src/vulkan/meson.build b/src/vulkan/meson.build
-index a24d9d3..8397d3c 100644
+index a24d9d3..b79c3df 100644
 --- a/src/vulkan/meson.build
 +++ b/src/vulkan/meson.build
 @@ -54,7 +54,7 @@ if with_platform_wayland
@@ -2778,12 +2778,12 @@ index a24d9d3..8397d3c 100644
    vulkan_wsi_list += '-DVK_USE_PLATFORM_WAYLAND_KHR'
  endif
 -if system_has_kms_drm and not with_platform_android
-+if system_has_kms_drm and host_machine.system() != 'android'
++if system_has_kms_drm and host_machine.system() != 'android' and cc.get_define('MSH_OHOS') == ''
    vulkan_wsi_deps += [dep_libdrm, dep_display_info]
    vulkan_wsi_list += '-DVK_USE_PLATFORM_DISPLAY_KHR'
  endif
 diff --git a/src/vulkan/wsi/meson.build b/src/vulkan/wsi/meson.build
-index 80925d1..8e871bc 100644
+index 80925d1..ba61c9d 100644
 --- a/src/vulkan/wsi/meson.build
 +++ b/src/vulkan/wsi/meson.build
 @@ -38,7 +38,7 @@ if with_platform_macos
@@ -2791,7 +2791,7 @@ index 80925d1..8e871bc 100644
  endif
  
 -if system_has_kms_drm and not with_platform_android
-+if system_has_kms_drm and host_machine.system() != 'android'
++if system_has_kms_drm and host_machine.system() != 'android' and cc.get_define('MSH_OHOS') == ''
    files_vulkan_wsi += files('wsi_common_display.c')
  endif
  

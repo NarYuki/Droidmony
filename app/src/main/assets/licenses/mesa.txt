@@ -1,5 +1,5 @@
-Mesa 26.3.0-devel, changed for Droidmony (drivers/mesa/mesa.patch).
-Used here: Turnip, zink, EGL, OpenGL ES.
+Mesa 26.3.0-devel, changed for Droidmony (drivers/mesa/mesa.patch, drivers/mesa/panvk.patch).
+Used here: Turnip, PanVK, zink, EGL, OpenGL ES. PanVK contains libdrm 2.4.133, under the MIT license too.
 
 Most of it is under the MIT license. The parts with another license follow after the list of copyright holders.
 

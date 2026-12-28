@@ -9,7 +9,7 @@ Works on a Mac, and on Ubuntu 24.04: that is how GitHub builds every change (`.g
 Once:
 
 1. `sh tools/sysroot.sh` puts the headers for HarmonyOS' side into `build/sysroot`.
-2. `MESA=GIT_CHECKOUT sh drivers/mesa/mesa.sh` builds Turnip and OpenGL ES (`build/vulkan.tu.so`, `build/gles`). The commit is named in the script.
+2. `MESA=GIT_CHECKOUT DRM=LIBDRM_CHECKOUT sh drivers/mesa/mesa.sh` builds Turnip, PanVK and OpenGL ES (`build/vulkan.tu.so`, `build/vulkan.mali.so`, `build/gles`). The commits are named in the script. PanVK compiles shaders of its own while it is built, for which it also needs LLVM with clang's libraries, libclc, SPIRV-LLVM-Translator, SPIRV-Tools and libdrm for the computer.
 3. `sh chip/build.sh` fetches OpenHarmony's sources and builds the security chip (`build/chip`). The commits are in `chip/sources.txt`; `REF=master` takes the newest instead. No firmware is needed: the names of HarmonyOS' functions in `chip/names.txt` are enough for the linker.
 
 Then:
@@ -25,6 +25,7 @@ Then:
 * `./gradlew :shared:jvmTest` (part of `build.sh`). `DROIDMONY_SIGNER=hap-sign-tool.jar` also checks signed HAPs with OpenHarmony's own tool, `DROIDMONY_HAP=FILE` with a real package.
 * `sh tools/try.sh UPDATE.zip DIR` makes a HarmonyOS out of an update package on the computer, with the code that runs on the phone.
 * `sh tools/licenses.sh` after changing a dependency: is every library on the app's page of licences?
+* `sh tests/gpu/build.sh` makes a small app that tries a Mali phone's GPU, with `PANVK=` also PanVK itself; `sh tests/gpu/host.sh` does the same on the computer with a pretended device.
 * `tests/` holds small programs for the runtime, each with its use in its head.
 
 ## Folders
