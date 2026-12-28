@@ -18,7 +18,7 @@
 
 Droidmony starts HUAWEI's own HarmonyOS 7 on your Android phone. Its programs run directly on the phone's CPU, and Droidmony's runtime takes the kernel's place. Besides the HarmonyOS of the Pura 70 Pro+, it also runs the desktop one of the MateBook Pro.
 
-> **Work in progress.** Expect rough edges. Only Snapdragon phones are supported for now.
+> **Work in progress.** Expect rough edges. Made for Snapdragon phones; phones with a recent Mali or Immortalis GPU are new and still on trial.
 
 ## What it can do
 
@@ -34,7 +34,7 @@ Droidmony starts HUAWEI's own HarmonyOS 7 on your Android phone. Its programs ru
 
 These are the next things to work on, in no fixed order. Help is welcome.
 
-- **GPUs other than Adreno.** The graphics driver only knows Qualcomm's Adreno, so phones with Mali, Immortalis, Xclipse or PowerVR cannot run HarmonyOS yet.
+- **Every GPU.** Adreno works. Mali and Immortalis from the G710 on are on trial: only the vivo X200 Pro (Dimensity 9400) has been tried, and it still stutters now and then. Older Mali, Xclipse and PowerVR cannot run HarmonyOS yet.
 - **Downloads from AppGallery.** It asks for a certificate that only HUAWEI's own devices carry. Signing in with a HUAWEI ID works, and `.hap` files can be installed from Droidmony.
 - **Calls and SMS.** The SIM's status is shown, but HarmonyOS cannot use it to call or text.
 - **Bluetooth, NFC and location.**
@@ -51,7 +51,7 @@ These are the next things to work on, in no fixed order. Help is welcome.
 
 Each HarmonyOS process is an ordinary Linux process inside the app. What Android's kernel lacks, and the system calls an app may not make, are handled by Droidmony's runtime.
 
-Graphics go to the phone's GPU through Mesa's Turnip driver, with a layer added for HarmonyOS. Drivers of Droidmony's own connect the display, touch, sound, video, cameras, Wi-Fi and SIM to Android.
+Graphics go to the phone's GPU through Mesa's drivers (Turnip for Adreno, PanVK for Mali and Immortalis), with a layer added for HarmonyOS. Drivers of Droidmony's own connect the display, touch, sound, video, cameras, Wi-Fi and SIM to Android.
 
 More in [docs/how-it-works.md](docs/how-it-works.md).
 

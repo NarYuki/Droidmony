@@ -18,7 +18,7 @@
 
 Droidmonyは、HUAWEI純正のHarmonyOS 7をAndroidスマホで起動します。プログラムはスマホのCPUで直接動き、カーネルの役目はDroidmonyのランタイムが引き受けます。Pura 70 Pro+のHarmonyOSに加えて、MateBook ProのデスクトップHarmonyOSも動きます。
 
-> **開発中です。** 動かない機能や表示の不具合が残っています。現状ではSnapdragon搭載スマホのみ対応しています。
+> **開発中です。** 動かない機能や表示の不具合が残っています。主な対象はSnapdragon搭載スマホです。新しいMali・Immortalis搭載スマホへの対応は始まったばかりで、まだ試験中です。
 
 ## できること
 
@@ -34,7 +34,7 @@ Droidmonyは、HUAWEI純正のHarmonyOS 7をAndroidスマホで起動します�
 
 これから取り組みたいものです。順番は決めていません。協力も歓迎します。
 
-- **Adreno以外のGPU。** 描画ドライバーがQualcommのAdrenoにしか対応していないため、Mali、Immortalis、Xclipse、PowerVRを積んだスマホではまだ動きません。
+- **すべてのGPU。** Adrenoで動きます。G710以降のMali・Immortalisは試験中です。試したのはvivo X200 Pro（Dimensity 9400）だけで、ときどきカクつきます。それより古いMali、Xclipse、PowerVRではまだ動きません。
 - **AppGalleryからのダウンロード。** HUAWEIの実機だけが持つ証明書を求められるため、使えません。HUAWEI IDのログインはできます。アプリは `.hap` ファイルをDroidmonyからインストールできます。
 - **通話とSMS。** SIMの状態は表示されますが、HarmonyOSから電話やSMSは使えません。
 - **Bluetooth、NFC、位置情報。**
@@ -51,7 +51,7 @@ Droidmonyは、HUAWEI純正のHarmonyOS 7をAndroidスマホで起動します�
 
 HarmonyOSのプロセスは、1つずつがアプリの中の普通のLinuxプロセスとして動きます。Androidのカーネルに無い機能や、アプリには許されないシステムコールは、Droidmonyのランタイムが代わりに処理します。
 
-描画はMesaのTurnipドライバにHarmonyOS用の層を重ねて、スマホのGPUに渡します。画面、タッチ、音、動画、カメラ、Wi-Fi、SIMは専用のドライバがAndroidにつなぎます。
+描画はMesaのドライバ（AdrenoはTurnip、MaliとImmortalisはPanVK）にHarmonyOS用の層を重ねて、スマホのGPUに渡します。画面、タッチ、音、動画、カメラ、Wi-Fi、SIMは専用のドライバがAndroidにつなぎます。
 
 詳しくは [docs/how-it-works.md](docs/how-it-works.md)（英語）へ。
 
