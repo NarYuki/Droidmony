@@ -10,8 +10,11 @@ runs:
     - name: Tools
       shell: bash
       run: |
-        sudo apt-get update -q > /dev/null
-        sudo apt-get install -yq --no-install-recommends clang lld llvm bison flex glslang-tools python3-venv patch libarchive-tools pkg-config libdrm-dev llvm-18-dev libclang-18-dev libclang-cpp18-dev libclc-18 libclc-18-dev libllvmspirvlib-18-dev spirv-tools llvm-spirv-18 > /dev/null
+        P="clang lld llvm bison flex glslang-tools python3-venv patch libarchive-tools pkg-config libdrm-dev llvm-18-dev libclang-18-dev libclang-cpp18-dev libclc-18 libclc-18-dev libllvmspirvlib-18-dev spirv-tools llvm-spirv-18"
+        # a package server that does not answer is given up, and Ubuntu's own is asked in place of the runner's
+        get() { sudo timeout -k 5 90 apt-get -o Acquire::http::Timeout=15 -o Acquire::Retries=1 update -q > /dev/null && sudo timeout -k 5 150 apt-get -o Acquire::http::Timeout=15 install -yq --no-install-recommends --download-only $P > /dev/null; }
+        get || { echo "again, from archive.ubuntu.com"; grep -rlE "azure.archive|apt-mirrors" /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null | xargs -r sudo sed -i -E 's#mirror\+file:/etc/apt/apt-mirrors.txt#http://archive.ubuntu.com/ubuntu/#; s#https?://azure.archive.ubuntu.com#http://archive.ubuntu.com#'; get; } || { sleep 20; get; }
+        sudo apt-get install -yq --no-install-recommends $P > /dev/null
         python3 -m venv "$RUNNER_TEMP/py"
         "$RUNNER_TEMP/py/bin/pip" install -q -r drivers/mesa/requirements.txt
         echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
