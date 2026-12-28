@@ -24,7 +24,7 @@ struct region{ u64 cookie,va,size,flags; int mem; int kind; void*k; struct regio
 struct cmd{ int type; int fd; u64 a[32],v[32]; int n; struct cmd*next; };
 struct kq{ int used; struct cmd*head,*tail; int count; };
 struct q{ u64 va; u32 size; struct region*r; u64*io; int group,idx; u64 done; int bound; };
-struct ctx{ int fd; int flags; struct region*r[65536]; int nr; struct kq kq[256]; struct q q[64]; int nq; int groups[64]; int heaps; pthread_t th; int stop; int evfd; u64 cookies; int tracking; };
+struct ctx{ int jit; int fd; int flags; struct region*r[65536]; int nr; struct kq kq[256]; struct q q[64]; int nq; int groups[64]; int heaps; pthread_t th; int stop; int evfd; u64 cookies; int tracking; };
 static struct ctx*ctxs[1024]; static pthread_mutex_t L=PTHREAD_MUTEX_INITIALIZER; static int peak,live; static long jobs;
 static int(*r_ioctl)(int,unsigned long,...); static void*(*r_mmap)(void*,size_t,int,int,int,off_t); static int(*r_munmap)(void*,size_t); static int(*r_close)(int);
 __attribute__((constructor)) static void init(void){ r_ioctl=dlsym(RTLD_NEXT,"ioctl"); r_mmap=dlsym(RTLD_NEXT,"mmap"); r_munmap=dlsym(RTLD_NEXT,"munmap"); r_close=dlsym(RTLD_NEXT,"close"); }
@@ -81,6 +81,7 @@ int ioctl(int fd,unsigned long op,...){ va_list va; va_start(va,op); void*arg=va
   case 1: if(c->flags){ e=EINVAL; break; } c->flags=1; pthread_create(&c->th,0,run,c); break;
   case 3:{ struct{ u64 b; u32 n,f; }*p=arg; static const struct{ u32 k; u64 v; }P[]={{55,0xd8300015},{25,0xee0077},{51,0x809},{31,0x301},{32,0x2830},{29,0x8130306},{30,0x50000004},{52,0xc7fe001e},{56,0x800},{57,0x400},{58,0x400},{59,0x10010000}}; int n=sizeof P/sizeof*P; ret=n*12; if(p->n){ u8*b=(u8*)p->b; for(int i=0;i<n;i++){ u32 k=P[i].k<<2|3; memcpy(b,&k,4); memcpy(b+4,&P[i].v,8); b+=12; } } break; }
   case 7:{ struct region*r=0; for(int i=0;i<c->nr;i++)if(!c->r[i]->freed&&((c->r[i]->va&&c->r[i]->va==w[0])||c->r[i]->cookie*PG==w[0]))r=c->r[i]; if(!r)die("free of %llx",(unsigned long long)w[0]); drop(r); break; }
+  case 14: if(c->jit||c->nr||!w[0]||w[2]>w[0]){ e=c->nr?ENOMEM:EINVAL; break; } c->jit=1; break; // the only addresses the kernel has for a 64-bit process's heaps
   case 15: break;
   case 59:{ u64 pages=w[0],fl=w[3],at=w[4]; if(!pages||w[1]!=pages||w[2])die("allocation of %llu",(unsigned long long)pages); if(!(getenv("MOCK_COHERENT")?atoi(getenv("MOCK_COHERENT")):1)&&!(fl>>19&1))fl&=~(1ull<<10);
     if(fl>>19&1){ if(at||fl>>4&1||fl>>8&1)die("event memory flags"); fl|=1<<13|1<<12|1<<10; }
@@ -97,7 +98,7 @@ int ioctl(int fd,unsigned long op,...){ va_list va; va_start(va,op); void*arg=va
   case 45:{ int i=0; while(i<256&&c->kq[i].used)i++; if(i==256){ e=ENOMEM; break; } c->kq[i]=(struct kq){.used=1}; *(u8*)arg=i; break; }
   case 46:{ struct kq*k=&c->kq[*(u8*)arg]; if(!k->used)die("kernel queue"); for(struct cmd*m=k->head;m;){ struct cmd*n=m->next; if(m->type==0){ u64 one=1; (void)!write(m->fd,&one,8); } if(m->type<2)r_close(m->fd); free(m); m=n; } *k=(struct kq){0}; break; }
   case 47:{ struct{ u64 a; u32 n; u8 id; }*q=arg; struct{ u8 t,p[7]; u64 i; u32 n,f; }*m=(void*)q->a; struct kq*k=&c->kq[q->id]; if(!k->used||q->n!=1)die("enqueue"); if(k->count==256){ e=EBUSY; break; } struct cmd*x=calloc(1,sizeof*x); x->type=m->t; if(m->t==0){ x->fd=eventfd(0,EFD_CLOEXEC); int f=syscall(SYS_fcntl,x->fd,F_DUPFD_CLOEXEC,3); *(int*)m->i=f; } else if(m->t==1)x->fd=syscall(SYS_fcntl,*(int*)m->i,F_DUPFD_CLOEXEC,3); else if(m->t==4||m->t==5){ struct{ u64 a,v; u8 o,t; }*o=(void*)m->i; if(!m->n||m->n>32)die("operations"); x->n=m->n; for(u32 i=0;i<m->n;i++){ if(o->o!=1||o->t!=1||o->a%8)die("operation"); evt(c,o->a,"operation"); x->a[i]=o->a; x->v[i]=o->v; o=(void*)((u8*)o+24); } } else die("command %d",m->t); if(k->tail)k->tail->next=x; else k->head=x; k->tail=x; k->count++; break; }
-  case 48:{ u32*h=arg; if(!h[0]||h[1]>h[2])die("heap"); u64 s=h[0]; struct region*r=add(c,0x700000000000ull+(u64)c->nr*(1ull<<32),PG+s,0xf,0,mem(PG+s)); w[0]=r->va; w[1]=r->va+PG; c->heaps++; break; }
+  case 48:{ u32*h=arg; if(!h[0]||h[1]>h[2])die("heap"); if(!c->jit){ e=ENOMEM; break; } u64 s=h[0]; struct region*r=add(c,0x700000000000ull+(u64)c->nr*(1ull<<32),PG+s,0xf,0,mem(PG+s)); w[0]=r->va; w[1]=r->va+PG; c->heaps++; break; }
   case 49:{ struct region*r=find(c,w[0]); if(!r||r->va!=w[0])die("heap"); drop(r); c->heaps--; break; }
   case 50: w[2]=12345; break;
   case 51:{ struct{ u32 g,s; u64 gp,sp; }*i=arg; if(i->g){ u32*g=(void*)i->gp,*s=(void*)i->sp; for(int k=0;k<8;k++){ g[4*k]=0; g[4*k+1]=8; g[4*k+2]=4096; } for(int k=0;k<64;k++)s[2*k]=0x0f<<16|16<<8|127; } u32*o=arg; memset(o,0,24); o[2]=8; o[4]=64; break; }

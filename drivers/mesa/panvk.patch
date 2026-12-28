@@ -1,9 +1,9 @@
 diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
 new file mode 100644
-index 0000000..856523f
+index 0000000..613403e
 --- /dev/null
 +++ b/src/panfrost/lib/kmod/kbase_kmod.c
-@@ -0,0 +1,2295 @@
+@@ -0,0 +1,2315 @@
 +/*
 + * SPDX-License-Identifier: MIT
 + *
@@ -148,9 +148,16 @@ index 0000000..856523f
 +static_assert(sizeof(struct kb_cqs_op) == 24, "layout");
 +static_assert(sizeof(struct kb_event) == 64, "layout");
 +
++struct kb_jit {
++   uint64_t va_pages;
++   uint8_t max_allocations, trim_level, group_id, padding[5];
++   uint64_t phys_pages;
++};
++
 +#define KB_SET_FLAGS      KB_IOW(1, uint32_t)
 +#define KB_GET_PROPS      KB_IOW(3, struct kb_props)
 +#define KB_MEM_FREE       KB_IOW(7, uint64_t)
++#define KB_MEM_JIT_INIT   KB_IOW(14, struct kb_jit)
 +#define KB_MEM_SYNC       KB_IOW(15, struct kb_sync_op)
 +#define KB_MEM_ALIAS      KB_IOWR(21, union kb_alias)
 +#define KB_MEM_IMPORT     KB_IOWR(22, union kb_import)
@@ -191,6 +198,7 @@ index 0000000..856523f
 +enum { KB_IMPORT_UMM = 2 };
 +
 +/* the zones for memory at an address of our choice */
++#define KB_HEAP_ZONE_SIZE (1ull << 36)
 +#define KB_EXEC_START ((1ull << 47) + (1ull << 32))
 +#define KB_EXEC_SIZE  (1ull << 32)
 +#define KB_ANY_START  (KB_EXEC_START + KB_EXEC_SIZE)
@@ -2191,6 +2199,18 @@ index 0000000..856523f
 +   if (p == MAP_FAILED)
 +      goto fail;
 +   dev->tracking = p;
++
++   /* The kernel takes the chunks of tiler heaps from a zone of addresses that
++    * is empty in a 64-bit process until this is called, and it can only be
++    * called before anything is allocated. */
++   what = "addresses for tiler heaps";
++   struct kb_jit jit = {
++      .va_pages = KB_HEAP_ZONE_SIZE / dev->pgsize,
++      .max_allocations = 255,
++      .phys_pages = KB_HEAP_ZONE_SIZE / dev->pgsize,
++   };
++   if (kb_ioctl(own, KB_MEM_JIT_INIT, &jit))
++      goto fail;
 +
 +   what = "properties";
 +   struct pan_kmod_dev_props props = {0};
