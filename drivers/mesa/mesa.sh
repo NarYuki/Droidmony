@@ -6,7 +6,7 @@
 set -e; cd "$(dirname "$0")"; H=$PWD; R=$(cd "$H/../.." && pwd); cd "$R"; . tools/env.sh; cd "$H"; S=$(cd "$SYSROOT" && pwd); W=${MESA_BUILD:-$(cd "$R" && mkdir -p build/mesa && cd build/mesa && pwd)}; COMMIT=bffd91947efc1932da99aca69fc540d6d4201b0c
 OC=$(dirname "$LLD")/rust-objcopy; mkdir -p "$W/bin" "$W/lib"; ln -sf "$LLD" "$W/bin/ld.lld"; cp "$H/gnuar" "$W/bin/"; chmod 755 "$W/bin/gnuar"
 CXXDIR=$(ls -d "$S"/include/c++/* | head -1); CXXARCH=$(dirname "$(ls -d "$CXXDIR"/*/bits/c++config.h | head -1)"); CXXARCH=$(dirname "$CXXARCH")
-if [ ! -d "$W/mesa" ]; then [ -n "$MESA" ] || { echo "MESA= names a git checkout of Mesa"; exit 1; }; mkdir "$W/mesa.new"; git -C "$MESA" archive $COMMIT | tar -xf - -C "$W/mesa.new"; patch -s -p1 -d "$W/mesa.new" < "$H/mesa.patch"; mv "$W/mesa.new" "$W/mesa"; fi
+if [ ! -d "$W/mesa" ]; then [ -n "$MESA" ] || { echo "MESA= names a git checkout of Mesa"; exit 1; }; mkdir "$W/mesa.new"; git -C "$MESA" archive $COMMIT | tar -xf - -C "$W/mesa.new"; patch -s -p1 -d "$W/mesa.new" < "$H/mesa.patch"; patch -s -p1 -d "$W/mesa.new" < "$H/a825.patch"; mv "$W/mesa.new" "$W/mesa"; fi
 C="'-nostdinc','-isystem','$S/cl','-isystem','$S/include','-mno-outline-atomics','-D_GNU_SOURCE','-Wno-everything','-DMSH_OHOS','-DVK_USE_PLATFORM_OHOS'"; X="'-nostdinc','-nostdinc++','-isystem','$CXXDIR','-isystem','$CXXARCH','-isystem','$S/cl','-isystem','$S/include','-mno-outline-atomics','-D_GNU_SOURCE','-Wno-everything','-DMSH_OHOS','-DVK_USE_PLATFORM_OHOS'"
 L="'-nostdlib','--ld-path=$W/bin/ld.lld','-L$W/lib','-L$S/lib','-lcxxshim','-lcxxgl','-lc','-Wl,-z,max-page-size=16384','-Wl,--undefined-version','-Wl,--build-id=sha1','-Wl,--error-limit=0'"
 cat > "$W/cross.ini" <<I
