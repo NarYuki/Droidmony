@@ -2,7 +2,7 @@
 State 2026-12-28. On a Galaxy S26 (SM8850, Adreno 840, Android 17, kernel 6.12, 4 KB pages) HarmonyOS of the Pura 70 Pro+ runs inside an ordinary app (target SDK 36): no root, no VM, no rights of `adb`. The setup guide has been gone through; the home screen, touch, sound, Wi-Fi, the SIM's state, web pages, the gallery and the camera (photos and films with sound) work. About 125-150 processes of HarmonyOS run in the app. On a Xiaomi 14 Ultra (SM8650, Adreno 750, Android 16, 1440x3200) the same build starts and shows the first page of the setup guide; nothing beyond that has been tried there.
 
 ## How it works
-The method is the one iDroid (github.com/tiann/iDroid, GPL-3.0) made known for Android on Android: the system's programs run as ordinary processes on the phone's CPU, and a runtime inside each of them plays the parts of the kernel an app may not use. Droidmony takes the idea, none of the code.
+The method is the one iDroid (github.com/tiann/iDroid) made known for Android on Android: the system's programs run as ordinary processes on the phone's CPU, and a runtime inside each of them plays the parts of the kernel an app may not use.
 
 | Part | File | What it does |
 |---|---|---|
