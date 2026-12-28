@@ -13,6 +13,12 @@ s count comp <<'G'
 layout(local_size_x=64) in; layout(std430,binding=0) buffer A{ uint a[]; }; layout(std430,binding=1) buffer B{ uint b[]; }; layout(push_constant) uniform P{ uint k; };
 void main(){ atomicAdd(b[0],1u); atomicMax(b[1],gl_GlobalInvocationID.x); }
 G
+s table comp <<'G'
+#version 450
+layout(local_size_x=64) in; layout(std430,binding=0) buffer A{ uint a[]; }; layout(std430,binding=1) buffer B{ uint b[]; };
+const uint t[32]=uint[](3u,1u,4u,1u,5u,9u,2u,6u,5u,3u,5u,8u,9u,7u,9u,3u,2u,3u,8u,4u,6u,2u,6u,4u,3u,3u,8u,3u,2u,7u,9u,5u);
+void main(){ uint i=gl_GlobalInvocationID.x; b[i]=t[int(a[i])]; }
+G
 s tri vert <<'G'
 #version 450
 layout(location=0) in vec4 p; layout(location=1) in vec4 c; layout(location=0) out vec4 o; layout(location=1) out vec2 t; layout(push_constant) uniform P{ vec4 m; };
