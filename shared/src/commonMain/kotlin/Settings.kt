@@ -37,7 +37,7 @@ class Settings(text: String = "") {
         const val HDR = "hdr"
         const val NET = "net.mode"; const val WIFI = "net.wifi"
         // of the app itself
-        const val LAST = "last"; const val AUTOSTART = "start.auto"
+        const val LAST = "last"; const val AUTOSTART = "start.auto"; const val SETUP = "setup"
 
         val DEFAULTS = mapOf(
             KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "600", FULL to "1", VOLUME to "1",

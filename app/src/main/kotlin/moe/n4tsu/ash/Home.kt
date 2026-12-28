@@ -38,17 +38,19 @@ class Home : ComponentActivity() {
     @Composable private fun Pages() {
         LaunchedEffect(front) { if (front) live.watch() }
         // a route per page: "", "app", "device/ID", "device/ID/logs" ...
-        val stack = rememberSaveable(saver = listSaver({ it.toList() }, { mutableStateListOf(*it.toTypedArray()) })) { mutableStateListOf("") }; val hold = rememberSaveableStateHolder()
+        val stack = rememberSaveable(saver = listSaver({ it.toList() }, { mutableStateListOf(*it.toTypedArray()) })) { mutableStateListOf(if (Store.app(this).on(Settings.SETUP)) "" else "setup") }; val hold = rememberSaveableStateHolder()
         val back = { if (stack.size > 1) { hold.removeState(stack.last()); stack.removeAt(stack.size - 1) } }; val open = { r: String -> if (stack.last() != r) stack.add(r) }
         var tab by rememberSaveable { mutableIntStateOf(0) }; LaunchedEffect(wanted) { wanted?.let { w -> wanted = null; while (stack.size > 1) stack.removeAt(stack.size - 1); val p = w.split('/'); if (p[0] == "device" && p.size > 2) open("device/${p[1]}"); open(w) } }
-        BackHandler(stack.size == 1 && tab == 1) { tab = 0 }
+        BackHandler(stack.size == 1 && tab == 1 && stack[0] == "") { tab = 0 }
         var pulled by remember { mutableFloatStateOf(0f) }
         PredictiveBackHandler(stack.size > 1) { p -> try { p.collect { pulled = it.progress }; back() } finally { pulled = 0f } }
         val m = MaterialTheme.motionScheme; val space = m.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>(); val fade = m.defaultEffectsSpec<Float>()
         AnimatedContent(stack.toList(), transitionSpec = { val s = if (targetState.size >= initialState.size) 1 else -1; (slideInHorizontally(space) { s * it / 4 } + fadeIn(fade)) togetherWith (slideOutHorizontally(space) { -s * it / 4 } + fadeOut(fade)) }, contentKey = { it.last() }, label = "page") { st ->
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.graphicsLayerPulled { pulled }) { hold.SaveableStateProvider(st.last()) { val w = st.last().split('/'); val id = w.getOrElse(1) { "" }
                 val d = live.device(id)
-                when { w[0] == "" -> Tabs(tab, { tab = it }, open); w[0] == "new" -> CreatePage(live.device(id), back) { j -> back(); open("job/${j.number}") }
+                when { w[0] == "" -> Tabs(tab, { tab = it }, open); w[0] == "licenses" -> LicensesPage(back, open); w[0] == "license" -> LicensePage(id, back); w[0] == "processes" -> ProcessPage(back)
+                    w[0] == "setup" -> { val first = stack.first() == "setup"; val done = { Store.app(this@Home, Settings.SETUP, "1"); if (first) stack[0] = "" else back() }; SetupPage(first, done, if (live.known && live.devices.isEmpty() && Installer.jobs.isEmpty()) ({ done(); open("new") }) else null) }
+                    w[0] == "new" -> CreatePage(live.device(id), back) { j -> back(); open("job/${j.number}") }
                     w[0] == "job" -> { val j = Installer.jobs.firstOrNull { "${it.number}" == id }; if (j == null) LaunchedEffect(Unit) { if (stack.last() == st.last()) back() } else JobPage(j, back) { r -> back(); open(r) } }
                     d == null -> LaunchedEffect(live.devices) { if (live.devices.isNotEmpty() && stack.last() == st.last()) { while (stack.size > 1) stack.removeAt(stack.size - 1) } }
                     else -> when (w.getOrNull(2)) { null -> DevicePage(d, back, open); "speed" -> SpeedPage(d, back); "net" -> NetPage(d, back); "apps" -> AppsPage(d, back); "logs" -> LogsPage(d, back); "files" -> FilesPage(d, back); "system" -> SystemPage(d, back) { open("device/$id/$it") }; "para" -> ParametersPage(d, back); "shell" -> ShellPage(d, back) } } } }
@@ -57,11 +59,14 @@ class Home : ComponentActivity() {
 
     @Composable private fun Tabs(tab: Int, set: (Int) -> Unit, open: (String) -> Unit) = androidx.compose.foundation.layout.Column {
         val hold = rememberSaveableStateHolder(); val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>(); val below = androidx.compose.foundation.layout.WindowInsets.navigationBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom)
-        AnimatedContent(tab, androidx.compose.ui.Modifier.weight(1f).consumeWindowInsets(below), transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "tab") { k -> hold.SaveableStateProvider(k) { if (k == 0) ContainersPage(open) else SettingsPage() } }
+        AnimatedContent(tab, androidx.compose.ui.Modifier.weight(1f).consumeWindowInsets(below), transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "tab") { k -> hold.SaveableStateProvider(k) { if (k == 0) ContainersPage(open) else SettingsPage(open) } }
         ShortNavigationBar { for ((k, i, n) in listOf(Triple(0, R.drawable.ic_layers, t("Containers", "コンテナ")), Triple(1, R.drawable.ic_settings, t("Settings", "設定")))) ShortNavigationBarItem(tab == k, { set(k) }, { Sign(i) }, { androidx.compose.material3.Text(n) }) }
     }
 
     /** What HarmonyOS needs Android's leave for, asked for by the page where it is switched on. */
-    fun ask(vararg p: String) { val n = p.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }; if (n.isNotEmpty()) requestPermissions(n.toTypedArray(), 1) }
+    fun ask(vararg p: String) { val n = p.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }; if (n.isNotEmpty()) { asked = android.os.SystemClock.uptimeMillis(); requestPermissions(n.toTypedArray(), 1) } }
+    private var asked = 0L
+    /** Refused twice, Android asks no more and answers at once: then only its settings can change it. */
+    override fun onRequestPermissionsResult(code: Int, p: Array<String>, r: IntArray) { super.onRequestPermissionsResult(code, p, r); if (p.isNotEmpty() && r.all { it != PackageManager.PERMISSION_GRANTED } && p.none { shouldShowRequestPermissionRationale(it) } && android.os.SystemClock.uptimeMillis() - asked < 400) Limits.details(this) }
     companion object { private var shared: Live? = null; fun live(c: android.content.Context) = shared ?: Live(c.applicationContext).also { shared = it }; private var started = false }
 }

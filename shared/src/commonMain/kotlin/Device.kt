@@ -23,7 +23,7 @@ object Fleet {
         val from = Settings(text); val to = Settings(); val pc = kind == "pc"
         to[Settings.KIND] = kind; to[Settings.NAME] = name
         for (k in from.keys) when {
-            k == "system" || k == Settings.AUTOSTART || k == Settings.LAST -> {}
+            k == "system" || k == Settings.AUTOSTART || k == Settings.SETUP || k == Settings.LAST -> {}
             k.startsWith("pc.device.") -> if (pc) to[k.substring(3)] = from[k]
             k.startsWith("device.") -> if (!pc) to[k] = from[k]
             else -> to[k] = from[k]

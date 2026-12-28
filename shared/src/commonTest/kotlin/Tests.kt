@@ -91,4 +91,7 @@ class Tests {
         val w = Board.wide(false); assertEquals("Esc", Board.at(w, 0f, 0f).low); assertEquals("→", Board.at(w, 1f, 1f).low); assertEquals("a", Board.at(Board.narrow(false), 0f, .55f).low); assertEquals("l", Board.at(Board.narrow(false), 1f, .55f).low)
         tap("Fn"); assertTrue(b.fn); tap("#+="); assertTrue(b.signs); assertEquals("", told())
     }
+
+    @Test fun licencesAreReadAndFlow() { val p = Licences.read("# x\n= Inside | 中\nMesa|26|MIT|A, B|https://x|mesa.txt|driver|ドライバ\n\n= Libraries | 部品\n"); assertEquals(2, p.size); assertEquals("中", p[0].ja); assertEquals("mesa.txt", p[0].list.single().file); assertTrue(p[1].list.isEmpty())
+        assertEquals(listOf("GNU GPL\nVersion 3", "The licenses for most software are designed to take away your freedom"), Licences.flow("      GNU GPL\n   Version 3\n\n  The licenses for most software are designed to take away your\nfreedom\n")) }
 }

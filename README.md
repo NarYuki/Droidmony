@@ -40,11 +40,11 @@ More in [docs/how-it-works.md](docs/how-it-works.md).
 ## Getting started
 
 1. [Build the APK](docs/building.md) and install it.
-2. In Android's Developer options, turn off the limit on child processes. HarmonyOS runs more than 100 processes.
-3. Open Droidmony and create a container. The app downloads the firmware from HUAWEI's server (7 GB, or 12 GB for the desktop), or takes an update package you already have.
+2. Open Droidmony and lift the limits on battery and processes in its setup. HarmonyOS runs more than 100 processes.
+3. Create a container. The app downloads the firmware from HUAWEI's server (7 GB, or 12 GB for the desktop), or takes an update package you already have.
 4. Start it, and go through the setup guide.
 
-Making a container needs 13 GB of free storage, or 22 GB for the desktop.
+Android 12 and Linux 4.19 or newer are needed. Making a container needs 13 GB of free storage, or 22 GB for the desktop.
 
 ## Known issues
 
@@ -59,7 +59,7 @@ The Android robot is reproduced or modified from work created and shared by Goog
 
 ## License
 
-[Apache License 2.0](LICENSE). Other people's work stays under its own license: [THIRD_PARTY.md](THIRD_PARTY.md).
+[AGPL-3.0](LICENSE). Other people's work stays under its own license: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Acknowledgements
 

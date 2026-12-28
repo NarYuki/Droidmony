@@ -1,6 +1,7 @@
 package moe.n4tsu.ash.ui
 
 import androidx.compose.animation.core.*
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
@@ -70,6 +71,20 @@ val LocalLive = staticCompositionLocalOf<Live> { error("no Live") }
 /** The usual scrolling column of a page, not wider than reads well. */
 @Composable fun Column(p: PaddingValues, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(p).consumeWindowInsets(p).imePadding().padding(horizontal = 16.dp).padding(top = 8.dp), Arrangement.spacedBy(20.dp)) { content(); Spacer(Modifier.height(8.dp)) } }
 
+/** Pages with one question each: how far it is, the question, and at the foot the ways on. Step -1 is a page before the first, which does not count. */
+@Composable fun Steps(step: Int, count: Int, close: (() -> Unit)?, back: (() -> Unit)?, skip: (() -> Unit)? = null, next: @Composable RowScope.(Dp) -> Unit, content: @Composable (Int) -> Unit) {
+    val m = MaterialTheme.motionScheme; val slide = m.defaultSpatialSpec<IntOffset>(); val fade = m.defaultEffectsSpec<Float>(); val part by animateFloatAsState((step + 1f) / count, WavyProgressIndicatorDefaults.ProgressAnimationSpec, label = "step")
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (step >= 0) Row(Modifier.fillMaxWidth().padding(12.dp, 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) { if (close != null) FilledTonalIconButton(close, shapes = IconButtonDefaults.shapes()) { Sign(R.drawable.ic_close, t("Close", "閉じる")) } else Spacer(Modifier.width(4.dp)); LinearWavyProgressIndicator({ part }, Modifier.weight(1f)); Text("${step + 1} / $count", Modifier.padding(end = if (skip == null) 8.dp else 0.dp), style = MaterialTheme.typography.labelLargeEmphasized); if (skip != null) TextButton(skip, shapes = ButtonDefaults.shapes()) { Text(t("Later", "あとで")) } }
+        androidx.compose.animation.AnimatedContent(step, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { val d = if (targetState >= initialState) 1 else -1; (androidx.compose.animation.slideInHorizontally(slide) { d * it / 3 } + androidx.compose.animation.fadeIn(fade)).togetherWith(androidx.compose.animation.slideOutHorizontally(slide) { -d * it / 3 } + androidx.compose.animation.fadeOut(fade)) }, label = "step") { content(it) }
+        val h = ButtonDefaults.MediumContainerHeight; Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(20.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
+            if (back != null) FilledTonalButton(back, shapes = ButtonDefaults.shapesFor(h), modifier = Modifier.heightIn(h), contentPadding = ButtonDefaults.contentPaddingFor(h)) { Text(t("Back", "戻る"), style = MaterialTheme.typography.titleMedium) }; next(h) } }
+}
+/** The button at the foot that leads on. */
+@Composable fun RowScope.Onward(text: String, h: Dp, icon: Int? = null, enabled: Boolean = true, onClick: () -> Unit) = Button(onClick, shapes = ButtonDefaults.shapesFor(h), modifier = Modifier.weight(1f).heightIn(h), enabled = enabled) { if (icon != null) { Sign(icon); Spacer(Modifier.width(10.dp)) }; Text(text, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+@Composable fun Question(icon: Int, title: String, below: String, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Alignment.TopCenter) { Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) { Art(icon, 64.dp); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text(title, style = MaterialTheme.typography.headlineSmallEmphasized); if (below.isNotEmpty()) Text(below, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }; Spacer(Modifier.height(4.dp)); content() } }
+
 class Rows { internal val l = ArrayList<@Composable (ListItemShapes) -> Unit>(); fun row(r: @Composable (ListItemShapes) -> Unit) { l += r } }
 /** A group of rows, joined as Material's segmented lists are, under a heading. */
 // inline: what the rows read belongs to the page around them, so that a changed value makes them anew
@@ -89,7 +104,7 @@ fun Rows.tap(icon: Int?, title: String, below: String? = null, enabled: Boolean 
 /** Something is going on: the one sign for it. */
 @Composable fun Busy(size: Dp = 24.dp, colour: Color = MaterialTheme.colorScheme.primary) = CircularProgressIndicator(Modifier.size(size), colour, strokeWidth = (size / 9).coerceAtLeast(2.dp), trackColor = colour.copy(alpha = .2f))
 /** A row that leads to a page. */
-fun Rows.page(icon: Int, title: String, below: String, onClick: () -> Unit) = row { s -> SegmentedListItem(onClick, s, colors = rowColors(), verticalAlignment = Alignment.CenterVertically, contentPadding = PaddingValues(16.dp, 12.dp), leadingContent = { Art(icon) }, supportingContent = { Text(below, maxLines = 1, overflow = TextOverflow.Ellipsis) }, trailingContent = { Sign(R.drawable.ic_expand_more, null, Modifier.rotate(-90f), MaterialTheme.colorScheme.onSurfaceVariant) }) { Text(title, style = MaterialTheme.typography.titleMediumEmphasized) } }
+fun Rows.page(icon: Int, title: String, below: String, onClick: () -> Unit) = row { s -> SegmentedListItem(onClick, s, colors = rowColors(), verticalAlignment = Alignment.CenterVertically, contentPadding = PaddingValues(16.dp, 12.dp), leadingContent = { Art(icon) }, supportingContent = { Text(below, maxLines = 1, overflow = TextOverflow.Ellipsis) }, trailingContent = { Sign(R.drawable.ic_expand_more, null, Modifier.turned(), MaterialTheme.colorScheme.onSurfaceVariant) }) { Text(title, style = MaterialTheme.typography.titleMediumEmphasized) } }
 /** One of several, each with a line about it. */
 fun Rows.pick(icon: Int, title: String, below: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) = row { s -> SegmentedListItem(selected = on, onClick = onClick, shapes = s, enabled = enabled, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright, selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer, selectedSupportingContentColor = MaterialTheme.colorScheme.onPrimaryContainer), verticalAlignment = Alignment.CenterVertically, contentPadding = PaddingValues(16.dp, 14.dp), leadingContent = { Art(icon, on = on) }, supportingContent = { Text(below) }, trailingContent = { RadioButton(on, null, enabled = enabled) }) { Text(title, style = MaterialTheme.typography.titleMediumEmphasized) } }
 fun Rows.info(icon: Int?, title: String, value: String) = row { s -> SegmentedListItem(s, colors = rowColors(), leadingContent = icon?.let { { Sign(it) } }, trailingContent = { Text(value, style = MaterialTheme.typography.bodyMediumEmphasized, textAlign = androidx.compose.ui.text.style.TextAlign.End) }) { Text(title) } }
@@ -122,3 +137,5 @@ fun Rows.edit(icon: Int?, title: String, value: String, hint: String = "", numbe
 @Composable fun Nothing(icon: Int, title: String, below: String, action: (@Composable () -> Unit)? = null) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(36.dp), MaterialTheme.colorScheme.surfaceBright) { Column(Modifier.padding(24.dp), Arrangement.spacedBy(20.dp)) { Head(title, below, { Art(icon, 64.dp) }); action?.invoke() } }
 /** The page gives way a little while the back gesture is held. */
 fun Modifier.graphicsLayerPulled(p: () -> Float) = graphicsLayer { val k = p(); val s = 1f - .08f * k; scaleX = s; scaleY = s; if (k > 0f) { shape = RoundedCornerShape((32 * k).dp); clip = true } }
+/** The arrow of a list, turned to where the page comes from. */
+fun Modifier.turned() = rotate(-90f)

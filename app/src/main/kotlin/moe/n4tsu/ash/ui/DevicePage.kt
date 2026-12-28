@@ -48,7 +48,7 @@ import kotlinx.coroutines.*
             page(R.drawable.ic_apps, t("Apps", "アプリ"), t("Install HAP", "HAPの導入")) { open("apps") }
             page(R.drawable.ic_description, t("Logs", "ログ"), "hilog · kernel · init") { open("logs") }
             page(R.drawable.ic_terminal, t("Root shell", "rootシェル"), if (l.sessions[d.id] != null) t("Open", "接続中") else t("Type commands", "コマンドで操作")) { open("shell") }
-            page(R.drawable.ic_folder, t("Files", "ファイル"), t("Look and edit", "中身の確認と編集")) { open("files") }
+            page(R.drawable.ic_folder, t("Files", "ファイル"), t("Look and edit", "システムとデータのファイルを確認・編集")) { open("files") }
             page(R.drawable.ic_tune, t("System", "システム編集"), d.conf["device.name"].ifEmpty { t("Identity, display, …", "機種情報・画面など") }) { open("system") }
         }
         Storage(d)
@@ -58,7 +58,7 @@ import kotlinx.coroutines.*
 @Composable private fun Steps(g: Stage, s: State?) { val l = LocalLive.current; val x = listOf(Stage.PREPARE, Stage.INIT, Stage.SERVICES, Stage.GRAPHICS, Stage.PICTURE, Stage.READY); StepList(x.map { l.t(it.en, it.ja) }, x.indexOf(g)) { i -> s?.took?.get(x[i])?.takeIf { x[i] <= g }?.let { "${it / 1000}.${it % 1000 / 100} s" } } }
 
 @Composable private fun Storage(d: Device) { val c = LocalContext.current; val l = LocalLive.current; var n by remember { mutableStateOf<Pair<Long, Long>?>(null) }; LaunchedEffect(d.id) { n = withContext(Dispatchers.IO) { val r = Store.folder(c, d.id); Installer.size(c, r) to Installer.size(c, java.io.File(r, "root/data")) } }
-    Group(t("Storage", "ストレージ")) { info(R.drawable.ic_storage, t("In all", "合計"), n?.let { Meter.size(it.first) } ?: "…"); info(R.drawable.ic_apps, t("Apps and data", "アプリとデータ"), n?.let { Meter.size(it.second) } ?: "…"); info(R.drawable.ic_save, t("Free on the phone", "スマホの空き"), Meter.size(l.free)) } }
+    Group(t("Storage", "ストレージ")) { info(R.drawable.ic_storage, t("In all", "合計"), n?.let { Meter.size(it.first) } ?: "…"); info(R.drawable.ic_apps, t("Apps and data", "アプリとデータ"), n?.let { Meter.size(it.second) } ?: "…"); info(R.drawable.ic_save, t("Free in Android", "Androidの空き容量"), Meter.size(l.free)) } }
 
 @Composable fun modeName(m: String) = when (m) { "wifi" -> "Wi-Fi"; "mobile" -> t("Mobile", "モバイル"); "cable" -> t("Cable", "有線"); "off" -> t("Offline", "圏外"); else -> t("As Android", "Androidと同じ") }
 
@@ -66,10 +66,10 @@ import kotlinx.coroutines.*
 @Composable fun SpeedPage(d: Device, back: () -> Unit) { val l = LocalLive.current; val past = l.past[d.id] ?: emptyList(); val m = past.lastOrNull(); val on = l.on(d.id)
     Page(t("Performance", "パフォーマンス"), back, d.name) { p -> Column(p) {
         Group(note = t("Drag it with a finger; a tap makes it small or large.", "指で動かせます。タップで大小が切り替わります。")) { switch(R.drawable.ic_speed, t("Overlay on HarmonyOS", "HarmonyOSの画面に重ねて表示"), t("FPS, CPU, memory, temperature, power, network", "FPS・CPU・メモリ・温度・電力・通信量"), d.conf.on(Settings.OVERLAY)) { l.set(d.id, Settings.OVERLAY, if (it) "1" else "0") } }
-        if (!on || m == null) Nothing(R.drawable.ic_speed, t("Nothing to measure", "計測できるものがありません"), t("The curves appear while HarmonyOS runs.", "HarmonyOSの動作中にグラフが出ます。"))
+        if (!on || m == null) Nothing(R.drawable.ic_speed, t("Nothing to measure", "計測データがありません"), t("The curves appear while HarmonyOS runs.", "HarmonyOSの動作中にグラフが出ます。"))
         else { val s = MaterialTheme.colorScheme
             Curve(t("Frame rate", "フレームレート"), "${m.fps.toInt()} FPS", past.map { it.fps }, 60f, s.primary); Curve("CPU", "${m.cpu.toInt()}%", past.map { it.cpu }, 100f, s.primary); Curve(t("Memory", "メモリ"), Meter.size(m.memory), past.map { it.memory / 1048576f }, 1024f, s.primary); Curve(t("Network", "通信"), "↓${Meter.size(m.down)}/s ↑${Meter.size(m.up)}/s", past.map { (it.down + it.up) / 1024f }, 100f, s.primary)
-            Group { if (m.chip > 0) info(R.drawable.ic_thermostat, t("SoC temperature", "SoCの温度"), "${m.chip.toInt()} ℃"); info(R.drawable.ic_thermostat, t("Battery temperature", "電池の温度"), "${"%.1f".format(m.heat)} ℃"); info(R.drawable.ic_bolt, t("Power, whole phone", "消費電力（スマホ全体）"), if (m.fed) t("Not measurable while plugged in", "給電中は計測できません") else if (m.watts > 0) "${"%.1f".format(m.watts)} W" else "…"); info(R.drawable.ic_memory, t("Memory left for Android", "Androidの空きメモリ"), Meter.size(m.free)); info(R.drawable.ic_apps, t("Programs", "プロセス数"), "${m.programs}") } }
+            Group { if (m.chip > 0) info(R.drawable.ic_thermostat, t("SoC temperature", "SoCの温度"), "${m.chip.toInt()} ℃"); info(R.drawable.ic_thermostat, t("Battery temperature", "電池の温度"), "${"%.1f".format(m.heat)} ℃"); info(R.drawable.ic_bolt, t("Power, Android included", "消費電力（Androidを含む全体）"), if (m.fed) t("Not measurable while plugged in", "給電中は計測できません") else if (m.watts > 0) "${"%.1f".format(m.watts)} W" else "…"); info(R.drawable.ic_memory, t("Memory left for Android", "Androidの空きメモリ"), Meter.size(m.free)); info(R.drawable.ic_apps, t("Programs", "プロセス数"), "${m.programs}") } }
     } } }
 @Composable private fun Curve(title: String, now: String, v: List<Float>, least: Float, colour: Color) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceBright) { Column(Modifier.padding(20.dp)) {
     Row(verticalAlignment = Alignment.Bottom) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(now, style = MaterialTheme.typography.headlineSmallEmphasized) }

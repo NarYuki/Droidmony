@@ -30,7 +30,7 @@ One firmware is for several models; each has a folder in `sys_prod/variant/hw_oe
 What the user changes goes into `/proc/dsmm/dsl`, a file of parameters that init reads before the firmware's own: of a `const.` parameter the first value counts. The firmware's file is no longer touched. The build number has parts for two packages that are not in the firmware's file; `compose_package_content.xml` says that they are not there.
 
 ## The app's pages
-Written in Compose (Material 3 Expressive; Apache 2.0) with the shared logic in `shared/`. Beside starting and stopping they show:
+Written in Compose (Material 3 Expressive) with the shared logic in `shared/`. Beside starting and stopping they show:
 * **the live picture** in the device's frame: the page's surface is handed to HarmonyOS' process, which draws into it directly, at most 30 pictures a second and only while HarmonyOS' own window is not seen. Asleep or switched off: the last picture, in grey (`devices/ID.jpg`);
 * **the chip's temperature and the power** taken from Android's sensors and battery; while the phone is charged the consumption cannot be known and is not shown;
 * **the sleep screen** (`Asleep.kt`): a slider that presses HarmonyOS' power button.

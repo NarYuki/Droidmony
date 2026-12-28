@@ -30,7 +30,7 @@ class Look(val id: String, val en: String, val ja: String, val contrast: Double,
         private fun smooth(x: Double): Double { val t = x.coerceIn(0.0, 1.0); return t * t * (3 - 2 * t) }
         private fun mix(a: Double, b: Double, k: Double) = (a + (b - a) * k).coerceIn(0.0, 1.0)
         val all = listOf(
-            Look("off", "As the camera sees it", "カメラのまま", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+            Look("off", "As the camera sees it", "補正なし", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
             Look("natural", "Natural", "ナチュラル", 0.14, 0.05, 0.25, 0.10, 0.010, 0.04, 0.05, 0.0),
             Look("vivid", "Vivid", "ビビッド", 0.26, 0.03, 0.20, 0.32, 0.005, 0.12, 0.10, 0.0),
             Look("bright", "Bright", "ブライト", 0.06, 0.16, 0.35, 0.14, -0.008, 0.05, 0.03, 0.0),

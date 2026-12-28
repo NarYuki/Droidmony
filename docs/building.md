@@ -20,6 +20,7 @@ Then:
 ## Tests
 * `./gradlew :shared:jvmTest` (part of `build.sh`). `DROIDMONY_SIGNER=hap-sign-tool.jar` also checks signed HAPs with OpenHarmony's own tool, `DROIDMONY_HAP=FILE` with a real package.
 * `sh tools/try.sh UPDATE.zip DIR` makes a HarmonyOS out of an update package on the computer, with the code that runs on the phone.
+* `sh tools/licenses.sh` after changing a dependency: is every library on the app's page of licences?
 * `tests/` holds small programs for the runtime, each with its use in its head.
 
 ## Folders

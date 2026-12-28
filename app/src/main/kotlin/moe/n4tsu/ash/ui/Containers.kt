@@ -23,7 +23,7 @@ class Power(private val l: Live, private val scope: CoroutineScope) { var ask by
     fun start(id: String, menu: Boolean = false) { if (l.other(id) != null) ask = id to menu else l.start(id, menu) }
     fun go() { val (id, m) = ask ?: return; ask = null; scope.launch { l.instead(id, m) } } }
 @Composable fun rememberPower(): Power { val l = LocalLive.current; val s = rememberCoroutineScope(); val p = remember { Power(l, s) }
-    p.ask?.let { (id, _) -> val o = l.other(id); Sure(t("Switch to this container?", "このコンテナに切り替えますか？"), t("${o?.name} is running. It will be switched off in order first; one HarmonyOS runs at a time.", "「${o?.name}」が動作中です。同時に動かせるのは1つなので、先に正規の手順で終了します。"), t("Switch", "切り替える"), close = { p.ask = null }) { p.go() } }; return p }
+    p.ask?.let { (id, _) -> val o = l.other(id); Sure(t("Switch to “${l.device(id)?.name}”?", "「${l.device(id)?.name}」に切り替えますか？"), t("${o?.name} is running. It will be switched off in order first; one HarmonyOS runs at a time.", "「${o?.name}」が動作中です。同時に動かせるのは1つなので、先に正規の手順で終了します。"), t("Switch", "切り替える"), close = { p.ask = null }) { p.go() } }; return p }
 
 /** The first tab: every container as a card, what is being made above them. */
 @Composable fun ContainersPage(open: (String) -> Unit) {

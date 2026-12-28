@@ -28,7 +28,7 @@ class Job(val title: String, val device: String?, val steps: List<String>, priva
 /** Where a new container's system comes from: HUAWEI's server, or a package the user has. */
 class Firm(val name: String, val url: String? = null, val uri: Uri? = null, val pack: Pack? = null) {
     fun source(c: Context, stop: () -> Boolean, waiting: (Boolean) -> Unit): Source = if (url != null) NetSource(url, stop, waiting) else {
-        val f = c.contentResolver.openFileDescriptor(uri!!, "r") ?: throw IOException(name); try { FileSource(android.os.ParcelFileDescriptor.AutoCloseInputStream(f).channel) } catch (e: IOException) { throw IOException(if (Store.japanese(c)) "この場所のzipは直接読めません。スマホ本体に保存してから選んでください" else "This place cannot be read directly. Save the zip on the phone first") } }
+        val f = c.contentResolver.openFileDescriptor(uri!!, "r") ?: throw IOException(name); try { FileSource(android.os.ParcelFileDescriptor.AutoCloseInputStream(f).channel) } catch (e: IOException) { throw IOException(if (Store.japanese(c)) "選んだ場所のzipは直接読めません。Androidの内部ストレージに保存してから選んでください" else "The zip cannot be read directly from where it is. Save it to Android's internal storage first") } }
 }
 
 /** Makes, copies and removes devices, and installs apps. One thing at a time, on a thread of its own. */
@@ -71,7 +71,7 @@ object Installer {
      */
     fun install(c: Context, from: Firm, name: String, kind: String, ja: Boolean): Job {
         val id = Fleet.fresh(Store.all(c).map { it.id } + jobs.filter { it.running }.mapNotNull { it.device } + (c.filesDir.list()?.toList() ?: emptyList())); val part = File(c.filesDir, "part.$id"); val net = from.url != null
-        val j = Job(name, id, if (ja) listOf("ファームウェアを確認", if (net) "ダウンロードと展開" else "展開", "残りのファイルを展開", "スマホで動くように調整", "セキュリティチップを作る", "仕上げ") else listOf("Check the firmware", if (net) "Download and unpack" else "Unpack", "Unpack the rest", "Adapt it to the phone", "Make the security chip", "Finish"), if (net) listOf(1f, 90f, 5f, 2f, 1f, 1f) else listOf(1f, 80f, 15f, 2f, 1f, 1f), kind == "pc")
+        val j = Job(name, id, if (ja) listOf("ファームウェアを確認", if (net) "ダウンロードと展開" else "展開", "残りのファイルを展開", "Android用に調整", "セキュリティチップを作る", "コンテナを登録") else listOf("Check the firmware", if (net) "Download and unpack" else "Unpack", "Unpack the rest", "Adapt it to the phone", "Make the security chip", "Finish"), if (net) listOf(1f, 90f, 5f, 2f, 1f, 1f) else listOf(1f, 80f, 15f, 2f, 1f, 1f), kind == "pc")
         j.again = { install(c, from, name, kind, ja) }; val hands = java.util.concurrent.Executors.newSingleThreadExecutor()
         return go(j, { hands.shutdownNow(); hands.awaitTermination(60, TimeUnit.SECONDS); if (part.exists()) wipe(part) }) {
             at(0); val s = from.source(c, { stop }) { w -> main.post { waiting = w } }; val pack = Firmware.look(s); val need = Firmware.room(pack.offer?.kind ?: kind).first; if (free(c) < need) throw IOException((if (ja) "空き容量が足りません。必要: " else "Not enough space. Needed: ") + Meter.size(need))
@@ -95,7 +95,7 @@ object Installer {
      */
     fun create(c: Context, from: Device, name: String, data: Boolean, ja: Boolean): Job {
         val all = Store.all(c); val id = Fleet.fresh(all.map { it.id } + (c.filesDir.list()?.toList() ?: emptyList())); val base = all.first { it.id == (from.base ?: from.id) }; val part = File(c.filesDir, "part.$id")
-        val j = Job(name, id, if (ja) listOf("確認", "システムをつなぐ", "設定ファイルを用意", if (data) "アプリとデータを複製" else "セキュリティチップを作る", "仕上げ") else listOf("Check", "Link the system", "Prepare its own files", if (data) "Copy apps and data" else "Make the security chip", "Finish"))
+        val j = Job(name, id, if (ja) listOf("確認", "システムファイルを共有", "設定ファイルを用意", if (data) "アプリとデータを複製" else "セキュリティチップを作る", "コンテナを登録") else listOf("Check", "Link the system", "Prepare its own files", if (data) "Copy apps and data" else "Make the security chip", "Finish"))
         return go(j, { if (part.exists()) wipe(part) }) {
             at(0); val source = Store.folder(c, base.id); val mine = Store.folder(c, from.id); if (!File(source, "root/system/bin/init").exists()) throw IOException(if (ja) "元になるシステムがありません" else "The system to build on is missing")
             if (data && Store.running().containsKey(from.id)) throw IOException(if (ja) "複製するコンテナを先に終了してください" else "Switch the device off first")
@@ -130,7 +130,7 @@ object Installer {
     /** HAP and HSP files, or an .app package, which is a zip of them. Installed by HarmonyOS' own bundle manager. What nobody has signed, or somebody HarmonyOS does not know, is signed here before. */
     fun hap(c: Context, id: String, files: List<Uri>, ja: Boolean): Job {
         val names = files.map { name(c, it) }; val dir = File(Store.root(c, id), "data/local/tmp/droidmony-" + System.currentTimeMillis().toString(36))
-        return go(Job(names.joinToString(), id, if (ja) listOf("ファイルを渡す", "署名を確認", "HarmonyOSがインストール中", "片づけ") else listOf("Hand over the files", "Check the signature", "HarmonyOS installs", "Tidy up")), { if (dir.exists()) wipe(dir) }) {
+        return go(Job(names.joinToString(), id, if (ja) listOf("ファイルを渡す", "署名を確認", "HarmonyOSがインストール中", "一時ファイルを削除") else listOf("Hand over the files", "Check the signature", "HarmonyOS installs", "Tidy up")), { if (dir.exists()) wipe(dir) }) {
             at(0); if (!Store.running().containsKey(id)) throw IOException(if (ja) "HarmonyOSを起動してください" else "Start HarmonyOS first"); if (!dir.mkdirs()) throw IOException("$dir"); Os.chmod(dir.path, 511); var n = 0
             fun put(i: java.io.InputStream, as_: String) { val f = File(dir, "${n++}-" + as_.substringAfterLast('/').filter { it.isLetterOrDigit() || it in "._-" }.takeLast(80)); f.outputStream().use { o -> val b = ByteArray(1 shl 16); var all = 0L; while (true) { val k = i.read(b); if (k < 0) break; o.write(b, 0, k); all += k; if (all and 0xfffff < b.size) on(null, "${f.name}  ${Meter.size(all)}") } }; Os.chmod(f.path, 420) }
             files.forEachIndexed { k, u -> (c.contentResolver.openInputStream(u) ?: throw IOException(names[k])).use { i ->
