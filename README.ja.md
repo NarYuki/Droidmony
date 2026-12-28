@@ -59,4 +59,8 @@ Droidmonyは独立したプロジェクトで、HuaweiやGoogleとは関係あ�
 
 ## ライセンス
 
-[Apache License 2.0](LICENSE)。他の人の成果物はそれぞれのライセンスに従います（[THIRD_PARTY.md](THIRD_PARTY.md)）。[iDroid](https://github.com/tiann/iDroid)に着想を得ましたが、コードは使っていません。
+[Apache License 2.0](LICENSE)。他の人の成果物はそれぞれのライセンスに従います（[THIRD_PARTY.md](THIRD_PARTY.md)）。
+
+## 謝辞
+
+Droidmonyは[iDroid](https://github.com/tiann/iDroid)に着想を得ました。心から感謝いたします。

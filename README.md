@@ -59,4 +59,8 @@ The Android robot is reproduced or modified from work created and shared by Goog
 
 ## License
 
-[Apache License 2.0](LICENSE). Other people's work stays under its own license: [THIRD_PARTY.md](THIRD_PARTY.md). Inspired by [iDroid](https://github.com/tiann/iDroid), without using its code.
+[Apache License 2.0](LICENSE). Other people's work stays under its own license: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Acknowledgements
+
+Droidmony was inspired by [iDroid](https://github.com/tiann/iDroid). Our heartfelt thanks to its authors.
