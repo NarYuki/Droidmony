@@ -1,0 +1,81 @@
+name: Something does not work / 不具合
+description: A fault in Droidmony, or in HarmonyOS running in it. / DroidmonyやHarmonyOSが正しく動かない
+labels: [bug, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Japanese. One fault per issue, please. / 日本語でも英語でも書けます。1つのissueには、不具合を1つだけ書いてください。
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you send it / 送る前に
+      options:
+        - label: I looked for the same fault in the [known issues](https://github.com/NarYuki/Droidmony#known-issues) and in the [issues](https://github.com/NarYuki/Droidmony/issues?q=is%3Aissue). / [既知の問題](https://github.com/NarYuki/Droidmony/blob/main/README.ja.md#既知の問題)と[ほかのissue](https://github.com/NarYuki/Droidmony/issues?q=is%3Aissue)に、同じ不具合がないことを確認しました。
+          required: true
+        - label: It happens with the newest Droidmony. / 最新のDroidmonyで起きることを確認しました。
+          required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where / 起きる場面
+      options:
+        - Making or upgrading a container / コンテナの作成・更新
+        - Start, sleep, power off / 起動・スリープ・電源オフ
+        - Screen, flicker, speed / 表示・ちらつき・速度
+        - Sound, microphone, camera / 音・マイク・カメラ
+        - Network, SIM, battery, time / 通信・SIM・電池・時刻
+        - Touch, keyboard, menu / タッチ・キーボード・メニュー
+        - Apps, HAP packages, HUAWEI ID / アプリ・HAP・HUAWEI ID
+        - Droidmony's own pages / Droidmonyの画面
+        - Something else / その他
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens / 何が起きるか
+      description: And what you expected instead. / 本来どうなるはずだったかも書いてください。
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen / 再現手順
+      value: "1. \n2. \n3. "
+    validations: { required: true }
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often / 起きる頻度
+      options: [Always / 毎回, Now and then / ときどき, Only once so far / 1回だけ]
+    validations: { required: true }
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and chip / スマホの機種とSoC
+      placeholder: Galaxy S26, Snapdragon 8 Elite Gen 5
+    validations: { required: true }
+  - type: input
+    id: android
+    attributes:
+      label: Android and its version / Androidのバージョン
+      placeholder: Android 17 (One UI 9)
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Droidmony's version / Droidmonyのバージョン
+      placeholder: 0.1.0
+    validations: { required: true }
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware in the container / コンテナのファームウェア
+      placeholder: Pura 70 Pro+ 7.0.0.107
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, pictures / ログと画像
+      description: |
+        In Droidmony: the container › Logs › ⋮ › Save all logs. Drop the zip here. It may contain the name of your network, the container's serial number or names of your files: look through it first.
+        Droidmonyで、コンテナ › ログ › ⋮ ›「すべてのログを保存」を選び、できたzipをここに貼り付けてください。ネットワーク名、コンテナのシリアル番号、ファイル名などが含まれる場合があります。送る前に中を確認してください。

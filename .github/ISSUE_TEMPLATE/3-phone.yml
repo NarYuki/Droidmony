@@ -1,0 +1,46 @@
+name: Report on a phone / 動作報告
+description: How well Droidmony runs on your phone, good or bad. / お使いの機種でどこまで動いたか
+title: "[phone] "
+labels: [phone report]
+body:
+  - type: input
+    id: phone
+    attributes: { label: Phone and chip / スマホの機種とSoC, placeholder: "Xiaomi 14 Ultra, Snapdragon 8 Gen 3" }
+    validations: { required: true }
+  - type: input
+    id: android
+    attributes: { label: Android and kernel / Androidとカーネルのバージョン, placeholder: "Android 16 (HyperOS 3), 6.1" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Droidmony's version / Droidmonyのバージョン, placeholder: "0.1.0" }
+    validations: { required: true }
+  - type: input
+    id: firmware
+    attributes: { label: Firmware / ファームウェア, placeholder: "Pura 70 Pro+ 7.0.0.107" }
+    validations: { required: true }
+  - type: dropdown
+    id: far
+    attributes:
+      label: How far it gets / どこまで動くか
+      options:
+        - The home screen, and it can be used / ホーム画面まで進み、普段どおり使える
+        - The home screen, with faults / ホーム画面まで進むが、不具合がある
+        - The setup guide, not further / 初期設定で止まる
+        - The logo, not further / ロゴの表示で止まる
+        - No start at all / 起動しない
+    validations: { required: true }
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works / 動いたもの
+      options:
+        - label: Sound / 音
+        - label: Microphone / マイク
+        - label: Camera / カメラ
+        - label: Network / 通信
+        - label: Three-finger menu / 3本指メニュー
+        - label: Installing a HAP / HAPのインストール
+  - type: textarea
+    id: more
+    attributes: { label: Anything else / そのほか気づいたこと }

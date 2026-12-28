@@ -1,0 +1,64 @@
+# A tag v1.2.3 becomes a draft of a release with a signed APK (docs/releasing.md). Started by hand it only builds. The key is seen by the job that signs and by nothing that is built or downloaded
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      KEY: ${{ secrets.DROIDMONY_KEY }}
+      PASS: ${{ secrets.DROIDMONY_KEY_PASS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Do tag, version and key fit?
+        if: github.ref_type == 'tag'
+        run: |
+          V=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          [ "$GITHUB_REF_NAME" = "v$V" ] || { echo "::error::the tag is $GITHUB_REF_NAME, app/build.gradle.kts says $V"; exit 1; }
+          [ -n "$KEY" ] && [ -n "$PASS" ] || { echo "::error::the secrets DROIDMONY_KEY and DROIDMONY_KEY_PASS are missing: sh tools/secrets.sh"; exit 1; }
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      cache: false
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+          path: in
+      - name: Sign
+        env:
+          KEY: ${{ secrets.DROIDMONY_KEY }}
+          PASS: ${{ secrets.DROIDMONY_KEY_PASS }}
+        run: |
+          umask 077; K=$RUNNER_TEMP/key.jks; trap 'rm -f "$K"' EXIT; printf %s "$KEY" | base64 -d > "$K"
+          mkdir out; sh tools/sign.sh in/droidmony.apk "out/droidmony-${GITHUB_REF_NAME#v}.apk" "$K"
+          cd out; sha256sum ./*.apk | sed 's|\./||' > SHA256SUMS; chmod 644 ./*; cat SHA256SUMS
+      - name: Where it was built, for everybody to check
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/*.apk
+      - name: Draft of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "Droidmony ${GITHUB_REF_NAME#v}"

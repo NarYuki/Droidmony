@@ -1,0 +1,21 @@
+name: Request / 要望
+description: Something Droidmony should be able to do. / Droidmonyに加えてほしい機能や変更
+labels: [enhancement, needs triage]
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: What do you want to do / やりたいこと
+      description: What for, and what stands in the way today. / 何のために必要か、今は何ができなくて困っているかを書いてください。
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes:
+      label: How it could work / どう動いてほしいか
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you send it / 送る前に
+      options:
+        - label: Nobody has asked for it in the [issues](https://github.com/NarYuki/Droidmony/issues?q=is%3Aissue) yet. / [ほかのissue](https://github.com/NarYuki/Droidmony/issues?q=is%3Aissue)に、同じ要望がないことを確認しました。
+          required: true
