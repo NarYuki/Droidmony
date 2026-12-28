@@ -65,8 +65,10 @@ class UpgradeTest {
 
     /** The numbers of the driver hosts are in a file of the firmware that one of ours covers. */
     @Test fun computer() { fun list(n: Int, more: String = "") = "{\"services\":[{\"name\":\"h\",\"path\":[\"/vendor/bin/hdf_devhost\",\"$n\"]}$more]}"
-        fun ours(x: String) = arrayOf("pc/chip_prod/etc/init/hdf_devhost.cfg" to "{}", "root/vendor/etc/init.msh.cfg" to list(0, ",{\"name\":\"$x\",\"path\":[\"/bin/$x\"]}"))
+        fun ours(x: String) = arrayOf("pc/chip_prod/etc/init/hdf_devhost.cfg" to "{}", "root/vendor/etc/init.msh.cfg" to list(0, ",{\"name\":\"vibrator_host\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"13\"]},{\"name\":\"$x\",\"path\":[\"/bin/$x\"]}"))
         val a = archive("pc1", files = ours("one")); val b = archive("pc2", files = ours("two"))
         for (kept in listOf(true, false)) { val c = firmware("pc-$kept"); c.put("root/chip_prod/etc/init/hdf_devhost.cfg", list(42, ",{\"name\":\"usb_host\",\"path\":[\"/u\"]}")); Firmware.adjust(c, "pc", a); born(c, "one"); if (!kept) { File(c, "original").deleteRecursively(); File(c, "laid").delete() }
-            Upgrade.run(Upgrade.Box(c, "pc", conf("pc")), null, "1.1", "two", 1, mine = b); val t = c.text("root/vendor/etc/init.msh.cfg")!!; assertTrue("42" in t && "/bin/two" in t && "/bin/one" !in t && t.split("usb_host").size == 2, t); assertEquals("{}", c.text("root/chip_prod/etc/init/hdf_devhost.cfg")) } }
+            Upgrade.run(Upgrade.Box(c, "pc", conf("pc")), null, "1.1", "two", 1, mine = b); val t = c.text("root/vendor/etc/init.msh.cfg")!!; assertTrue("42" in t && "/bin/two" in t && "/bin/one" !in t && "vibrator_host" !in t && t.split("usb_host").size == 2, t); assertEquals("{}", c.text("root/chip_prod/etc/init/hdf_devhost.cfg")) }
+        val kept = Firmware.hosts(list(42, ",{\"name\":\"vibrator_host\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"27\"]}"), list(0, ",{\"name\":\"vibrator_host\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"13\"]}"))
+        assertTrue("vibrator_host" in kept && "\"27\"" in kept && "\"13\"" !in kept, kept) }
 }

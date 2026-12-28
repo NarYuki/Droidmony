@@ -10,7 +10,7 @@ import java.util.*;
 /** Starts HarmonyOS' init in the runtime (libmsh.so, an ordinary program in the app's library folder) and shows its screen (libscreen.so). */
 public class Main extends Activity implements SurfaceHolder.Callback, View.OnTouchListener {
   static { System.loadLibrary("screen"); System.loadLibrary("cam"); }
-  static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi); static native long frames(); static native int asleep(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h);
+  static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi); static native long frames(); static native int asleep(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native int vibNext(int[] out, int cap);
   static java.lang.Process helper, init; TextView text; final Handler h = new Handler(Looper.getMainLooper()); File base, root; String rt;
   boolean pc; int width, height; final java.util.concurrent.CountDownLatch sized = new java.util.concurrent.CountDownLatch(1); // the computer's HarmonyOS: lies on its side, and the size of its screen is known once the window has turned
   String id; volatile droidmony.Settings conf; long confAt; // which device this is, and what the user chose for it in Droidmony's pages
@@ -44,6 +44,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (conf.on("mic.on") && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("asked.mic", false)) want.add(android.Manifest.permission.RECORD_AUDIO);
     if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("asked.notes", false)) want.add(android.Manifest.permission.POST_NOTIFICATIONS);
     if (want.isEmpty()) answered.countDown(); else { getPreferences(0).edit().putBoolean("asked", true).putBoolean("asked.camera", true).putBoolean("asked.mic", true).putBoolean("asked.notes", true).apply(); requestPermissions(want.toArray(new String[0]), 1); }
+    vibStart();
     go(); }
   final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
   /** The last picture, small, for the list of containers: made when HarmonyOS' screen is left, goes to sleep or is switched off, never in between. */
@@ -184,5 +185,68 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     monitor.setPhase(droidmony.Stage.INIT);
     int few = 0, dark = 0; boolean drawn = false; for (int k = 0; mine(me); k++) { if (!drawn && frames() > 0) { drawn = true; logo(false); show(""); } if (!init.isAlive()) return init.exitValue() == 43; if (menu) { monitor.setPhase(droidmony.Stage.STOPPING); orderly(); return false; } command(); changed(); knob(); if (net != null) { net.traffic(); if (k % 8 == 0) net.radio(); } Journal.trim(base); if (drawn && !logged && conf.on("log.all")) { logged = true; run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog"); } StringBuilder t = new StringBuilder(); int n = 0; File[] ps = new File("/proc").listFiles(); if (ps != null) for (File p : ps) { try (BufferedReader r = new BufferedReader(new FileReader(p + "/cmdline"))) { String l = r.readLine(); if (l == null) continue; String[] w = l.split("\0"); if (w.length > 3 && w[0].equals("msh")) { n++; t.append(w[2].substring(w[2].lastIndexOf('/') + 1)).append(' ').append(w.length > 4 ? w[4] : "").append('\n'); } } catch (IOException e) { } }
       dark = asleep() != 0 && frames() > 0 ? dark + 1 : 0; boolean z = dark > 4; /* not while it switches off */ h.post(() -> wake.show(z, name(), java.util.TimeZone.getTimeZone(zoneName()))); few = frames() > 0 && n < 8 ? few + 1 : 0; if (few == 8) return false; for (int i = 0; i < (drawn ? 1 : 14) && (drawn || frames() == 0); i++) Thread.sleep(drawn ? 700 : 50); } return false; }
-  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
+  static volatile boolean vibOn;
+  static volatile Vibrator vibDev;
+  static void vibPlay(Vibrator v, VibrationEffect eff) {
+    if (Build.VERSION.SDK_INT >= 33) v.vibrate(eff, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+    else v.vibrate(eff);
+  }
+  /** Forwards HarmonyOS vibrator requests (drivers/vibrator/vibrator.cc -> native/screen.cc) to Android's Vibrator. */
+  void vibStart() {
+    if (vibDev == null) {
+      android.content.Context app = getApplicationContext();
+      VibratorManager vm = app.getSystemService(VibratorManager.class);
+      vibDev = vm != null ? vm.getDefaultVibrator() : app.getSystemService(Vibrator.class);
+    }
+    synchronized (Main.class) { if (vibOn) return; vibOn = true; }
+    Thread t = new Thread(() -> {
+      int[] b = new int[5 + 32 * 2];
+      while (true) {
+        int len = vibNext(b, b.length);
+        if (len < 5) continue;
+        Vibrator v = vibDev;
+        if (v == null || !v.hasVibrator()) continue;
+        int op = b[0], dur = b[1], amp = b[2], fx = b[3], cnt = b[4];
+        boolean ampOk = v.hasAmplitudeControl();
+        try {
+          if (op == 0) {
+            v.cancel();
+          } else if (op == 1) {
+            long ms = Math.max(1L, Math.min(60000L, dur & 0xffffffffL));
+            int a = !ampOk || amp < 0 ? VibrationEffect.DEFAULT_AMPLITUDE : Math.max(1, Math.min(255, amp));
+            vibPlay(v, VibrationEffect.createOneShot(ms, a));
+          } else if (op == 2) {
+            if (amp > 0 && ampOk) {
+              int a = Math.max(1, Math.min(255, amp));
+              if (fx == 3) vibPlay(v, VibrationEffect.createWaveform(new long[]{15, 45, 15}, new int[]{a, 0, a}, -1));
+              else {
+                long ms = fx == 2 ? 35 : fx == 4 ? 10 : fx == 1 ? 12 : 20;
+                vibPlay(v, VibrationEffect.createOneShot(ms, a));
+              }
+            } else if (fx == 4 && ampOk) {
+              vibPlay(v, VibrationEffect.createOneShot(10, 80));
+            } else {
+              int pre = fx == 1 ? VibrationEffect.EFFECT_TICK : fx == 2 ? VibrationEffect.EFFECT_HEAVY_CLICK : fx == 3 ? VibrationEffect.EFFECT_DOUBLE_CLICK : VibrationEffect.EFFECT_CLICK;
+              vibPlay(v, VibrationEffect.createPredefined(pre));
+            }
+          } else if (op == 3 && cnt > 0 && cnt <= 32 && len >= 5 + cnt * 2) {
+            long[] timings = new long[cnt];
+            int[] amps = new int[cnt];
+            boolean any = false;
+            for (int i = 0; i < cnt; i++) {
+              timings[i] = Math.max(1L, Math.min(60000L, b[5 + i] & 0xffffffffL));
+              int a = b[5 + cnt + i];
+              if (a <= 0) amps[i] = 0;
+              else { amps[i] = ampOk ? Math.min(255, a) : VibrationEffect.DEFAULT_AMPLITUDE; any = true; }
+            }
+            if (any) vibPlay(v, VibrationEffect.createWaveform(timings, amps, -1));
+            else v.cancel();
+          }
+        } catch (RuntimeException e) { android.util.Log.w("msh", "vibrator: " + e); }
+      }
+    }, "msh-vib");
+    t.setDaemon(true);
+    t.start();
+  }
+  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
 }

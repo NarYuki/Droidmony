@@ -23,6 +23,7 @@ driver() { $F -DSYSTEM_NEW -fno-sized-deallocation -c drivers/$1.cc -o $T/${1##*
 driver display/gralloc passthrough/indirect/libdisplay_buffer_vdi_impl.z.so
 driver display/composer libdisplay_composer_vdi_impl.z.so
 driver audio/audio libaudio_primary_impl.z.so
+driver vibrator/vibrator libhdi_vibrator_impl.z.so
 driver video/omx passthrough/indirect/libOMX_Core.z.so
 for f in shrink.comp across.comp down.frag all.vert; do glslangValidator -V --target-env vulkan1.1 -Os drivers/vulkan/blur/$f --vn sh_${f%.*} -o $T/$f.h > /dev/null; done
 $F -I$T -c drivers/vulkan/icd.cc -o $T/icd.o; $L -soname vulkan.msh.so --no-undefined $T/icd.o $T/libhilog.so $S/lib/libc.so -o $O/passthrough/vulkan.msh.so
