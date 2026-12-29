@@ -68,10 +68,10 @@ Unsigned HAPs are signed on the phone (`Signer.kt`: HAP signature version 3 and 
 
 ## The computer's HarmonyOS on the phone
 The same runtime also runs the firmware of the MateBook Pro. It logs in to the desktop with its windows, HiShell, browser (WebGL included), camera and sound. What it needed beside the phone's:
-* the on-screen keyboard is switched on by a patch of its app, device hosts without hardware are left out (both `Firmware.kt`), libraries for OpenCL are stubs;
+* device hosts without hardware are left out (`Firmware.kt`), libraries for OpenCL are stubs;
 * the 4.7 GB language model under `/sys_prod/variant/region_comm/china/ai_model/llm` is not copied;
 * **desktop scaling** (`Panel.kt`, `Main.java`, `SystemPage.kt`): the default desktop space (`pc.size=auto`) keeps the 600 dp height on phones and scales proportionally to physical PPI on large high-resolution tablets so HarmonyOS PC renders at native physical proportions instead of clamping at 640 dpi.
-* **Droidmony's own keyboard** (`Board.kt` says what the keys do, `Keys.kt` draws them) comes from the three-finger menu, for the setup guide and wherever HarmonyOS shows none: a computer's keys with Esc, Ctrl, Alt, Win, Fn and arrows, a smaller one on an upright screen. HarmonyOS takes it for a keyboard by cable, so while it is there HarmonyOS keeps its own off the screen. Its bar moves it, its frame and corners change its size (`Pane.kt`); both are kept, for the upright screen and for the one on its side. Tried in an emulator without HarmonyOS only;
+* **Droidmony's own keyboard** (`Board.kt` says what the keys do, `Keys.kt` draws them) comes from the three-finger menu, for the setup guide and wherever HarmonyOS shows none, as on a computer, where its input app (Celia Keyboard) has only a bar for outside keyboards: a computer's keys with Esc, Ctrl, Alt, Win, Fn and arrows, a smaller one on an upright screen. HarmonyOS takes it for a keyboard by cable, so while it is there HarmonyOS keeps its own off the screen. Its bar moves it, its frame and corners change its size (`Pane.kt`); both are kept, for the upright screen and for the one on its side. Tried in an emulator without HarmonyOS only;
 * An outside keyboard and mouse were tried with made-up input only.
 
 ## What follows the phone
