@@ -41,6 +41,7 @@ object Identity {
 
     /** Huawei gives every model a level of its glass material, by what its chip can do; the best one is 0. */
     private const val GLASS = "const.hds.immersive_material_level"
+    private const val PANEL = "const.window.phyrotation.offset"
     /**
      * What the user has changed, as a file of parameters of its own. HarmonyOS keeps the first value it reads of a "const." one, so it is put where init looks before the firmware's own files; those stay as they are.
      * `firmware` is the text of the firmware's files, `own` what the user has set by name.
@@ -48,6 +49,8 @@ object Identity {
     fun first(firmware: String, s: Settings, own: List<Pair<String, String>> = emptyList()): String {
         val want = LinkedHashMap<String, String>(); for (f in fields) if (f.key != SERIAL && s[f.key].isNotEmpty()) for (p in f.params) want[p] = s[f.key]
         if (firmware.lineSequence().any { it.substringBefore('=').trim() == GLASS } && s[Settings.GLASS] in listOf("0", "1", "2")) want[GLASS] = s[Settings.GLASS]
+        // a tablet's panel is built in on its side, and HarmonyOS turns every picture for it. Android's window lies already
+        if (s[Settings.KIND] == "tablet") want[PANEL] = "0"
         for ((k, v) in own) if (k.startsWith("const.")) want[k] = v
         return want.entries.joinToString("") { "${it.key}=${it.value}\n" }
     }

@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /** Something long that a page shows: its steps, how far it is, how it ended. */
-class Job(val title: String, val device: String?, val steps: List<String>, private val shares: List<Float>? = null, val pc: Boolean = false) {
+class Job(val title: String, val device: String?, val steps: List<String>, private val shares: List<Float>? = null, val kind: String = "phone") {
     val number = ++count
     /** Long enough for a page and a notification of its own. */
     val big get() = shares != null
@@ -71,7 +71,7 @@ object Installer {
      */
     fun install(c: Context, from: Firm, name: String, kind: String, say: Say): Job {
         val id = Fleet.fresh(Store.all(c).map { it.id } + jobs.filter { it.running }.mapNotNull { it.device } + (c.filesDir.list()?.toList() ?: emptyList())); val part = File(c.filesDir, "part.$id"); val net = from.url != null
-        val j = Job(name, id, listOf(say(R.string.check_the_firmware), if (net) say(R.string.download_and_unpack) else say(R.string.unpack), say(R.string.unpack_the_rest), say(R.string.adapt_it_to_the_phone), say(R.string.make_the_security_chip), say(R.string.finish)), if (net) listOf(1f, 90f, 5f, 2f, 1f, 1f) else listOf(1f, 80f, 15f, 2f, 1f, 1f), kind == "pc")
+        val j = Job(name, id, listOf(say(R.string.check_the_firmware), if (net) say(R.string.download_and_unpack) else say(R.string.unpack), say(R.string.unpack_the_rest), say(R.string.adapt_it_to_the_phone), say(R.string.make_the_security_chip), say(R.string.finish)), if (net) listOf(1f, 90f, 5f, 2f, 1f, 1f) else listOf(1f, 80f, 15f, 2f, 1f, 1f), kind)
         j.again = { install(c, from, name, kind, say) }; val hands = java.util.concurrent.Executors.newSingleThreadExecutor()
         return go(j, { hands.shutdownNow(); hands.awaitTermination(60, TimeUnit.SECONDS); if (part.exists()) wipe(part) }) {
             at(0); val s = from.source(c, { stop }) { w -> main.post { waiting = w } }; val pack = Firmware.look(s); val need = Firmware.room(pack.offer?.kind ?: kind).first; if (free(c) < need) throw IOException(say(R.string.not_enough_space_needed, Meter.size(need)))

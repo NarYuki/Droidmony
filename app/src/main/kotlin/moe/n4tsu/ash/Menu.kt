@@ -47,7 +47,7 @@ class Menu : ComponentActivity() {
 
     @Composable private fun ColumnScope.Contents(d: Device, l: Live, close: ((() -> Unit)?) -> Unit) {
         val x = l.states[d.id]?.meter; val g = l.stage(d.id)
-        Head(d.name, if (g == Stage.READY && x != null) "${x.fps.toInt()} FPS · CPU ${x.cpu.toInt()}% · ${Meter.size(x.memory)}" else l.t(g.text), { Face(d.pc, true) }) { FilledTonalIconButton({ close(null) }, shapes = IconButtonDefaults.shapes()) { Sign(R.drawable.ic_close, t(R.string.close)) } }
+        Head(d.name, if (g == Stage.READY && x != null) "${x.fps.toInt()} FPS · CPU ${x.cpu.toInt()}% · ${Meter.size(x.memory)}" else l.t(g.text), { Face(d.kind, true) }) { FilledTonalIconButton({ close(null) }, shapes = IconButtonDefaults.shapes()) { Sign(R.drawable.ic_close, t(R.string.close)) } }
         val appCtx = androidx.compose.ui.platform.LocalContext.current
         var pip by remember { mutableStateOf(Store.app(appCtx).on(Settings.PIP)) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
