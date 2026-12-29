@@ -55,6 +55,8 @@ HarmonyOS draws only when it is told that the screen begins a new picture. Durin
 
 **Updates of the app** (`Updates.kt`, `Release.kt`). At each start of the app, unless that is switched off in the settings, GitHub is asked for the list of releases; the question says nothing about the phone or the user. A newer version is told of once in a notification, and its text is shown in the app. Droidmony does not install it: the button opens the APK's address in the browser.
 
+**Drivers.** Each of HarmonyOS' driver hosts has a number, and every firmware counts them differently. `Firmware.kt` reads the numbers from the firmware's list into Droidmony's own (`init.msh.cfg`); a host the firmware does not know is left out. The files that name the Vulkan drivers for HUAWEI's GPUs are put aside, so that only Droidmony's is loaded.
+
 ## What HarmonyOS takes the machine for
 One firmware is for several models; each has a folder in `sys_prod/variant/hw_oem` with its name, number, themes and wallpaper. A Huawei boot loader names the model, the country and the serial number on the kernel's command line (`devmodel`, `certifiedModel`, `vendorcountry`, `oemSn`, `ohos.boot.sn`), and so does Droidmony (`Identity.cmdline`); without them HarmonyOS falls back to a "factory" model called `ohos`. The line must not end with one of these values: init takes the line's end for a part of it and throws the value away.
 What the user changes goes into `/proc/dsmm/dsl`, a file of parameters that init reads before the firmware's own: of a `const.` parameter the first value counts. The firmware's file is no longer touched. The build number has parts for two packages that are not in the firmware's file; `compose_package_content.xml` says that they are not there.

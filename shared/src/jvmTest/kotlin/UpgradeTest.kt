@@ -98,6 +98,23 @@ class UpgradeTest {
         val keptSensor = Firmware.hosts(list(42, ",{\"name\":\"sensor_host\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"28\"]}"), list(0, ",{\"name\":\"sensor_host\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"12\"]}"))
         assertTrue("sensor_host" in keptSensor && "\"28\"" in keptSensor && "\"12\"" !in keptSensor, keptSensor) }
 
+    /** A phone's numbers come from the firmware too, from one list or from a file for each host; a host it does not have is not started. */
+    @Test fun phone() { fun host(n: String, i: Int, more: String = "") = "{\"name\":\"$n\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"$i\",\"-n\",\"$n\"$more],\"uid\":\"$n\"}"
+        fun list(vararg h: String) = "{\"services\":[${h.joinToString(",")}]}"
+        val mine = list(host("audio_host", 2), host("composer_host", 8), host("user_auth_host", 27), "{\"name\":\"zone\",\"path\":[\"/vendor/bin/zone\"]}"); val a = archive("ph1", files = arrayOf("root/vendor/etc/init.msh.cfg" to mine)); val b = archive("ph2", files = arrayOf("root/vendor/etc/init.msh.cfg" to mine, "root/vendor/etc/more" to "x")); val dir = "root/chip_prod/etc/init"
+        val whole = firmware("ph-whole"); whole.put("$dir/hdf_devhost.cfg", list(host("usb_host", 0), host("audio_host", 1), host("composer_host", 11, ",\"-p\",\"-8\",\"-s\",\"2\""), host("other_host", 27)))
+        val split = firmware("ph-split"); split.put("$dir/hdf_devhost.cfg", "{\"import\":[\"/chip_prod/etc/init/hosts/a.cfg\",\"/chip_prod/etc/init/hosts/c.cfg\",\"/chip_prod/etc/init/hosts/gone.cfg\"]}"); split.put("$dir/hosts/a.cfg", list(host("audio_host", 1))); split.put("$dir/hosts/c.cfg", list(host("composer_host", 11), host("other_host", 27)))
+        for (c in listOf(whole, split)) { Firmware.adjust(c, "phone", a); born(c, "ph1"); for (again in listOf(false, true)) { if (again) assertTrue(Upgrade.run(Upgrade.Box(c, "phone", conf("ph")), null, "1.1", "ph2", 1, mine = b)); assertEquals(Json.parse(list(host("audio_host", 1), host("composer_host", 11), "{\"name\":\"zone\",\"path\":[\"/vendor/bin/zone\"]}")), Json.parse(c.text("root/vendor/etc/init.msh.cfg")!!)) } }
+        // the same numbers, no list or one that cannot be read: ours stays as it is, letter by letter
+        for ((n, t) in listOf("same" to list(host("composer_host", 8), host("audio_host", 2), host("user_auth_host", 27), host("usb_host", 0)), "none" to null, "bad" to "{ // no", "empty" to "{}")) { val c = firmware("ph-$n"); if (t != null) c.put("$dir/hdf_devhost.cfg", t); Firmware.adjust(c, "phone", a); assertEquals(mine, c.text("root/vendor/etc/init.msh.cfg"), n) } }
+
+    /** Only Droidmony's Vulkan driver is named; the firmware's are put aside as they are, and come back when Droidmony has none. */
+    @Test fun vulkan() { val icd = "vendor/etc/vulkan/icd.d"; val a = archive("vk1", files = arrayOf("root/$icd/v200.json" to "ours")); val b = archive("vk2", files = arrayOf("root/$icd/v200.json" to "ours, newer")); val c = firmware("vk"); c.put("root/$icd/v200.json", "theirs 200"); c.put("root/$icd/v350.json", "theirs 350")
+        fun names() = File(c, "root/$icd").list()!!.sorted()
+        Firmware.adjust(c, "phone", a); born(c, "vk1"); assertEquals(listOf("v200.json"), names()); assertEquals("theirs 350", c.text("original/$icd/v350.json")); val box = Upgrade.Box(c, "phone", conf("vk"))
+        for ((n, x) in listOf("vk2" to b, "vk1" to a)) { assertTrue(Upgrade.run(box, null, "1.1", n, 1, mine = x)); assertEquals(listOf("v200.json"), names()); assertEquals("theirs 350", c.text("original/$icd/v350.json")) }
+        assertTrue(Upgrade.run(box, null, "1.2", "old", 2, mine = old)); assertEquals(listOf("v200.json", "v350.json"), names()); assertEquals("theirs 200", c.text("root/$icd/v200.json")); assertEquals("theirs 350", c.text("root/$icd/v350.json")) }
+
     /** Real logs, if there are any: DROIDMONY_STARTS names files, "+" before those of starts that came through and "-" before those that did not. */
     @Test fun starts() { for (x in System.getenv("DROIDMONY_STARTS")?.split(':') ?: return) { val s = Startup(); val t = File(x.drop(1)).readText(); var was = 0f; for (c in t.chunked(9000)) { s.feed(c); s.load?.let { assertTrue(it.part >= was); was = it.part } }; s.feed(""); println("$x ${s.load} up=${s.up} ${s.fault?.kind} ${s.fault?.program} ${s.fault?.how}"); assertEquals(x[0] == '-', s.fault != null, x) } }
 }

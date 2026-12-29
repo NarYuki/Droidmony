@@ -177,6 +177,8 @@ object Firmware {
                 to.copyInto(b, at); put(f, f.canExecute()) { it.write(b) }
             }
         }
+        // the loader takes every driver the folder names: those for HUAWEI's GPUs are put aside, whatever number they have. One of a former run is in `aside` already
+        val icd = "vendor/etc/vulkan/icd.d"; if (sure && now.any { it.startsWith("$icd/") }) for (n in listOf(File(root, icd), File(aside, icd)).flatMap { it.list()?.toList() ?: emptyList() }.toSortedSet()) { val p = "$icd/$n"; if (!n.endsWith(".json") || p in now || way(p)?.path?.startsWith(root.path + "/") != true) continue; now += p; save(now + was); away(p, false) }
         for (p in was - now) { val o = File(aside, p); val f = way(p) ?: continue; if (there(o)) java.nio.file.Files.move(o.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) else if (there(File(root, p)) && f.path.startsWith(root.path + "/")) f.delete() }
 
         /** Changes a file of the firmware, from its own text. */
@@ -185,8 +187,9 @@ object Firmware {
         val (l, s) = library(File(aside, musl).readBytes(), numbers["entry"]!!.trim().removePrefix("0x").toLong(16), Regex("X\\((\\d+)\\)").findAll(numbers["calls"]!!).map { it.groupValues[1].toInt() }.toSet()); put(File(root, "$musl.stubs"), false) { it.write(s) }; put(File(root, musl), true) { it.write(l) }
         amend("vendor/etc/audio/audio_policy_config.xml") { sound(String(it)).toByteArray() }
         amend("system/etc/init/resource_schedule_service.cfg") { bare(String(it)).toByteArray() }
-        // the numbers of the driver hosts: in the firmware's file, which one of ours covers; a container without its original has them in the list made then
-        if (kind == "pc") { val theirs = File(aside, "chip_prod/etc/init/hdf_devhost.cfg").let { if (it.isFile) it.readText() else before }; val f = way(hosts); if (theirs != null && f != null && f.isFile) { val b = hosts(theirs, f.readText()).toByteArray(); put(f, false) { it.write(b) } } }
+        // the numbers of the driver hosts: a computer has them in the firmware's file that one of ours covers (a container without its original in the list made then), a phone in the folder adjust() has put aside
+        val pc = kind == "pc"; val own = File(if (pc) aside else root, "chip_prod/etc/init${if (pc) "" else ".hw"}/hdf_devhost.cfg"); val theirs = if (own.isFile) drivers(own.readText()) { File(root, if (pc) it else it.replaceFirst("/etc/init/", "/etc/init.hw/")) } else if (pc) before else null
+        if (theirs != null) way(hosts)?.takeIf { it.isFile }?.let { f -> val b = hosts(theirs, f.readText(), pc).toByteArray(); put(f, false) { it.write(b) } }
         save(now)
     }
 
@@ -232,9 +235,17 @@ object Firmware {
     @Suppress("UNCHECKED_CAST") fun bare(s: String): String { val d = try { Json.parse(s) as Map<String, Any?> } catch (e: Exception) { return s }; val all = d["services"] as? List<Map<String, Any?>> ?: return s
         val left = all.filterNot { x -> (x["path"] as? List<*>)?.let { it.size == 1 && (it[0] as? String)?.endsWith("/hdf_devhost") == true } == true }; return if (left.size == all.size) s else Json.write(LinkedHashMap(d).also { it["services"] = left }) }
 
-    /** The driver hosts have other numbers in every firmware. */
-    @Suppress("UNCHECKED_CAST") fun hosts(theirs: String, ours: String): String { val fw = ((Json.parse(theirs) as Map<String, Any?>)["services"] as List<Map<String, Any?>>).associateBy { it["name"] as String }; val d = LinkedHashMap(Json.parse(ours) as Map<String, Any?>)
-        d["services"] = (d["services"] as List<Map<String, Any?>>).mapNotNull { s -> val f = fw[s["name"]]; if ((s["name"] == "vibrator_host" || s["name"] == "sensor_host") && f == null) null else if (f != null && (s["path"] as List<String>)[0].endsWith("/hdf_devhost")) LinkedHashMap(s).also { it["path"] = f["path"] } else s } + listOfNotNull(fw["usb_host"]); return Json.write(d) }
+    /** The firmware's list of driver hosts. Newer firmware has a file for each of them, and the list only names these files. null: it cannot be read, and the numbers stay as they are. */
+    @Suppress("UNCHECKED_CAST") fun drivers(list: String, file: (String) -> File): String? = try { val d = Json.parse(list) as Map<String, Any?>; fun of(x: Map<String, Any?>) = x["services"] as? List<Any?> ?: emptyList()
+        Json.write(mapOf("services" to of(d) + (d["import"] as? List<String> ?: emptyList()).flatMap { p -> file(p).takeIf { ".." !in p && it.isFile }?.let { of(Json.parse(it.readText()) as Map<String, Any?>) } ?: emptyList() })) } catch (e: IllegalArgumentException) { null }
+
+    /**
+     * The driver hosts have other numbers in every firmware. One the firmware does not have is left out: its number is another host's there, and it would pass for that one.
+     * Only program, number and name are taken over; behind them there can be a priority, which an app's process must not set. `usb`: the firmware's USB host is needed too.
+     */
+    @Suppress("UNCHECKED_CAST") fun hosts(theirs: String, ours: String, usb: Boolean = true): String { val fw = ((Json.parse(theirs) as Map<String, Any?>)["services"] as List<Map<String, Any?>>).associateBy { it["name"] as String }; if (fw.isEmpty()) return ours; val d = LinkedHashMap(Json.parse(ours) as Map<String, Any?>); val was = d["services"] as List<Map<String, Any?>>
+        val now = was.mapNotNull { s -> if (!(s["path"] as List<String>)[0].endsWith("/hdf_devhost")) s else fw[s["name"]]?.let { f -> LinkedHashMap(s).also { it["path"] = (f["path"] as List<String>).take(5) } } } + listOfNotNull(if (usb) fw["usb_host"] else null)
+        if (now == was) return ours; d["services"] = now; return Json.write(d) }
 
     /** The computer's keyboard app is told that it runs on a tablet, so that it shows a keyboard on the screen. false: the app has another form than the one known here, and stays as it is. */
     fun keyboard(hap: File): Boolean { RandomAccessFile(hap, "rw").use { f -> val n = f.length(); val tl = minOf(n, 66000L).toInt(); val tail = ByteArray(tl); f.seek(n - tl); f.readFully(tail); val t = le(tail); val e = (tl - 22 downTo 0).firstOrNull { t.getInt(it) == 0x06054b50 } ?: return false; val size = t.getInt(e + 12); val start = t.getInt(e + 16).toLong(); if (size !in 0..(1 shl 24) || start < 0) return false; f.seek(start); val cd = ByteArray(size); f.readFully(cd); val c = le(cd); var p = 0
