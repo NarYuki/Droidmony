@@ -6,6 +6,21 @@ import kotlin.test.*
 
 class Tests {
 
+    @Test fun panel() {
+        val corners = listOf(0 to 0, 1199 to 0, 1199 to 2669, 0 to 2669)
+        for (r in 0..3) {
+            val (w, h) = if (r % 2 == 0) 1200 to 2670 else 2670 to 1200
+            val p = Panel(1200, 2670, w, h, r)
+            fun touch(x: Int, y: Int) = p.x(x.toFloat(), y.toFloat()) to p.y(x.toFloat(), y.toFloat())
+            assertEquals(corners.drop(r) + corners.take(r), listOf(touch(0, 0), touch(w-1, 0), touch(w-1, h-1), touch(0, h-1)))
+        }
+        val p = Panel(1200, 2670, 1335, 800, 1)
+        assertFalse(p.contains(5f, 99f)); assertTrue(p.contains(0f, 100f)); assertFalse(p.contains(0f, 700f))
+        assertEquals(999, p.x(300f, 200f)); assertEquals(600, p.y(300f, 200f))
+        assertEquals(0, p.x(0f, 810f)); assertEquals(2669, p.y(1400f, 100f))
+        assertEquals(listOf(-1, 0, 0, -1, 3, 3, 2, 1, 0), listOf(-1, 0, 30, 45, 60, 90, 180, 270, 359).map(Panel::posture))
+    }
+
     @Test fun settingsKeepWhatTheyDoNotKnow() { val s = Settings("a=1\nstart.auto=1\n#x=2\nb = c=d \n"); assertEquals("c=d", s["b"]); assertTrue(s.on(Settings.AUTOSTART)); s[Settings.AUTOSTART] = "0"; assertEquals("a=1\nb=c=d\n", s.toString()); s["a"] = "x\ny"; assertEquals("xy", s["a"]) }
     private val notes = "## English\n\nA line.\n\n### Before updating\n- Switch `it` off\n\n### New\n- **One** and [two](https://x)\n- Three\n\n### Container system\n- Mesa\n\n## 日本語\n\n### 新機能\n- 一つ\n- 二つ\n### なぞ\n- x\n### コンテナのシステム\n- メサ\n"
     @Test fun notes() { val e = Notes.read(notes, "en"); assertEquals("A line.", e.intro); assertEquals(listOf(Notes.Kind.BEFORE, Notes.Kind.NEW, Notes.Kind.SYSTEM), e.parts.map { it.first }); assertEquals(listOf("One and two", "Three"), e[Notes.Kind.NEW]); assertEquals(listOf("Switch it off"), e[Notes.Kind.BEFORE])
@@ -31,6 +46,13 @@ class Tests {
         val g = of { driver("TU: warning: clock\nTU: error: tu_device.cc:1709: device (chip_id = 44030000, gpu_id = 6830) is unsupported (VK_ERROR_INCOMPATIBLE_DRIVER)\n") }!!; assertEquals(Fault.Kind.GPU, g.kind); assertTrue("44030000" in g.lines[0]); assertNull(of { without("x") }); assertEquals(Fault.Kind.GPU, of { feed(begins("render_service")); feed(""); without("x") }!!.kind)
         assertEquals("code 127", of { over(127, false, listOf("msh: bad root")) }!!.how); assertEquals(Fault.Kind.KILLED, of { over(137, false, emptyList()) }!!.kind); assertNull(of { over(1, true, emptyList()) }); assertEquals(Fault.Kind.CRASH, of { feed(ends("foundation", "signal : 6")); over(1, true, emptyList()) }!!.kind) }
     @Test fun serial() { val a = Identity.serial(Random(1)); assertEquals(16, a.length); assertFalse(Identity.wrong(Identity.SERIAL, a)); assertNotEquals(a, Identity.serial(Random(2))); assertTrue(Identity.wrong(Identity.SERIAL, "a b")); assertTrue(Identity.wrong("device.name", "x\ny")); assertFalse(Identity.wrong("device.name", "HUAWEI Pura 70 Pro+")) }
+    @Test fun modem() {
+        val s = Settings("device.serial=DRMYTEST00000001\n"); assertEquals("baseband=x\nimei0=861622538260554\nmeid0=A0000061A3E941\nimei1=863524070247833\nmeid1=A0000061A3EE12\n", Identity.modem(s, "x"))
+        val old = Identity.imei(s, 0); s[Identity.IMEI] = Identity.serial(Random(1)); assertNotEquals(old, Identity.imei(s, 0)); assertEquals("DRMYTEST00000001", s[Identity.SERIAL])
+        for (i in 0 until 200) { s[Identity.IMEI] = Identity.serial(Random(i)); for (k in 0..1) { val n = Identity.imei(s, k); assertTrue(Regex("86[0-9]{13}").matches(n)); assertTrue(Regex("A00000[0-9A-F]{8}").matches(Identity.meid(s, k)))
+            assertEquals(0, n.reversed().withIndex().sumOf { (j, c) -> val v = c.digitToInt() * (1 + j % 2); v / 10 + v % 10 } % 10, n) } }
+        assertEquals("", Fleet.beside(Device("d1", s), "Second")[Identity.IMEI])
+    }
     @Test fun parameters() { val g = "const.hds.immersive_material_level = 1\n"; assertEquals("const.hds.immersive_material_level=0\nconst.a=2\n", Identity.first(g, Settings(), listOf("const.a" to "2", "persist.b" to "3"))); assertEquals("", Identity.first(g, Settings("glass=firmware\n"))); assertEquals("", Identity.first("", Settings()))
         assertEquals("const.product.name=My Phone\nconst.product.marketname=My Phone\nconst.product.model=ABC-1\n", Identity.first("", Settings("device.name=My Phone\ndevice.model=ABC-1\n"))) }
     @Test fun variant() { val all = mapOf("B-AL80" to "const.product.name=HUAWEI X+\n", "B-AL00" to "a=b\n", "B-AL10" to "const.product.name=HUAWEI X+\n"); fun of(t: String) = Identity.variant(all, Settings(t))
