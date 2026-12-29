@@ -24,10 +24,12 @@ class Settings(text: String = "") {
 
     /** The computer's HarmonyOS lies on its side and has a desktop with windows. */
     val pc get() = get(KIND) == "pc"
+    /** A watch: HarmonyOS for a small round (or square) screen, with a crown and side buttons that Droidmony draws. */
+    val watch get() = get(KIND) == "watch"
     override fun toString() = map.entries.joinToString("") { "${it.key}=${it.value}\n" }
 
     companion object {
-        const val NAME = "name"; const val KIND = "kind"
+        const val NAME = "name"; const val KIND = "kind"; const val WATCH_SIZE = "watch.size"
         /** The folder whose system files this device uses; empty: its own. */
         const val BASE = "base"
         const val AWAKE = "screen.awake"; const val CAMERA = "camera.on"; const val MIC = "mic.on"; const val LOOK = "camera.look"; const val STRENGTH = "camera.strength"
@@ -39,6 +41,8 @@ class Settings(text: String = "") {
         const val JOURNAL = "log.all"
         /** Keep the original signature of signed HAP packages when installation fails instead of re-signing. */
         const val KEEP_SIG = "hap.keep_sig"
+        /** Mark initial setup (OOBE) as completed on start. */
+        const val SKIP_OOBE = "oobe.skip"
         const val NET = "net.mode"; const val WIFI = "net.wifi"
         // of the app itself
         const val LAST = "last"; const val AUTOSTART = "start.auto"; const val SETUP = "setup"; const val PIP = "pip"
@@ -48,8 +52,8 @@ class Settings(text: String = "") {
         const val CHECK = "update.check"; const val LATER = "update.later"; const val TOLD = "update.told"
 
         val DEFAULTS = mapOf(
-            KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "auto", FULL to "1", VOLUME to "1",
-            OVERLAY to "0", PIP to "0", GLASS to "0", HDR to "0", JOURNAL to "0", KEEP_SIG to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1",
+            KIND to "phone", WATCH_SIZE to "466", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "auto", FULL to "1", VOLUME to "1",
+            OVERLAY to "0", PIP to "0", GLASS to "0", HDR to "0", JOURNAL to "0", KEEP_SIG to "0", SKIP_OOBE to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1",
         )
     }
 }

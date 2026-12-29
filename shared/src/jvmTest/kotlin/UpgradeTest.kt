@@ -98,4 +98,47 @@ class UpgradeTest {
 
     /** Real logs, if there are any: DROIDMONY_STARTS names files, "+" before those of starts that came through and "-" before those that did not. */
     @Test fun starts() { for (x in System.getenv("DROIDMONY_STARTS")?.split(':') ?: return) { val s = Startup(); val t = File(x.drop(1)).readText(); var was = 0f; for (c in t.chunked(9000)) { s.feed(c); s.load?.let { assertTrue(it.part >= was); was = it.part } }; s.feed(""); println("$x ${s.load} up=${s.up} ${s.fault?.kind} ${s.fault?.program} ${s.fault?.how}"); assertEquals(x[0] == '-', s.fault != null, x) } }
+
+    @Test fun phoneHostsMovedToInitHw() {
+        val p80Fw = """{"services":[{"name":"composer_host","path":["/vendor/bin/hdf_devhost","-i","9","-n","composer_host","-p","-8","-s","2"]},{"name":"riladapter_host","path":["/vendor/bin/hdf_devhost","-i","11","-n","riladapter_host"]},{"name":"wifi_host","path":["/vendor/bin/hdf_devhost","-i","15","-n","wifi_host"]},{"name":"wpa_host","path":["/vendor/bin/hdf_devhost","-i","16","-n","wpa_host"]}]}"""
+        val initMsh = """{"services":[{"name":"composer_host","path":["/vendor/bin/hdf_devhost","-i","8","-n","composer_host"]},{"name":"riladapter_host","path":["/vendor/bin/hdf_devhost","-i","10","-n","riladapter_host"]},{"name":"wifi_host","path":["/vendor/bin/hdf_devhost","-i","14","-n","wifi_host"]},{"name":"wpa_host","path":["/vendor/bin/hdf_devhost","-i","15","-n","wpa_host"]}]}"""
+        val a = archive("p80", files = arrayOf("root/vendor/etc/init.msh.cfg" to initMsh))
+        val c = firmware("p80"); c.put("root/chip_prod/etc/init/hdf_devhost.cfg", p80Fw)
+        Firmware.adjust(c, "phone", a)
+        val out = c.text("root/vendor/etc/init.msh.cfg")!!
+        assertTrue("\"11\"" in out && "\"15\"" in out && "\"16\"" in out && "\"9\"" in out, out)
+        assertFalse("\"-p\"" in out, out)
+        // Re-running syncPhoneHosts at startup skips user-edited init.msh.cfg when skipIfUserEdited=true.
+        c.put("root/vendor/etc/init.msh.cfg", initMsh)
+        val edited = File(d, "p80.backup").also { it.put("vendor/etc/init.msh.cfg", "user") }
+        Firmware.syncPhoneHosts(File(c, "root"), edited, File(c, "original"), skipIfUserEdited = true)
+        assertEquals(initMsh, c.text("root/vendor/etc/init.msh.cfg"))
+        Firmware.syncPhoneHosts(File(c, "root"), null, File(c, "original"), skipIfUserEdited = true)
+        assertTrue("\"11\"" in c.text("root/vendor/etc/init.msh.cfg")!!)
+    }
+
+    @Test fun mate90SplitHdfAndVulkanV500() {
+        val rootCfg = """{"import":["/chip_prod/etc/init/hdf_devhost/audio_host.cfg","/chip_prod/etc/init/hdf_devhost/allocator_host.cfg","/chip_prod/etc/init/hdf_devhost/composer_host.cfg","/chip_prod/etc/init/hdf_devhost/riladapter_host.cfg","/chip_prod/etc/init/hdf_devhost/wifi_host.cfg","/chip_prod/etc/init/hdf_devhost/wpa_host.cfg"]}"""
+        fun hostCfg(name: String, id: Int) = """{"services":[{"name":"$name","path":["/vendor/bin/hdf_devhost","-i","$id","-n","$name"]}]}"""
+        val initMsh = """{"services":[{"name":"audio_host","path":["/vendor/bin/hdf_devhost","-i","2","-n","audio_host"]},{"name":"allocator_host","path":["/vendor/bin/hdf_devhost","-i","9","-n","allocator_host"]},{"name":"composer_host","path":["/vendor/bin/hdf_devhost","-i","8","-n","composer_host"]},{"name":"riladapter_host","path":["/vendor/bin/hdf_devhost","-i","10","-n","riladapter_host"]},{"name":"wifi_host","path":["/vendor/bin/hdf_devhost","-i","14","-n","wifi_host"]},{"name":"wpa_host","path":["/vendor/bin/hdf_devhost","-i","15","-n","wpa_host"]}]}"""
+        val v500 = """{"file_format_version":"1.0","ICD":{"library_path":"/vendor/lib64/passthrough/libmaleoon_v500.so"}}"""
+        val v200 = """{"file_format_version":"1.0","ICD":{"library_path":"/vendor/lib64/passthrough/vulkan.msh.so"}}"""
+        val a = archive("m90", files = arrayOf("root/vendor/etc/init.msh.cfg" to initMsh, "phone/vendor/etc/vulkan/icd.d/vulkan_driver_v200.json" to v200))
+        val c = firmware("m90")
+        c.put("root/chip_prod/etc/init/hdf_devhost.cfg", rootCfg)
+        c.put("root/chip_prod/etc/init/hdf_devhost/audio_host.cfg", hostCfg("audio_host", 0))
+        c.put("root/chip_prod/etc/init/hdf_devhost/allocator_host.cfg", hostCfg("allocator_host", 6))
+        c.put("root/chip_prod/etc/init/hdf_devhost/composer_host.cfg", hostCfg("composer_host", 7))
+        c.put("root/chip_prod/etc/init/hdf_devhost/riladapter_host.cfg", hostCfg("riladapter_host", 28))
+        c.put("root/chip_prod/etc/init/hdf_devhost/wifi_host.cfg", hostCfg("wifi_host", 37))
+        c.put("root/chip_prod/etc/init/hdf_devhost/wpa_host.cfg", hostCfg("wpa_host", 38))
+        c.put("root/vendor/etc/vulkan/icd.d/vulkan_driver_v500.json", v500)
+        Firmware.adjust(c, "phone", a)
+        val out = c.text("root/vendor/etc/init.msh.cfg")!!
+        for (id in listOf("\"0\"", "\"6\"", "\"7\"", "\"28\"", "\"37\"", "\"38\"")) assertTrue(id in out, out)
+        assertNull(c.text("root/vendor/etc/vulkan/icd.d/vulkan_driver_v200.json"))
+        val v500Out = c.text("root/vendor/etc/vulkan/icd.d/vulkan_driver_v500.json")!!
+        assertTrue("/vendor/lib64/passthrough/vulkan.msh.so" in v500Out, v500Out)
+        assertEquals(v500, c.text("original/vendor/etc/vulkan/icd.d/vulkan_driver_v500.json"))
+    }
 }

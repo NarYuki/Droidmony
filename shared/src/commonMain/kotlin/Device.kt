@@ -4,6 +4,7 @@ package droidmony
 class Device(val id: String, val conf: Settings) {
     val name get() = conf[Settings.NAME].ifEmpty { id }
     val pc get() = conf.pc
+    val watch get() = conf.watch
     /** The device whose system files this one borrows, or null. */
     val base get() = conf[Settings.BASE].ifEmpty { null }
 }

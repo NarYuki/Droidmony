@@ -12,3 +12,9 @@ printf 'static const char n[]="N4OHOS7RefBaseE"; extern void*_ZTVN10__cxxabiv117
 L=/firmware; D=build/chip; case $1 in user_auth) N=libuser_auth_interface_service_4.1.z.so; G=UserAuthInterfaceImplGetInstance;; *) N=libpin_auth_interface_service_3.0.z.so; G=PinAuthInterfaceImplGetInstance;; esac
 echo "{ global: $G; local: *; };" > $O/ver
 ld.lld -shared -soname $N --version-script $O/ver --gc-sections --eh-frame-hdr --no-undefined --allow-shlib-undefined -z max-page-size=4096 $O/*.o $X $L/libcrypto_openssl.z.so $L/libsec_shared.z.so $L/libutils.z.so $L/libc++.so $L/libbegetutil.z.so $L/libhilog.so $L/ld-musl-aarch64.so.1 -o $O/$N 2>&1 | grep -E 'error|undefined' | sort | uniq -c | sort -rn | head -30; ls -la $O/$N && cp $O/$N $D/$N
+if [ "$1" = user_auth ]; then
+  echo "{ global: msh_uata_invoke; local: *; };" > $O/ta.ver
+  TA_OBJS=$(ls $O/*.o | grep -vE 'user_auth_interface_service|useriam_common|ti\.o$')
+  ld.lld -shared -soname libuser_auth_ta.so --version-script $O/ta.ver --gc-sections --eh-frame-hdr --no-undefined --allow-shlib-undefined -z max-page-size=4096 $TA_OBJS $L/libcrypto_openssl.z.so $L/libsec_shared.z.so $L/libbegetutil.z.so $L/libhilog.so build/sysroot/lib/libc.so -o $O/libuser_auth_ta.so 2>&1 | grep -E 'error|undefined' | sort | uniq -c | sort -rn | head -30
+  ls -la $O/libuser_auth_ta.so && cp $O/libuser_auth_ta.so $D/libuser_auth_ta.so
+fi

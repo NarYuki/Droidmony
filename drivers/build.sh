@@ -2,7 +2,7 @@
 # HarmonyOS' side of everything Android provides: allocator, display, Vulkan front, sound, video, camera, Wi-Fi, SIM, the security chip's switch, recovery. Output build/vendor/lib64 and build/*.
 # The names of HarmonyOS' libraries are enough for the linker, so none of its files is needed here.
 set -e; cd "$(dirname "$0")/.."; . tools/env.sh; need "the headers" "$SYSROOT/include"; need "Vulkan's headers" "$SYSROOT/vulkan"
-S=$SYSROOT; O=build/vendor/lib64; T=build/o/drivers; mkdir -p $O/passthrough/indirect $T
+S=$SYSROOT; O=build/vendor/lib64; T=build/o/drivers; mkdir -p $O/passthrough/indirect $O/hw $T
 H="-target aarch64-linux-musl -nostdinc -isystem $S/cl -isystem $S/include"; X="-target aarch64-linux-musl -nostdinc -nostdinc++ -isystem $S/cl -isystem $S/include"
 F="clang++ $X -I$S/vulkan -Idrivers -Iprotocol -march=armv8.2-a -mno-outline-atomics -O2 -fPIC -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fvisibility=hidden -std=c++20 -Wall -Wno-unused -Wno-missing-field-initializers -Wno-parentheses"
 L="$LINK -shared -Bsymbolic --eh-frame-hdr -z max-page-size=16384"
@@ -32,6 +32,7 @@ $F -I$T -c drivers/vulkan/icd.cc -o $T/icd.o; $L -soname vulkan.msh.so --no-unde
 # the radio and the modem that Android already runs, Android's cameras
 for x in hal:libwifi_hal_hw wpa:libwpa; do s=${x%%:*}; d=${x#*:}.z.so; $F -c drivers/wifi/$s.cc -o $T/wifi_$s.o; $L -soname $d --no-undefined $T/wifi_$s.o $T/libhilog.so $T/libc++.so $T/libwpa_hdi_client.z.so $S/lib/libc.so -o $O/$d; done
 $F -c drivers/sim/ril.cc -o $T/ril.o; $L -soname libmsh_ril.z.so --no-undefined $T/ril.o $T/libhilog.so $S/lib/libc.so -o $O/libmsh_ril.z.so
+$F -c drivers/gps/gnss.cc -o $T/gnss.o; $L -soname vendorGnssAdapter.so --no-undefined $T/gnss.o $T/libhilog.so $S/lib/libc.so -o $O/hw/vendorGnssAdapter.so
 $F -c drivers/camera/camera.cc -o $T/camera.o; $L -soname libdistributed_camera_host_config.z.so --no-undefined $T/camera.o $T/libhdf_host.z.so $T/libhdf_ipc_adapter.z.so $T/libhdf_utils.z.so $T/libhilog.so $S/lib/libc.so -o $O/libdistributed_camera_host_config.z.so
 
 # small programs: hdfload asks for the camera host at every start, msh_zone keeps time zone and battery, msh_follow the network

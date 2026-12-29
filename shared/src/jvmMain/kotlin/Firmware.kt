@@ -10,7 +10,7 @@ import java.security.MessageDigest
 import java.util.zip.Inflater
 
 /** An update package as HUAWEI's server offers it. */
-class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long)
+class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long, val extras: List<String> = emptyList())
 
 /** Where a package comes from: a file, or a server. Both can be read from any place. */
 interface Source { val size: Long; fun open(at: Long): InputStream }
@@ -80,9 +80,11 @@ object Firmware {
     val offers = listOf(
         Offer("pura70-7.0.0.107", "Pura 70 Pro+", "7.0.0.107 SP8", "phone", "HBN-AL00;HBN-AL10;HBN-AL80", "$HOST/6e/v3/v8JuxUb2TBejup8P2vgrrQ/full/update_full_base.zip", 7050120690),
         Offer("matebook-7.0.0.105", "MateBook Pro", "7.0.0.105 SP10", "pc", "HAD-W24", "$HOST/b3/v3/1T3Rl5lJSrmu4ysms3HOZw/full/update_full_base.zip", 11960779168),
+        Offer("watch-niz-7.0.0.111", "HUAWEI WATCH (NIZ-AL00CN)", "7.0.0.111 SP12", "watch", "NIZ-AL00CN;NIZ-AL00PCN", "$HOST/46/v3/T_wWEw33TJCcQxYZaM96Eg/full/update_full_base.zip", 3080160386,
+            listOf("$HOST/d8/v3/37MmTRNzRmOMJJ8gOGJZwQ/full/update_full_cust_NIZ-AL00CN_all_cn.zip", "$HOST/b/v3/LyxeAvL6Txu30zJVBv8GjA/full/update_full_preload_NIZ-AL00CN_all_cn_R1.zip")),
     )
     /** Room it takes while it is made, and afterwards: measured with the two above (GB as Android counts). */
-    fun room(kind: String): Pair<Long, Long> = if (kind == "pc") 21_500_000_000 to 12_500_000_000 else 13_000_000_000 to 11_500_000_000
+    fun room(kind: String): Pair<Long, Long> = if (kind == "pc") 21_500_000_000 to 12_500_000_000 else if (kind == "watch") 8_000_000_000 to 5_000_000_000 /* estimate from the sizes of the images */ else 13_000_000_000 to 11_500_000_000
 
     private fun InputStream.full(n: Int): ByteArray { val b = ByteArray(n); var k = 0; while (k < n) { val r = read(b, k, n - k); if (r < 0) throw EOFException("the package is cut off"); k += r }; return b }
     private fun le(b: ByteArray) = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
@@ -108,13 +110,14 @@ object Firmware {
             var at = whole - r.sumOf { it.second }; if (r.any { it.second < 0 } || at < p + 4 + l || at > head.size + 65536) break; return r.map { (n, s, h) -> Part(n, at, s, h).also { at += s } } }; p += 4 + l }; throw IOException("update.bin has a form not known here") }
 
     /** The image files that make a HarmonyOS, by the name in the package. Machines with two sets of the recovery's system name the first one ..._a. */
-    val wanted = listOf("system", "chip_prod", "sys_prod", "vendor", "cust", "updater_ramdisk", "updater_ramdisk_a")
+    val wanted = listOf("system", "chip_prod", "sys_prod", "vendor", "cust", "preload", "updater_ramdisk", "updater_ramdisk_a")
+    val extraWanted = listOf("cust", "cust_a", "preload", "preload_a", "version", "version_a")
 
     /**
      * Goes through the package once from front to back and hands over each wanted image as a file, checked against the sum in the package; what is not needed is not even written.
      * `take` gets the file and has to delete it. Places full of zeros take no room.
      */
-    fun unpack(s: Source, p: Pack, dir: File, progress: (Long) -> Unit, take: (String, File) -> Unit) {
+    fun unpack(s: Source, p: Pack, dir: File, progress: (Long) -> Unit, want: List<String> = wanted, requireBase: Boolean = true, take: (String, File) -> Unit) {
         val z = Inflater(true); val inb = ByteArray(1 shl 18); val out = ByteArray(1 shl 20); var pos = 0L; var used = 0L; var head = ByteArrayOutputStream(); var plan: MutableList<Part>? = null; val sum = MessageDigest.getInstance("SHA-256"); var f: RandomAccessFile? = null; var file: File? = null
         fun give(b: ByteArray, o: Int, n: Int, from: Long) { val l = plan!!; val end = from + n
             while (l.isNotEmpty() && l[0].at < end) { val w = l[0]; if (f == null) { file = File(dir, w.name + ".image").also { it.delete() }; f = RandomAccessFile(file!!, "rw"); f!!.setLength(w.size); sum.reset() }
@@ -122,8 +125,8 @@ object Firmware {
                 while (q < e) { val k = minOf(65536 - ((done + q) and 65535).toInt(), e - q); if (!empty(b, o + q, k)) { f!!.seek(done + q); f!!.write(b, o + q, k) }; q += k }
                 if (w.at + w.size > end) return; f!!.close(); f = null; if (sum.digest().joinToString("") { "%02x".format(it) } != w.sha) { file!!.delete(); throw IOException("${w.name}: damaged (its sum is wrong)") }; l.removeAt(0); take(w.name, file!!) } }
         try { s.open(p.at).use { i -> while (plan == null || plan!!.isNotEmpty()) { if (z.needsInput()) { val k = i.read(inb, 0, minOf(inb.size.toLong(), p.packed - used).toInt()); if (k <= 0) throw EOFException("the package is cut off"); used += k; z.setInput(inb, 0, k); progress(used) }
-            val n = z.inflate(out); if (n == 0) { if (z.finished()) throw EOFException("the package is cut off"); continue }
-            if (plan == null) { head.write(out, 0, n); if (head.size() < 65536) { pos += n; continue }; val h = head.toByteArray(); head = ByteArrayOutputStream(); val all = parts(h, p.size); plan = all.filter { it.name in wanted }.toMutableList(); if (listOf("system", "vendor", "sys_prod", "chip_prod").any { x -> all.none { it.name == x } }) throw IOException("not a full package of HarmonyOS"); give(h, 0, h.size, 0) } else give(out, 0, n, pos)
+            val n = z.inflate(out); if (n == 0) { if (z.finished()) { if (plan == null && head.size() > 0) { val h = head.toByteArray(); head = ByteArrayOutputStream(); val all = parts(h, p.size); plan = all.filter { it.name in want }.toMutableList(); if (requireBase && listOf("system", "vendor", "sys_prod", "chip_prod").any { x -> all.none { it.name == x } }) throw IOException("not a full package of HarmonyOS"); if (plan!!.isEmpty()) return; give(h, 0, h.size, 0); continue }; throw EOFException("the package is cut off") }; continue }
+            if (plan == null) { head.write(out, 0, n); if (head.size() < 65536) { pos += n; continue }; val h = head.toByteArray(); head = ByteArrayOutputStream(); val all = parts(h, p.size); plan = all.filter { it.name in want }.toMutableList(); if (requireBase && listOf("system", "vendor", "sys_prod", "chip_prod").any { x -> all.none { it.name == x } }) throw IOException("not a full package of HarmonyOS"); if (plan!!.isEmpty()) return; give(h, 0, h.size, 0) } else give(out, 0, n, pos)
             pos += n } } } catch (e: java.util.zip.DataFormatException) { throw IOException("the package is damaged") } finally { z.end(); try { f?.close() } catch (e: IOException) { } }
     }
     private fun empty(b: ByteArray, o: Int, n: Int): Boolean { if (b[o].toInt() != 0 || b[o + n - 1].toInt() != 0 || b[o + n / 2].toInt() != 0) return false; for (i in o until o + n) if (b[i].toInt() != 0) return false; return true }
@@ -154,8 +157,8 @@ object Firmware {
      * so that a file a later version no longer brings gives its place back, and changes are always made to the firmware's own text. A file the user has changed stays as it is; the new one becomes its original (`edited`).
      * Folders that are links to another container's are left to that one.
      */
-    fun overlay(dir: File, kind: String, edited: File?, first: Boolean, ear: Upgrade.Ear = Upgrade.Ear { _, _, _ -> }, mine: () -> InputStream) {
-        val root = File(dir, "root"); val list = File(dir, "laid"); val aside = File(dir, "original"); val tops = listOf("root", kind); val was = if (list.isFile) list.readLines().filter { it.isNotEmpty() }.toSet() else emptySet(); val sure = first || list.isFile // else it is not known which files are the firmware's
+    fun overlay(dir: File, kindIn: String, edited: File?, first: Boolean, ear: Upgrade.Ear = Upgrade.Ear { _, _, _ -> }, mine: () -> InputStream) {
+        val kind = if (kindIn == "watch") "phone" else kindIn /* a watch runs on the phone's files */; val root = File(dir, "root"); val list = File(dir, "laid"); val aside = File(dir, "original"); val tops = listOf("root", kind); val was = if (list.isFile) list.readLines().filter { it.isNotEmpty() }.toSet() else emptySet(); val sure = first || list.isFile // else it is not known which files are the firmware's
         fun way(p: String): File? { val w = p.split('/'); var f = root; for (x in w.dropLast(1)) { f = File(f, x); if (java.nio.file.Files.isSymbolicLink(f.toPath())) return null }; val e = edited?.let { File(it, p) }; return if (e != null && e.isFile) e else below(root, p) }
         fun away(p: String, copy: Boolean) { val o = File(aside, p); val f = way(p) ?: return; if (there(o) || !there(f)) return; o.parentFile.mkdirs(); if (copy || !f.path.startsWith(root.path + "/")) put(o, f.canExecute()) { x -> f.inputStream().use { it.copyTo(x) } } else java.nio.file.Files.move(f.toPath(), o.toPath()) }
         fun save(l: Set<String>) { put(list, false) { o -> o.write(l.sorted().joinToString("") { "$it\n" }.toByteArray()) } }
@@ -187,7 +190,68 @@ object Firmware {
         amend("system/etc/init/resource_schedule_service.cfg") { bare(String(it)).toByteArray() }
         // the numbers of the driver hosts: in the firmware's file, which one of ours covers; a container without its original has them in the list made then
         if (kind == "pc") { val theirs = File(aside, "chip_prod/etc/init/hdf_devhost.cfg").let { if (it.isFile) it.readText() else before }; val f = way(hosts); if (theirs != null && f != null && f.isFile) { val b = hosts(theirs, f.readText()).toByteArray(); put(f, false) { it.write(b) } } }
+        // Phone firmware can split the HDF host declarations into imported files, and adjust() moves chip_prod/etc/init to init.hw.
+        if (kind == "phone") syncPhoneHosts(root, edited, aside, skipIfUserEdited = false)
+        syncVulkanIcd(root, aside)
         save(now)
+    }
+
+    /** Ensures vendor/etc/vulkan/icd.d JSONs point to Droidmony's vulkan.msh.so regardless of firmware ICD filename (e.g. v200, v300, v500). */
+    fun syncVulkanIcd(root: File, aside: File? = null) {
+        val dir = File(root, "vendor/etc/vulkan/icd.d")
+        if (!dir.isDirectory || java.nio.file.Files.isSymbolicLink(dir.toPath()) ||
+            java.nio.file.Files.isSymbolicLink(File(root, "vendor/etc").toPath())) return
+        val jsons = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: return
+        if (jsons.isEmpty()) return
+        val wantLib = "/vendor/lib64/passthrough/vulkan.msh.so"
+        val icdJson = """{"file_format_version":"1.0","ICD":{"library_path":"$wantLib","api_version":"1.3.231"}}""" + "\n"
+        val fallbackNames = setOf("vulkan_driver_v200.json", "vulkan_driver_v210.json")
+        val hasCustomIcd = jsons.any { it.name !in fallbackNames }
+        for (f in jsons) {
+            if (hasCustomIcd && f.name in fallbackNames) {
+                val origFallback = aside?.let { File(it, "vendor/etc/vulkan/icd.d/${f.name}") }
+                if (origFallback == null || !origFallback.exists()) {
+                    f.delete()
+                    continue
+                }
+            }
+            val text = try { f.readText() } catch (_: IOException) { "" }
+            if (wantLib in text) continue
+            if (aside != null) {
+                val backup = File(aside, "vendor/etc/vulkan/icd.d/${f.name}")
+                if (!backup.exists()) {
+                    backup.parentFile?.mkdirs()
+                    put(backup, false) { it.write(text.toByteArray()) }
+                }
+            }
+            put(f, false) { it.write(icdJson.toByteArray()) }
+        }
+    }
+
+    /** Matches Droidmony's phone HDF host IDs in vendor/etc/init.msh.cfg to the firmware's chip_prod/etc/init(.hw)/hdf_devhost.cfg. */
+    fun syncPhoneHosts(root: File, edited: File? = null, aside: File? = null, skipIfUserEdited: Boolean = false) {
+        val hosts = "vendor/etc/init.msh.cfg"
+        val editedFile = edited?.let { File(it, hosts) }?.takeIf { it.isFile }
+        if (editedFile != null && skipIfUserEdited) return
+        if (java.nio.file.Files.isSymbolicLink(File(root, "vendor/etc").toPath())) return
+        val target = editedFile ?: File(root, hosts)
+        if (!target.isFile) return
+        val config = listOfNotNull(
+            File(root, "chip_prod/etc/init.hw/hdf_devhost.cfg"),
+            File(root, "chip_prod/etc/init/hdf_devhost.cfg"),
+            aside?.let { File(it, "chip_prod/etc/init/hdf_devhost.cfg") },
+        ).firstOrNull { it.isFile } ?: return
+        val input = config.readText()
+        val sources = mutableListOf(input)
+        for (path in HostIds.imports(input)) {
+            val rel = path.removePrefix("/")
+            val candidate = listOf(rel, rel.replaceFirst("chip_prod/etc/init/", "chip_prod/etc/init.hw/"))
+                .map { File(root, it) }.firstOrNull { it.isFile }
+            if (candidate != null) sources.add(candidate.readText())
+        }
+        val beforePhone = target.readText()
+        val afterPhone = HostIds.rewrite(beforePhone, sources)
+        if (afterPhone != beforePhone) put(target, false) { it.write(afterPhone.toByteArray()) }
     }
 
     /** The sums of what Droidmony has laid into a container or changed in it, by path. Where the user has a version of their own, Droidmony's is meant (`edited`); what belongs to another container is left out. */
@@ -234,7 +298,7 @@ object Firmware {
 
     /** The driver hosts have other numbers in every firmware. */
     @Suppress("UNCHECKED_CAST") fun hosts(theirs: String, ours: String): String { val fw = ((Json.parse(theirs) as Map<String, Any?>)["services"] as List<Map<String, Any?>>).associateBy { it["name"] as String }; val d = LinkedHashMap(Json.parse(ours) as Map<String, Any?>)
-        d["services"] = (d["services"] as List<Map<String, Any?>>).mapNotNull { s -> val f = fw[s["name"]]; if (s["name"] == "vibrator_host" && f == null) null else if (f != null && (s["path"] as List<String>)[0].endsWith("/hdf_devhost")) LinkedHashMap(s).also { it["path"] = f["path"] } else s } + listOfNotNull(fw["usb_host"]); return Json.write(d) }
+        d["services"] = (d["services"] as List<Map<String, Any?>>).mapNotNull { s -> val f = fw[s["name"]]; if ((s["name"] == "vibrator_host" || s["name"] == "location_host") && f == null) null else if (f != null && (s["path"] as List<String>)[0].endsWith("/hdf_devhost")) LinkedHashMap(s).also { it["path"] = f["path"] } else s } + listOfNotNull(fw["usb_host"]); return Json.write(d) }
 
     /** The computer's keyboard app is told that it runs on a tablet, so that it shows a keyboard on the screen. false: the app has another form than the one known here, and stays as it is. */
     fun keyboard(hap: File): Boolean { RandomAccessFile(hap, "rw").use { f -> val n = f.length(); val tl = minOf(n, 66000L).toInt(); val tail = ByteArray(tl); f.seek(n - tl); f.readFully(tail); val t = le(tail); val e = (tl - 22 downTo 0).firstOrNull { t.getInt(it) == 0x06054b50 } ?: return false; val size = t.getInt(e + 12); val start = t.getInt(e + 16).toLong(); if (size !in 0..(1 shl 24) || start < 0) return false; f.seek(start); val cd = ByteArray(size); f.readFully(cd); val c = le(cd); var p = 0
@@ -245,10 +309,10 @@ object Firmware {
         f.seek(body + 8); f.write(b, 8, 4); f.seek(body + o); f.write(b, o, 3); f.seek(at + 14); f.write(k); f.seek(start + p + 16); f.write(k) }; return true }
 
     /** "pc" for the HarmonyOS of a computer, by its own words. */
-    fun kind(root: File): String { for (d in listOf("sys_prod/etc/param", "system/etc/param", "vendor/etc/param", "chip_prod/etc/param")) for (f in File(root, d).listFiles()?.filter { it.name.endsWith(".para") }?.sorted() ?: continue) for (l in f.readLines()) if (l.substringBefore('=').trim() == "const.product.devicetype") l.substringAfter('=').trim().trim('"').let { if (it == "2in1") return "pc"; if (it == "phone") return "phone" }; return "phone" }
+    fun kind(root: File): String { for (d in listOf("sys_prod/etc/param", "system/etc/param", "vendor/etc/param", "chip_prod/etc/param")) for (f in File(root, d).listFiles()?.filter { it.name.endsWith(".para") }?.sorted() ?: continue) for (l in f.readLines()) if (l.substringBefore('=').trim() == "const.product.devicetype") l.substringAfter('=').trim().trim('"').let { if (it == "2in1") return "pc"; if (it == "phone") return "phone"; if (it == "wearable" || it == "watch") return "watch" }; return "phone" }
 
     /** Everything after the images are laid out below dir/root, once: `mine` opens msh's archive (build.sh), which also has the numbers of the runtime. */
-    fun adjust(dir: File, kind: String, mine: () -> InputStream): List<String> { val said = ArrayList<String>(); val root = File(dir, "root")
+    fun adjust(dir: File, kindIn: String, mine: () -> InputStream): List<String> { val kind = if (kindIn == "watch") "phone" else kindIn; val said = ArrayList<String>(); val root = File(dir, "root")
         for ((n, t) in listOf("bin" to "system/bin", "lib" to "system/lib", "etc" to "system/etc", "usr" to "system/usr", "init" to "system/bin/init", "chipset" to "vendor")) link(File(root, n), t)
         // the drivers' services of the real machine stay aside; init reads msh's own list
         for (d in listOf("vendor/etc/init") + if (kind == "pc") emptyList() else listOf("chip_prod/etc/init")) { val f = File(root, d); val to = File(root, "$d.hw"); if (f.isDirectory && !to.exists() && !f.renameTo(to)) throw IOException(d); if (d.startsWith("vendor")) f.mkdirs() }

@@ -33,8 +33,16 @@ object Journal {
     fun pack(c: Context, d: Device, up: Boolean, out: OutputStream) { val base = Store.folder(c, d.id); ZipOutputStream(out.buffered()).use { z ->
         fun put(n: String, from: () -> InputStream) { try { from().use { i -> z.putNextEntry(ZipEntry(n)); i.copyTo(z); z.closeEntry() } } catch (e: IOException) { android.util.Log.w("msh", "logs: $n", e) } }
         put("about.txt") { ("Droidmony ${Installer.version(c)}, parts ${Installer.parts(c)}\nAndroid ${android.os.Build.VERSION.RELEASE} (${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, ${android.os.Build.SOC_MODEL}, kernel ${android.system.Os.uname().release}\n\n" + Store.read(Record.file(base))).byteInputStream() }
+        val observed = LinkedHashMap<String, String>()
         val t = File.createTempFile("log", null, c.cacheDir); try { android(t); put("now/app.log") { t.inputStream() }
-            if (up) { Store.process(c, d.id, "hilog -x").let { p -> t.outputStream().use { o -> val w = Thread { try { p.inputStream.copyTo(o) } catch (e: IOException) { } }; w.start(); if (!p.waitFor(20, TimeUnit.SECONDS)) p.destroyForcibly(); w.join(1000) } }; put("now/hilog.txt") { t.inputStream() } } } finally { t.delete() }
+            if (up) { Store.process(c, d.id, "hilog -x").let { p -> t.outputStream().use { o -> val w = Thread { try { p.inputStream.copyTo(o) } catch (e: IOException) { } }; w.start(); if (!p.waitFor(20, TimeUnit.SECONDS)) p.destroyForcibly(); w.join(1000) } }; put("now/hilog.txt") { t.inputStream() }; if (t.length() in 1..MOST) try { observed["hilog.txt"] = t.readText() } catch (_: IOException) {} } } finally { t.delete() }
         for (i in 0..KEEP) for (n in files) File(folder(base, i), n).let { if (it.length() > 0 && !(i == 0 && n == "app.log")) put((if (i == 0) "now" else "before.$i") + "/$n") { it.inputStream() } }
-        for (f in crashes(base).take(100)) put("crashes/${f.name}") { f.inputStream() } } }
+        for (f in crashes(base).take(100)) put("crashes/${f.name}") { f.inputStream() }
+        for (name in listOf("kmsg", "rt.log", "hilog.log")) File(folder(base, 0), name).let { f ->
+            if (f.isFile && f.length() in 1..MOST) try { observed[name] = f.readText() } catch (_: IOException) {}
+        }
+        for (f in crashes(base).filter { it.name.startsWith("sysfreeze-render_service") }.take(10))
+            if (f.length() in 1..MOST) try { observed[f.name] = f.readText() } catch (_: IOException) {}
+        put("observations.txt") { CompatibilitySummary.summarize(observed).byteInputStream() }
+    } }
 }
