@@ -730,7 +730,26 @@
     if (map == MAP_FAILED)
        return vk_error(dev, VK_ERROR_MEMORY_MAP_FAILED);
  
-@@ -1968,8 +2003,9 @@
+@@ -1229,11 +1264,13 @@
+       const struct kgsl_syncobj *sync = syncobjs[i];
+       if (sync->state == KGSL_SYNCOBJ_STATE_SIGNALED)
+          continue;
+-      if (sync->state == KGSL_SYNCOBJ_STATE_UNSIGNALED) {
+-         kgsl_syncobj_reset(&ret);
+-         *out = ret;
+-         return VK_SUCCESS;
+-      }
++      /* msh: Flutter's Impeller waits twice for the semaphore of an acquired
++       * image. The first wait has used it up, and the submission that did it is
++       * ahead on the same queue: nothing is left to wait for. Handing on the
++       * unsignaled state made the kernel refuse the submission (device lost).
++       */
++      if (sync->state == KGSL_SYNCOBJ_STATE_UNSIGNALED)
++         continue;
+ 
+       if (ret.state == KGSL_SYNCOBJ_STATE_SIGNALED) {
+          /* If `ret` wasn't assigned before - just dup the `sync` into it. */
+@@ -1968,8 +2005,9 @@
           uint32_t value = device->queues[i][q].msm_queue_id;
           VkResult status = get_kgsl_prop(device->fd, KGSL_PROP_GPU_RESET_STAT,
                                         &value, sizeof(value));
