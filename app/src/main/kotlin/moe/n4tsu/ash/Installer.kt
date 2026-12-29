@@ -129,8 +129,8 @@ object Installer {
     // ---- apps ----
     fun name(c: Context, u: Uri): String = try { c.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } catch (e: Exception) { null } ?: u.lastPathSegment ?: "app.hap"
 
-    /** HAP and HSP files, or an .app package, which is a zip of them. Installed by HarmonyOS' own bundle manager. What nobody has signed, or somebody HarmonyOS does not know, is signed here before. */
-    fun hap(c: Context, id: String, files: List<Uri>, say: Say): Job {
+    /** HAP and HSP files, or an .app package, which is a zip of them. Installed by HarmonyOS' own bundle manager. Signed packages keep their original signature unless `resign` is explicitly enabled; unsigned ones are signed here. */
+    fun hap(c: Context, id: String, files: List<Uri>, say: Say, resign: Boolean = false): Job {
         val names = files.map { name(c, it) }; val dir = File(Store.root(c, id), "data/local/tmp/droidmony-" + System.currentTimeMillis().toString(36))
         return go(Job(names.joinToString(), id, listOf(say(R.string.hand_over_the_files), say(R.string.check_the_signature), say(R.string.harmonyos_installs), say(R.string.tidy_up))), { if (dir.exists()) wipe(dir) }) {
             at(0); if (!Store.running().containsKey(id)) throw IOException(say(R.string.start_harmonyos_first)); if (!dir.mkdirs()) throw IOException("$dir"); Os.chmod(dir.path, 511); var n = 0
@@ -142,14 +142,68 @@ object Installer {
             fun sign() { if (!known) throw IOException(say(R.string.packages_without_a_signature_need)); val all = dir.listFiles()!!.sortedBy { it.name }; val may = all.groupBy({ Signer.about(it).bundle }, { Signer.about(it).permissions }).mapValues { it.value.flatten().distinct() }
                 all.forEachIndexed { k, f -> val t = File(dir, f.name + ".new"); Signer.hap(f, t, key, may[Signer.about(f).bundle]!!) { on((k + it) / all.size, f.name) }; Os.chmod(t.path, 420); if (!t.renameTo(f)) throw IOException("$f") } }
             fun install(): String { at(2, "bm install"); val one = dir.listFiles()!!; val a = Store.shell(c, id, "bm install -r -p " + Store.quote(if (one.size == 1) "$path/${one[0].name}" else path), 300); main.post { log.addAll(a.text.lines()) }; return a.text.ifBlank { "bm: ${a.code}" } }
+            val devMode = "=true" in Store.read(File(Store.root(c, id), ".fake/proc/dsmm/developer"))
+            ensureProfileDirs(Store.root(c, id))
             at(1); var own = dir.listFiles()!!.any { !Signer.signed(it) }; if (own) sign(); var a = install()
-            // signed, but by somebody (or for some device) this HarmonyOS does not accept: the same again with the phone's own key
-            if (!own && "successfully" !in a && untrusted.containsMatchIn(a)) { own = true; at(1); sign(); a = install() }
-            at(3); wipe(dir); if ("successfully" !in a) throw IOException((if (other.containsMatchIn(a)) say(R.string.the_same_app_is_there) + " " else "") + a.lines().joinToString(" ").take(400))
+            // keep the original signature by default; only re-sign on failure when the user explicitly opted in
+            if (!own && "successfully" !in a && resign && untrusted.containsMatchIn(a)) { own = true; at(1); sign(); a = install() }
+            at(3); wipe(dir); if ("successfully" !in a) {
+                val msg = a.lines().filter { it.isNotBlank() }.joinToString(" ").take(400)
+                val prefix = when {
+                    other.containsMatchIn(a) -> say(R.string.the_same_app_is_there) + " "
+                    !own && deliveryProfileFail.containsMatchIn(a) -> (if (!devMode) say(R.string.original_signature_kept_delivery_devmode) else say(R.string.original_signature_kept_delivery_hint)) + " "
+                    !own && profileBad.containsMatchIn(a) -> say(R.string.original_signature_kept_profile_hint) + " "
+                    !own -> say(R.string.original_signature_kept_failed) + " "
+                    else -> ""
+                }
+                throw IOException(prefix + msg)
+            }
         }
     }
-    private val untrusted = Regex("signature|not trusted|pkcs7|provision|unauthorized|certificate|95682(5[7-9]|6[0-6])|956832[0-9]", RegexOption.IGNORE_CASE); private val other = Regex("9568332|sign info inconsistent", RegexOption.IGNORE_CASE)
+    private val untrusted = Regex("signature|not trusted|pkcs7|provision|unauthorized|certificate|95682(5[7-9]|6[0-6])|956832[0-9]|9568404|9568423", RegexOption.IGNORE_CASE); private val deliveryProfileFail = Regex("9568404|delivery sign profile", RegexOption.IGNORE_CASE); private val profileBad = Regex("provision|udid|device|unauthorized|certificate|not trusted|signature|95682(5[7-9]|6[0-6])|956832[0-9]|9568423", RegexOption.IGNORE_CASE); private val other = Regex("9568332|sign info inconsistent", RegexOption.IGNORE_CASE)
+    /** Ensures `/data/service/el1/public/profiles/{debug,release}` exist and stay owner-writable (`u+rwx`). HarmonyOS init may leave `profiles` without owner `+x` (e.g. `0555`/`0655`), which fails `CODE_SIGN` (`9568404`) under an unprivileged Android uid. */
+    private fun ensureProfileDirs(root: File) { try {
+        val pub = File(root, "data/service/el1/public"); if (!pub.isDirectory) return
+        val pubMode = Os.lstat(pub.path).st_mode and 0xfff; if (pubMode and 0x1c0 != 0x1c0) Os.chmod(pub.path, pubMode or 0x1c0)
+        for (rel in listOf("profiles", "profiles/debug", "profiles/release")) {
+            val d = File(pub, rel); if (!d.isDirectory && !d.mkdirs() && !d.isDirectory) continue
+            val m = Os.lstat(d.path).st_mode and 0xfff; if (m and 0x1c0 != 0x1c0) Os.chmod(d.path, m or 0x1c0)
+            if (rel == "profiles") continue
+            d.listFiles()?.forEach { child ->
+                if (link(child)) return@forEach
+                val cm = Os.lstat(child.path).st_mode; val mode = cm and 0xfff; val need = if (OsConstants.S_ISDIR(cm)) 0x1c0 else 0x180
+                if (mode and need != need) Os.chmod(child.path, mode or need)
+                if (OsConstants.S_ISDIR(cm)) child.listFiles()?.forEach { leaf ->
+                    if (link(leaf)) return@forEach
+                    val lm = Os.lstat(leaf.path).st_mode; val lmode = lm and 0xfff; val lneed = if (OsConstants.S_ISDIR(lm)) 0x1c0 else 0x180
+                    if (lmode and lneed != lneed) Os.chmod(leaf.path, lmode or lneed)
+                }
+            }
+        }
+    } catch (e: Exception) { android.util.Log.w("msh", "ensureProfileDirs", e) } }
     private fun keys(c: Context) = Signer.keys(File(c.filesDir, "devices/sign")); private fun security(c: Context, id: String) = File(Store.root(c, id), "system/etc/security")
+    private fun trustedCaDir(c: Context) = File(c.filesDir, "devices/sign/trusted_ca")
+    /** Public root CA certificates bundled in assets/trusted_ca/ plus any imported by the user (public certs only, never private keys). */
+    private fun trustedRoots(c: Context): List<ByteArray> {
+        val out = ArrayList<ByteArray>()
+        try { c.assets.list("trusted_ca")?.filter { it.endsWith(".pem", true) || it.endsWith(".cer", true) || it.endsWith(".crt", true) || it.endsWith(".der", true) }?.sorted()?.forEach { n -> c.assets.open("trusted_ca/$n").use { out += it.readBytes() } } } catch (e: IOException) { android.util.Log.w("msh", "bundled ca", e) }
+        trustedCaDir(c).listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { try { out += it.readBytes() } catch (e: IOException) { } }
+        return out
+    }
+    /** Imports public X.509 certificate(s) only (PEM/DER). Private keys are rejected. Returns imported subject DN summary. */
+    fun importCa(c: Context, uri: Uri): String {
+        val raw = (c.contentResolver.openInputStream(uri) ?: throw IOException(name(c, uri))).use { it.readBytes() }
+        if (String(raw, Charsets.ISO_8859_1).contains("PRIVATE KEY")) throw IOException("private keys are not allowed; import a public .cer/.pem certificate")
+        val certs = Signer.parseCerts(raw); if (certs.isEmpty()) throw IOException("no valid X.509 certificate found")
+        val d = trustedCaDir(c); if (!d.exists() && !d.mkdirs()) throw IOException("$d")
+        val names = ArrayList<String>()
+        for (cert in certs) {
+            val h = java.security.MessageDigest.getInstance("SHA-256").digest(cert.encoded).take(8).joinToString("") { "%02x".format(it) }
+            val pem = "-----BEGIN CERTIFICATE-----\n" + java.util.Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(cert.encoded) + "\n-----END CERTIFICATE-----\n"
+            File(d, "$h.pem").writeText(pem); names += cert.subjectX500Principal.name
+        }
+        return names.joinToString("; ")
+    }
     // ---- what a container is made of, and bringing it up to date (shared/.../Upgrade.kt) ----
     fun version(c: Context): String { val p = c.packageManager.getPackageInfo(c.packageName, 0); return "${p.versionName} (${p.longVersionCode})" }
     private fun archive(c: Context) = java.util.zip.GZIPInputStream(c.assets.open("msh.bin").buffered(1 shl 16), 1 shl 16)
@@ -161,21 +215,25 @@ object Installer {
     /** Whether the next start brings this container, or the one it is built on, up to date. */
     fun due(c: Context, d: Device) = listOfNotNull(d.id, d.base).any { Upgrade.due(Record.read(Store.folder(c, it)), parts(c)) }
     /** How far an upgrade is: the container (this one, or the one it is built on), the part, files done and in all, the whole from 0 to 1. */
-    fun interface Eye { fun see(name: String, part: Upgrade.Part, done: Int, of: Int, whole: Float) }
+    fun interface Eye { /** An upgrade is about to begin; false: the user does not want it now. */ fun may(name: String): Boolean = true
+        fun see(name: String, part: Upgrade.Part, done: Int, of: Int, whole: Float) }
     /** What went wrong, in words, out of what the system said (Record.FAILED keeps that). */
     fun cause(m: String, say: Say) = when { "ENOSPC" in m || "No space" in m -> say(R.string.android_has_too_little_free)
         "ENOENT" in m || "NoSuchFile" in m -> say(R.string.a_file_the_container_needs); "cut off" in m || "ZipException" in m || "gzip" in m -> say(R.string.the_files_droidmony_brings_cannot); else -> say(R.string.an_error_came_up_during) }
     fun plain(c: Context, m: String) = m.replace(c.filesDir.path + "/", "")
-    /** Before HarmonyOS starts: the container becomes what this app expects, first the one it is built on; and HarmonyOS learns whose apps it takes. Gives what is to be told if it must not start. */
+    /** Before HarmonyOS starts: the container becomes what this app expects, first the one it is built on; and HarmonyOS learns whose apps it takes. Gives what is to be told if it must not start; NOT_NOW if the user has called the upgrade off: then nothing has been touched. */
+    @JvmField val NOT_NOW = Refusal("", "", null, null, false)
     @JvmStatic fun before(c: Context, id: String, conf: Settings, eye: Eye): Refusal? { val say = Store.say(c); val app = version(c)
         try { val all = listOfNotNull(conf[Settings.BASE].ifEmpty { null }, id).filter { Upgrade.due(Record.read(Store.folder(c, it)), parts(c)) }
+            if (all.isNotEmpty() && !eye.may(Store.conf(c, id)[Settings.NAME].ifEmpty { id })) return NOT_NOW
             all.forEachIndexed { k, x -> val dir = Store.folder(c, x); val name = Store.conf(c, x)[Settings.NAME].ifEmpty { x }; if (free(c) < 200L shl 20) throw IOException("No space left")
                 Upgrade.run(Upgrade.Box(dir, conf[Settings.KIND], Store.confFile(c, x)), File(c.filesDir, "devices/$x.backup"), app, parts(c), System.currentTimeMillis(), ear = { p, n, of -> eye.see(name, p, n, of, (k + p.whole(n, of)) / all.size) }) { archive(c) }; android.util.Log.i("msh", "$x upgraded") }
         } catch (e: Upgrade.Newer) { val a = e.app.substringBefore(' '); val b = app.substringBefore(' ')
             return Refusal(say(R.string.droidmony_needs_an_update), say(R.string.this_container_was_used_with, a, b), null, null, false)
         } catch (e: Exception) { android.util.Log.w("msh", "upgrade", e); val m = e.message ?: "$e"
             return Refusal(say(R.string.the_container_could_not_be), say(R.string.harmonyos_was_not_started_its), cause(m, say), plain(c, m), true) }
-        try { Signer.trust(security(c, id), keys(c)) } catch (e: Exception) { android.util.Log.w("msh", "trust", e) }; return null }
+        try { val sec = security(c, id); Signer.trust(sec, keys(c)); Signer.trustRoots(sec, trustedRoots(c)) } catch (e: Exception) { android.util.Log.w("msh", "trust", e) }
+        ensureProfileDirs(Store.root(c, id)); return null }
 
     class App(val bundle: String)
     fun apps(c: Context, id: String): Pair<List<App>, String> { val a = Store.shell(c, id, "bm dump -a", 20); val l = a.text.lines().map { it.trim() }.filter { Regex("[A-Za-z][\\w]*(\\.[\\w-]+)+").matches(it) }.distinct().sorted().map { App(it) }; return l to if (l.isEmpty()) a.text.take(300).ifEmpty { "bm: ${a.code}" } else "" }

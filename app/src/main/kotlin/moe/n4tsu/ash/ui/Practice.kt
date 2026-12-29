@@ -34,7 +34,7 @@ class Practice(private val home: Home, private val done: () -> Unit) {
         val a = e.actionMasked; val n = e.pointerCount; val v = home.window.decorView; val wide = v.width > v.height; val x = FloatArray(n) { e.getX(it) }; val y = FloatArray(n) { e.getY(it) }; val end = a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL
         if (a == MotionEvent.ACTION_DOWN) { most = 0; far = false }; most = maxOf(most, n); if (a == MotionEvent.ACTION_POINTER_DOWN && n == 3) far = if (wide) x.any { it >= v.width * .4f } else y.any { it >= v.height * .4f }
         val was = swipe.taken
-        if (swipe.see(x, y, v.width, v.height, a != MotionEvent.ACTION_MOVE, end)) { v.performHapticFeedback(HapticFeedbackConstants.GESTURE_START); miss = null; open = true; done(); return true }
+        if (swipe.see(x, y, v.width, v.height, a != MotionEvent.ACTION_MOVE, end) == Swipe.Turn.OPEN) { v.performHapticFeedback(HapticFeedbackConstants.GESTURE_START); miss = null; open = true; done(); return true }
         if (end && !was && most > 1) miss = if (most != 3) Miss.NUMBER else if (a == MotionEvent.ACTION_CANCEL) Miss.ANDROID else if (far) Miss.PLACE else Miss.SHORT
         return was
     }

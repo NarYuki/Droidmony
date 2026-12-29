@@ -19,12 +19,22 @@ class Live(private val c: Context) {
     var known by mutableStateOf(false); private set
     var last by mutableStateOf(""); private set
     var free by mutableLongStateOf(0L); private set
+    /** Newer versions of Droidmony, the newest first; whether GitHub was asked; and whether what is new is on the screen. */
+    var updates by mutableStateOf(emptyList<Release>()); private set
+    enum class Asked { NOT, BUSY, DONE, FAILED }
+    var asked by mutableStateOf(Asked.NOT); private set
+    var news by mutableStateOf(false)
+    /** `wanted`: the user asks. At the start of the app a version that was put off does not come up again by itself. */
+    suspend fun check(wanted: Boolean) { if (asked == Asked.BUSY) return; asked = Asked.BUSY
+        try { val l = withContext(Dispatchers.IO) { Updates.ask(c) }; updates = l; asked = Asked.DONE; val r = l.firstOrNull() ?: return; if (wanted) news = true else { withContext(Dispatchers.IO) { Updates.tell(c, r) }; if (Store.app(c)[droidmony.Settings.LATER] != "${r.version}") news = true } }
+        catch (e: CancellationException) { asked = Asked.NOT; throw e } catch (e: Exception) { android.util.Log.w("msh", "updates", e); asked = Asked.FAILED } }
     val past = mutableStateMapOf<String, List<Meter.Sample>>()
     val sessions = mutableStateMapOf<String, Session>()
     val say = Say(c)
     fun t(@androidx.annotation.StringRes id: Int, vararg x: Any?) = say(id, *x)
 
-    suspend fun watch() { var k = 0; while (true) { look(k++ % 10 == 0); delay(1000) } }
+    /** Begins when Droidmony comes to the front: what was expected before that is long decided. */
+    suspend fun watch() { val at = System.currentTimeMillis(); pending.entries.removeAll { it.value.first == Stage.PREPARE && at - it.value.second > 1500 }; var k = 0; while (true) { look(k++ % 10 == 0); delay(1000) } }
     suspend fun look(all: Boolean = true) {
         val d = if (all || devices.isEmpty()) withContext(Dispatchers.IO) { Store.all(c).also { free = Installer.free(c) } } else devices
         val r = withContext(Dispatchers.IO) { Store.running() }; val s = withContext(Dispatchers.IO) { r.keys.filter { Fleet.valid(it) }.associateWith { Store.watch(c, it); Store.state(c, it) } }

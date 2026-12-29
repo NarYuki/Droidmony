@@ -1,7 +1,6 @@
-// A program on a terminal line of its own, for Droidmony's shell (Pty.kt); and a question to the GPU's kernel driver (Limits.kt).
+// A program on a terminal line of its own, for Droidmony's shell (Pty.kt).
 #include <jni.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <pty.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -20,5 +19,3 @@ J(jint,open)(JNIEnv*e,jclass,jobjectArray command,jobjectArray environment,jint 
 J(void,size)(JNIEnv*,jclass,jint fd,jint cols,jint rows){ winsize z={(unsigned short)rows,(unsigned short)cols,0,0}; ioctl(fd,TIOCSWINSZ,&z); }
 J(void,reap)(JNIEnv*,jclass,jint pid){ if(pid>0)waitpid(pid,nullptr,0); }
 J(void,hang)(JNIEnv*,jclass,jint pid){ if(pid>0){ kill(-pid,SIGHUP); kill(pid,SIGHUP); kill(pid,SIGKILL); } }
-// Mali's kernel driver comes in two kinds with numbers of their own for the same question; PanVK's way to it (drivers/mesa/panvk.patch) knows the newer one, from its version 1.10 on
-extern "C" __attribute__((visibility("default"))) jboolean Java_moe_n4tsu_ash_Limits_mali(JNIEnv*,jclass){ int f=open("/dev/mali0",O_RDWR|O_CLOEXEC); if(f<0)return false; unsigned short v[2]={1,30}; bool ok=!ioctl(f,_IOWR(0x80,52,unsigned),v)&&v[0]==1&&v[1]>=10; close(f); return ok; }
