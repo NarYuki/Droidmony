@@ -16,7 +16,7 @@
 - `versionCode` is larger than in every earlier release, or Android would refuse the update.
 - `docs/notes/VERSION.md` exists and has the form below, and this version is not published yet.
 - There is a draft of the release, and the app can show its text. `tools/release.sh` looks for it on the computer; on GitHub the job that publishes does, before it signs.
-- The key is stored on GitHub, and the owner's approval is required (environment `release`).
+- The owner's approval is required (environment `release`). Whether the key is stored there is looked at after the approval, by the job that signs.
 
 Started by hand (Actions › Release › Run workflow) it only builds.
 
@@ -54,6 +54,6 @@ One line that says what the release is about, 240 characters at most.
 - One entry is one line. `code`, **bold** and links may be used; pictures, tables and HTML not.
 - "Container system" is also shown under "About this container" › "Upgrades", when an upgrade is tapped.
 
-**The key.** Lost, no phone with Droidmony can ever be updated again; in other hands, anybody can make updates. So it lies outside of this repository, with a copy in another place. `local.env` names it for builds on the computer. For GitHub, `sh tools/secrets.sh` stores it once as the secrets `DROIDMONY_KEY` and `DROIDMONY_KEY_PASS`. Only the job that signs sees them. `tools/key.sha256` is its certificate, and `tools/sign.sh` refuses any other.
+**The key.** Lost, no phone with Droidmony can ever be updated again; in other hands, anybody can make updates. So it lies outside of this repository, with a copy in another place. `local.env` names it for builds on the computer. For GitHub, `sh tools/secrets.sh` stores it once as the secrets `DROIDMONY_KEY` and `DROIDMONY_KEY_PASS` of the environment `release`. Only the job that signs sees them, after the owner's approval; a workflow on another branch does not. `tools/key.sha256` is its certificate, and `tools/sign.sh` refuses any other.
 
 **GitHub's settings** are made by `sh tools/github.sh`: labels, merging, which actions may run, warnings about dependencies. Private reports, the protection of `main` and of tags, the approval of releases and the search for secrets only exist for public repositories: run it again right after making the repository public.
