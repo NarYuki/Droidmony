@@ -28,5 +28,34 @@ class Panel(private val width: Int, private val height: Int, w: Int, h: Int, val
             if (degrees !in 0..359 || degrees % 90 in 31..59) return -1
             return ((360 - degrees + 45) / 90) % 4
         }
+
+        /** Physical PPI when Android reports plausible xdpi/ydpi, falling back to logical densityDpi. */
+        fun physicalPpi(xdpi: Float, ydpi: Float, densityDpi: Int): Int {
+            val valid = xdpi in 100f..800f && ydpi in 100f..800f && maxOf(xdpi, ydpi) / minOf(xdpi, ydpi) < 1.5f
+            return if (valid) ((xdpi + ydpi) / 2f).roundToInt() else densityDpi.coerceIn(120, 640)
+        }
+
+        /** Default logical desktop height (dp) for HarmonyOS PC: 600 dp minimum on phones, ~160 dp/inch on tablets. */
+        fun pcBaseSize(shortPx: Int, ppi: Int): Int {
+            val phys = if (shortPx > 0 && ppi in 100..800) (shortPx * 160f / ppi).roundToInt() else 600
+            return maxOf(600, ((phys + 10) / 20) * 20)
+        }
+
+        /** The four desktop space choices (large text, usual/auto, wide, widest) scaled for this screen. */
+        fun pcSizes(shortPx: Int, ppi: Int): List<String> {
+            val base = pcBaseSize(shortPx, ppi)
+            fun step(m: Float) = (((base * m) + 10f) / 20f).toInt() * 20
+            return listOf("${step(0.8f)}", "auto", "${step(1.2f)}", "${step(1.4f)}")
+        }
+
+        /** Which of the four is marked: "usual" was kept as a number before it became "auto". */
+        fun pcChoice(shortPx: Int, ppi: Int, setting: String): String =
+            if (setting !in pcSizes(shortPx, ppi) && setting.toIntOrNull() == pcBaseSize(shortPx, ppi)) "auto" else setting
+
+        /** Resolve Settings.SIZE ("auto" or numeric dp height) to the <dpi> in display_manager_config.xml. */
+        fun pcDpi(shortPx: Int, ppi: Int, setting: String): Int {
+            val size = setting.toIntOrNull()?.coerceAtLeast(300) ?: pcBaseSize(shortPx, ppi)
+            return (shortPx * 160f / size).roundToInt().coerceIn(80, 640)
+        }
     }
 }
