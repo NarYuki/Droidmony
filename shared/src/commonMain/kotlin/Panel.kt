@@ -48,6 +48,10 @@ class Panel(private val width: Int, private val height: Int, w: Int, h: Int, val
             return listOf("${step(0.8f)}", "auto", "${step(1.2f)}", "${step(1.4f)}")
         }
 
+        /** Which of the four is marked: "usual" was kept as a number before it became "auto". */
+        fun pcChoice(shortPx: Int, ppi: Int, setting: String): String =
+            if (setting !in pcSizes(shortPx, ppi) && setting.toIntOrNull() == pcBaseSize(shortPx, ppi)) "auto" else setting
+
         /** Resolve Settings.SIZE ("auto" or numeric dp height) to the <dpi> in display_manager_config.xml. */
         fun pcDpi(shortPx: Int, ppi: Int, setting: String): Int {
             val size = setting.toIntOrNull()?.coerceAtLeast(300) ?: pcBaseSize(shortPx, ppi)
