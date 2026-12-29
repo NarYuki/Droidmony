@@ -10,7 +10,9 @@ import java.security.MessageDigest
 import java.util.zip.Inflater
 
 /** An update package as HUAWEI's server offers it. */
-class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long)
+class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long, private val takes: Pair<Long, Long>? = null) {
+    val room get() = takes ?: Firmware.room(kind)
+}
 
 /** Where a package comes from: a file, or a server. Both can be read from any place. */
 interface Source { val size: Long; fun open(at: Long): InputStream }
@@ -79,10 +81,11 @@ object Firmware {
     private const val HOST = "https://update.dbankcdn.com/download/data/pub_13/HWHOTA_hota_900_9"
     val offers = listOf(
         Offer("pura70-7.0.0.107", "Pura 70 Pro+", "7.0.0.107 SP8", "phone", "HBN-AL00;HBN-AL10;HBN-AL80", "$HOST/6e/v3/v8JuxUb2TBejup8P2vgrrQ/full/update_full_base.zip", 7050120690),
+        Offer("matex7-7.0.0.130", "Mate X7", "7.0.0.130 SP6", "phone", "DEL-AL10", "$HOST/45/v3/np2msPOIRNaYir9iaWJM6A/full/update_full_base.zip", 15612782605, 19_500_000_000L to 17_000_000_000L),
         Offer("matebook-7.0.0.105", "MateBook Pro", "7.0.0.105 SP10", "pc", "HAD-W24", "$HOST/b3/v3/1T3Rl5lJSrmu4ysms3HOZw/full/update_full_base.zip", 11960779168),
         Offer("matepadair-7.0.0.130", "MatePad Air", "7.0.0.130 SP12", "tablet", "WKI-W10;WKI-W10G", "$HOST/22/v3/rhUs9CwYR0GsTP1D4ryFIg/full/update_full_base.zip", 9829385556),
     )
-    /** Room it takes while it is made, and afterwards: measured with the first two above; for the tablet the sum of its files, and some to spare. */
+    /** Room it takes while it is made, and afterwards: measured with the Pura and the MateBook; for the tablet, and for the Mate X7 in its line above, the sum of the files and some to spare. */
     fun room(kind: String): Pair<Long, Long> = when (kind) { "pc" -> 21_500_000_000 to 12_500_000_000; "tablet" -> 16_000_000_000 to 14_000_000_000; else -> 13_000_000_000 to 11_500_000_000 }
 
     private fun InputStream.full(n: Int): ByteArray { val b = ByteArray(n); var k = 0; while (k < n) { val r = read(b, k, n - k); if (r < 0) throw EOFException("the package is cut off"); k += r }; return b }

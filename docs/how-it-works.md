@@ -87,6 +87,7 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 * Genuine, from the firmware: logo, boot video, recovery, progress of a reset, the page of an update. Ours: the page shown while HarmonyOS' screen sleeps, a plain menu if the recovery program is not installed, error texts, Droidmony's own pages.
 * An update applied from inside ends on the genuine page "Update failed" (tried with a made-up package); a real one has not been tried, and the recovery's online buttons do not work.
 * **MatePad Air** (kind "tablet"): it gets the phone's files and lies on its side like the computer, with the same choice of sizes and without a SIM card. Its panel is built in turned by 90 degrees, which HarmonyOS undoes for every picture (`const.window.phyrotation.offset`); Android's window lies already, so the value is 0 here.
+* **Mate X7**: only its outer screen, as a phone that does not fold. HarmonyOS decides that by `const.window.foldscreen.type`, which is empty here; the turns meant for the inner screen are 0. Opening and closing it would need a second panel and the hinge's sensor.
 * Developer options: the mode is kept by `chip/teec.c`. Use wireless debugging, there is no USB for HarmonyOS here; a session of `hdc` has not been tried.
 
 ## The GPU
