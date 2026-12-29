@@ -65,7 +65,10 @@ class Tests {
     private val notes = "## English\n\nA line.\n\n### Before updating\n- Switch `it` off\n\n### New\n- **One** and [two](https://x)\n- Three\n\n### Container system\n- Mesa\n\n## 日本語\n\n### 新機能\n- 一つ\n- 二つ\n### なぞ\n- x\n### コンテナのシステム\n- メサ\n"
     @Test fun notes() { val e = Notes.read(notes, "en"); assertEquals("A line.", e.intro); assertEquals(listOf(Notes.Kind.BEFORE, Notes.Kind.NEW, Notes.Kind.SYSTEM), e.parts.map { it.first }); assertEquals(listOf("One and two", "Three"), e[Notes.Kind.NEW]); assertEquals(listOf("Switch it off"), e[Notes.Kind.BEFORE])
         val j = Notes.read(notes.replace("\n", "\r\n"), "ja"); assertEquals("", j.intro); assertEquals(listOf("メサ"), j[Notes.Kind.SYSTEM]); assertEquals(listOf("一つ", "二つ"), j[Notes.Kind.NEW]); assertEquals("A line.", Notes.read(notes, "fr").intro)
-        val o = Notes.read("Free **text**\n\n---\n\n- a\n", "ja"); assertEquals("Free text\n\n- a", o.intro); assertTrue(o.parts.isEmpty()); assertTrue(Notes.read("", "en").empty) }
+        val o = Notes.read("Free **text**\n\n---\n\n- a\n", "ja"); assertEquals("Free text\n\n- a", o.intro); assertTrue(o.parts.isEmpty()); assertTrue(Notes.read("", "en").empty)
+        // GitHub's page: without Japanese, and with the contributors after the last language
+        val p = "## English\n\nA line.\n\n### New\n- One\n\n## 简体中文\n\n一行。\n\n### 新功能\n- 一\n\n---\n\n## Contributors / 贡献者\n\n- @somebody: x\n"
+        for ((l, first, entry) in listOf(Triple("en", "A line.", "One"), Triple("ja", "A line.", "One"), Triple("zh", "一行。", "一"))) { val n = Notes.read(p, l); assertEquals(first, n.intro); assertEquals(listOf(Notes.Kind.NEW to listOf(entry)), n.parts) } }
     @Test fun releases() { fun v(s: String) = Version.of(s)!!
         assertTrue(v("0.1.10") > v("v0.1.9")); assertEquals(v("0.1.0"), v("0.1.0 (1)")); assertNull(Version.of("v0.1")); assertNull(Version.of("0.1.0-mali.1")); val s = Release.SOURCE
         fun one(t: String, more: String = "", page: String = "$s/releases/tag/$t") = "{\"tag_name\":\"$t\",\"html_url\":\"$page\",\"body\":\"## English\\r\\n\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"SHA256SUMS\",\"size\":1,\"browser_download_url\":\"$s/releases/download/$t/SHA256SUMS\"},{\"name\":\"droidmony-${t.drop(1)}.apk\",\"size\":11364786,\"browser_download_url\":\"$s/releases/download/$t/a.apk\"}]$more}"

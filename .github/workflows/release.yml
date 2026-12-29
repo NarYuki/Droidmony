@@ -66,6 +66,10 @@ jobs:
         env:
           WANT: ${{ needs.build.outputs.sha256 }}
         run: echo "$WANT  build/droidmony.apk" | sha256sum -c
+      - name: Is there a draft with its text?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/draft.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" || { echo "::error::write the draft first (docs/releasing.md), then run this job again"; exit 1; }
       - name: Sign
         env:
           KEY: ${{ secrets.DROIDMONY_KEY }}
@@ -82,4 +86,6 @@ jobs:
       - name: The release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file "docs/notes/${GITHUB_REF_NAME#v}.md" --title "Droidmony ${GITHUB_REF_NAME#v}"
+        run: | # the draft gets the files first, so nobody sees it without them
+          gh release upload "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Droidmony ${GITHUB_REF_NAME#v}" --draft=false --latest
