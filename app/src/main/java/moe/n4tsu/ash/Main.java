@@ -52,10 +52,12 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void knob() { h.post(() -> { if (knob != null) knob.setVisibility(!inPip && !way.equals("swipe") && frames() > 0 && (rec == null || !rec.official) ? View.VISIBLE : View.GONE); }); }
   void menu() { startActivity(new android.content.Intent(this, Menu.class).putExtra("device", id)); overridePendingTransition(0, 0); }
   void plate() { boolean on = !inPip && conf.on("overlay"); overlay.setVisibility(on ? View.VISIBLE : View.GONE); if (monitor != null) monitor.setOverlay(on); }
-  volatile boolean inPip;
+  volatile boolean inPip; boolean fixed;
+  /** Where HarmonyOS may go on in a small window, its picture keeps the size it has: Android then makes it smaller by itself, and nothing flashes. Else the size is the window's, as always. */
+  void fix(boolean on) { if (on == fixed || view == null) return; fixed = on; if (!on) view.getHolder().setSizeFromLayout(); else if (view.getWidth() > 0 && view.getHeight() > 0) view.getHolder().setFixedSize(view.getWidth(), view.getHeight()); }
   void pip() {
     if (inPip || isFinishing() || isDestroyed() || !getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return;
-    boolean want = Store.INSTANCE.app(this).on(droidmony.Settings.PIP) && frames() > 0 && (rec == null || !rec.official) && !refused;
+    boolean want = Store.INSTANCE.app(this).on(droidmony.Settings.PIP) && frames() > 0 && (rec == null || !rec.official) && !refused; fix(want);
     int w = panelW, hh = panelH;
     if (panel != null && panel.getRotation() % 2 != 0) { w = panelH; hh = panelW; }
     if (w <= 0 || hh <= 0) { w = view != null ? view.getWidth() : 0; hh = view != null ? view.getHeight() : 0; }
@@ -88,7 +90,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       knob();
       WindowInsetsController ic = getWindow().getInsetsController();
       if (ic != null) { ic.hide(WindowInsets.Type.systemBars()); ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
-      pip();
+      pip(); if (view != null) view.requestLayout();
     }
   }
   /** Switches HarmonyOS off as its own power menu does, so that nothing is lost; after ten seconds without it. */
@@ -100,7 +102,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (refused) finishAndRemoveTask(); else if (report.back()) { } else if (rec == null || !rec.back()) key(158); });
     pc = conf.getPc(); if (pc) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); FrameLayout f = new FrameLayout(this);
     if (pc) f.setBackgroundColor(0xff000000); if (pc && !conf.on("pc.full")) { f.setOnApplyWindowInsetsListener((x, i) -> { android.graphics.Insets c = i.getInsets(WindowInsets.Type.displayCutout()); x.setPadding(c.left, c.top, c.right, c.bottom); return i; }); } // the user wants nothing under the camera hole; else the whole screen is used
-    SurfaceView v = view = new SurfaceView(this); v.getHolder().addCallback(this); v.setOnTouchListener(this); v.setPointerIcon(PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)); /* HarmonyOS draws its own */ v.setOnGenericMotionListener((x, e) -> touch != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && mouse(e)); getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener(new android.hardware.input.InputManager.InputDeviceListener() { public void onInputDeviceAdded(int i) { devices(); } public void onInputDeviceRemoved(int i) { devices(); } public void onInputDeviceChanged(int i) { } }, h); v.addOnLayoutChangeListener((x, l, t, rr, bb, q, u, k, z) -> x.setSystemGestureExclusionRects(java.util.List.of(new android.graphics.Rect(0, 0, rr - l, bb - t)))); f.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); /* places on HarmonyOS' screen are the same in every language */ f.addView(v); logo = new ImageView(this); logo.setBackgroundColor(0xff000000); logo.setScaleType(ImageView.ScaleType.FIT_CENTER); f.addView(logo, new FrameLayout.LayoutParams(-1, -1)); text = new TextView(this); text.setTextSize(9); text.setPadding(24, 100, 24, 24); f.addView(text); Say say = Store.say(this); wake = new Asleep(this, say, this::wake); overlay = new Overlay(this, say); overlay.setVisibility(View.GONE); FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(-2, -2); overlay.setX(24 * getResources().getDisplayMetrics().density); overlay.setY(48 * getResources().getDisplayMetrics().density); f.addView(overlay, op); knob = new Knob(this, this::menu); knob.setVisibility(View.GONE); f.addView(knob); soft = new Keys(this, say, this::typed); f.addView(soft, new FrameLayout.LayoutParams(-1, -1)); f.addView(wake, new FrameLayout.LayoutParams(-1, -1)); report = new Report(this, say, this::finishAndRemoveTask, this::again); f.addView(report); setContentView(f);
+    SurfaceView v = view = new SurfaceView(this) {
+      // before the picture goes small its size stays fixed (pip()), but it has to follow the window: turned, or beside another app
+      @Override public void layout(int l, int t, int r, int b) { if (fixed && !inPip && !isInPictureInPictureMode() && r > l && b > t) getHolder().setFixedSize(r - l, b - t); super.layout(l, t, r, b); }
+    }; v.getHolder().addCallback(this); v.setOnTouchListener(this); v.setPointerIcon(PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)); /* HarmonyOS draws its own */ v.setOnGenericMotionListener((x, e) -> touch != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && mouse(e)); getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener(new android.hardware.input.InputManager.InputDeviceListener() { public void onInputDeviceAdded(int i) { devices(); } public void onInputDeviceRemoved(int i) { devices(); } public void onInputDeviceChanged(int i) { } }, h); v.addOnLayoutChangeListener((x, l, t, rr, bb, q, u, k, z) -> x.setSystemGestureExclusionRects(java.util.List.of(new android.graphics.Rect(0, 0, rr - l, bb - t)))); f.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); /* places on HarmonyOS' screen are the same in every language */ f.addView(v); logo = new ImageView(this); logo.setBackgroundColor(0xff000000); logo.setScaleType(ImageView.ScaleType.FIT_CENTER); f.addView(logo, new FrameLayout.LayoutParams(-1, -1)); text = new TextView(this); text.setTextSize(9); text.setPadding(24, 100, 24, 24); f.addView(text); Say say = Store.say(this); wake = new Asleep(this, say, this::wake); overlay = new Overlay(this, say); overlay.setVisibility(View.GONE); FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(-2, -2); overlay.setX(24 * getResources().getDisplayMetrics().density); overlay.setY(48 * getResources().getDisplayMetrics().density); f.addView(overlay, op); knob = new Knob(this, this::menu); knob.setVisibility(View.GONE); f.addView(knob); soft = new Keys(this, say, this::typed); f.addView(soft, new FrameLayout.LayoutParams(-1, -1)); f.addView(wake, new FrameLayout.LayoutParams(-1, -1)); report = new Report(this, say, this::finishAndRemoveTask, this::again); f.addView(report); setContentView(f);
     ;
     setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); Window w = getWindow(); if (conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; p.preferredRefreshRate = 120; w.setAttributes(p); w.setDecorFitsSystemWindows(false);
     WindowInsetsController c = w.getInsetsController(); if (c != null) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
@@ -185,7 +190,6 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     else if (pose < 0 || panel != null && panel.getRotation() != r) posture(r);
     synchronized (turnOf) {
       if (pc && panelW == 0) { panelW = w; panelH = h; }
-      if (!inPip) holder.setFixedSize(w, h);
       width = w; height = h; panel = new Panel(panelW, panelH, w, h, r); mknown = false;
       dots = getResources().getDisplayMetrics().densityDpi; whose = 1;
       surface(holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);

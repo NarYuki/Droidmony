@@ -645,4 +645,6 @@
     <string name="deleting_recovery">消去しています…</string>
     <string name="droidmony_recovery">Droidmony リカバリー</string>
 
+    <string name="pip_short">PiP</string>
+    <string name="picture_in_picture">ピクチャ・イン・ピクチャ</string>
 </resources>

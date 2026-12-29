@@ -591,4 +591,6 @@
     <string name="deleting_recovery">正在清除…</string>
     <string name="droidmony_recovery">Droidmony 復原模式</string>
 
+    <string name="pip_short">子母畫面</string>
+    <string name="picture_in_picture">子母畫面</string>
 </resources>

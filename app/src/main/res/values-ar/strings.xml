@@ -623,4 +623,6 @@
     <string name="deleting_recovery">جارٍ الحذف…</string>
     <string name="droidmony_recovery">استرداد Droidmony</string>
 
+    <string name="pip_short">نافذة مصغّرة</string>
+    <string name="picture_in_picture">نافذة ضمن النافذة</string>
 </resources>
