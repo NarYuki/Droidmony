@@ -191,7 +191,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     synchronized (turnOf) {
       if (pc && panelW == 0) { panelW = w; panelH = h; }
       width = w; height = h; panel = new Panel(panelW, panelH, w, h, r); mknown = false;
-      dots = getResources().getDisplayMetrics().densityDpi; whose = 1;
+      android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+      dots = pc ? Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi) : dm.densityDpi; whose = 1;
       surface(holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);
     }
     sized.countDown();
@@ -296,10 +297,11 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   /** HarmonyOS' own description of the screen belongs to the phone the ROM was made for: size of things (a phone is 360 units wide) and the place of the camera hole come from this one. */
   void screen() throws IOException { File f = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml"), o = new File(base, "display_manager_config.xml"); if (!f.exists()) return; if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath());
     android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(), k = null; int w = Math.min(b.width(), b.height()); DisplayCutout c = getDisplay().getCutout(); if (!pc && c != null && b.width() < b.height() && !c.getBoundingRectTop().isEmpty()) k = c.getBoundingRectTop();
-    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + Math.max(80, Math.min(640, pc ? Math.round(Math.min(width, height) * 160f / Math.max(300, conf.number("pc.size", 600))) : Math.round(w * 160f / 360))) + "</dpi>");
+    android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);
+    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + (pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Math.max(80, Math.min(640, Math.round(w * 160f / 360)))) + "</dpi>");
     s = s.replaceFirst("<cutoutArea>[^<]*<", "<cutoutArea>" + (k == null ? "0 0 0 0" : k.left + " " + k.top + " " + k.width() + " " + k.height()) + "<"); s = s.replaceFirst("<defaultDisplayCutoutPath>[^<]*<", "<defaultDisplayCutoutPath>" + (k == null ? "" : "M" + k.left + " " + k.top + " L" + k.right + " " + k.top + " v " + k.height() + " h -" + k.width() + " Z") + "<"); java.nio.file.Files.write(f.toPath(), s.getBytes());
     // the mouse: HarmonyOS makes its steps longer on a finer and on a larger screen; with this number one step is one dot
-    f = new File(root, "system/etc/multimodalinput/pointer_motion_acceleration_config.json"); if (f.exists()) put(f, Store.read(f).replaceAll("\"standard_ppi\": [0-9.]+", String.format(Locale.ROOT, "\"standard_ppi\": %.4f", droidmony.Mouse.INSTANCE.standard(panelW, panelH, getResources().getDisplayMetrics().densityDpi))));
+    f = new File(root, "system/etc/multimodalinput/pointer_motion_acceleration_config.json"); if (f.exists()) put(f, Store.read(f).replaceAll("\"standard_ppi\": [0-9.]+", String.format(Locale.ROOT, "\"standard_ppi\": %.4f", droidmony.Mouse.INSTANCE.standard(panelW, panelH, pc ? ppi : dm.densityDpi))));
     hibernate();
     // no HDR: HarmonyOS then draws everything else darker and expects the panel to shine brighter in return, which an Android app cannot order that way
     // the sound of the boot picture: without these lines it is off, or played at 0 of 15. HarmonyOS reads no parameters from vendor, so they go where it does look

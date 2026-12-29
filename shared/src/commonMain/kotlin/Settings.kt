@@ -48,7 +48,7 @@ class Settings(text: String = "") {
         const val CHECK = "update.check"; const val LATER = "update.later"; const val TOLD = "update.told"
 
         val DEFAULTS = mapOf(
-            KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "600", FULL to "1", VOLUME to "1",
+            KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "auto", FULL to "1", VOLUME to "1",
             OVERLAY to "0", PIP to "0", GLASS to "0", HDR to "0", JOURNAL to "0", KEEP_SIG to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1",
         )
     }
