@@ -1,4 +1,4 @@
-# cross.sh: how Mesa is compiled for HarmonyOS, as meson wants to be told ($W/cross.ini). Sourced by mesa.sh and by drivers/mali/mali.sh, with R the repository, S the headers, W the folder to build in, LLD and OC the tools.
+# cross.sh: how Mesa is compiled for HarmonyOS, as meson wants to be told ($W/cross.ini). Sourced by mesa.sh and by drivers/mali/*.sh, with R the repository, S the headers, W the folder to build in, LLD and OC the tools.
 # PKG and PKGDIR name pkg-config and the libraries built for HarmonyOS that it may find; without them it finds none
 CXXDIR=$(ls -d "$S"/include/c++/* | head -1); CXXARCH=$(dirname "$(ls -d "$CXXDIR"/*/bits/c++config.h | head -1)"); CXXARCH=$(dirname "$CXXARCH")
 C="'-nostdinc','-isystem','$S/cl','-isystem','$S/include','-mno-outline-atomics','-D_GNU_SOURCE','-Wno-everything','-DMSH_OHOS','-DVK_USE_PLATFORM_OHOS'"; X="'-nostdinc','-nostdinc++','-isystem','$CXXDIR','-isystem','$CXXARCH','-isystem','$S/cl','-isystem','$S/include','-mno-outline-atomics','-D_GNU_SOURCE','-Wno-everything','-DMSH_OHOS','-DVK_USE_PLATFORM_OHOS'"
