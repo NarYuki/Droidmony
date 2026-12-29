@@ -41,6 +41,24 @@ index 223a2cf..3795d0d 100644
  struct pan_kmod_bo *kbase_kmod_bo_import_host(struct pan_kmod_dev *dev,
                                              void *host_ptr, uint64_t size);
  
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index a960824..a193941 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -3247,6 +3247,13 @@ panvk_queue_submit_ioctl_kbase(struct panvk_queue_submit *submit,
+       uint64_t targets[PANVK_KBASE_SYNC_TARGET_COUNT];
+       void *owner;
+ 
++      /* msh: HarmonyOS submits work that waits for a semaphore nothing
++       * signals. Other drivers let it run, here the wait had no end. */
++      if (wait->wait_value == 0 && panvk_kbase_sync_unpromised(wait->sync)) {
++         mesa_logw("kbase: work waits for a semaphore that nothing signals");
++         continue;
++      }
++
+       if (!kbase_gpu_waits_disabled() && wait->wait_value == 0 &&
+           panvk_kbase_sync_peek(wait->sync, &owner, targets) &&
+           (owner == NULL || owner == queue)) {
 diff --git a/src/panfrost/vulkan/panvk_device_memory.c b/src/panfrost/vulkan/panvk_device_memory.c
 index 506e2db..cdf0f1d 100644
 --- a/src/panfrost/vulkan/panvk_device_memory.c
@@ -74,6 +92,62 @@ index 506e2db..cdf0f1d 100644
        if (!mem->bo) {
           result = panvk_error(device, VK_ERROR_INVALID_EXTERNAL_HANDLE);
           goto err_destroy_mem;
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index 06c661e..2b855fc 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -774,6 +774,20 @@ panvk_kbase_sync_set_pending(
+    mtx_unlock(&ks->mutex);
+ }
+ 
++bool
++panvk_kbase_sync_unpromised(struct vk_sync *sync)
++{
++   if (sync->type->wait_many != kbase_cpu_sync_wait_many)
++      return false;
++
++   struct kbase_cpu_sync *ks = container_of(sync, struct kbase_cpu_sync, sync);
++
++   mtx_lock(&ks->mutex);
++   bool unpromised = ks->state == KBASE_CPU_SYNC_RESET;
++   mtx_unlock(&ks->mutex);
++   return unpromised;
++}
++
+ bool
+ panvk_kbase_sync_peek(struct vk_sync *sync, void **data,
+                       uint64_t targets[PANVK_KBASE_SYNC_TARGET_COUNT])
+@@ -1087,9 +1101,14 @@ kbase_cpu_sync_export_sync_file(struct vk_device *device,
+    unsigned count = 0;
+    int fd;
+ 
++   /* msh: HarmonyOS also asks for the fence of a semaphore that nothing
++    * signals. After a tenth of a second it gets one that is finished. */
+    VkResult result =
+-      kbase_cpu_sync_wait_one(device, ks, VK_SYNC_WAIT_PENDING, UINT64_MAX);
+-   if (result != VK_SUCCESS)
++      kbase_cpu_sync_wait_one(device, ks, VK_SYNC_WAIT_PENDING,
++                              os_time_get_absolute_timeout(100000000));
++   if (result == VK_TIMEOUT)
++      mesa_logw("kbase: fence of a semaphore that nothing signals");
++   else if (result != VK_SUCCESS)
+       return result;
+ 
+    mtx_lock(&ks->mutex);
+diff --git a/src/panfrost/vulkan/panvk_physical_device.h b/src/panfrost/vulkan/panvk_physical_device.h
+index fd102fa..caa53a7 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.h
++++ b/src/panfrost/vulkan/panvk_physical_device.h
+@@ -127,6 +127,9 @@ void panvk_kbase_sync_set_pending(
+    const uint64_t targets[PANVK_KBASE_SYNC_TARGET_COUNT],
+    const uint64_t target_addrs[PANVK_KBASE_SYNC_TARGET_COUNT]);
+ 
++/* msh: true if nothing has promised to signal it */
++bool panvk_kbase_sync_unpromised(struct vk_sync *sync);
++
+ bool panvk_kbase_sync_peek(struct vk_sync *sync, void **data,
+                            uint64_t targets[PANVK_KBASE_SYNC_TARGET_COUNT]);
+ 
 diff --git a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
 index 64b7169..502c873 100644
 --- a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
