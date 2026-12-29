@@ -37,6 +37,8 @@ class Settings(text: String = "") {
         const val HDR = "hdr"
         /** HarmonyOS' own log is written to a file all the time (Journal.kt). */
         const val JOURNAL = "log.all"
+        /** Keep the original signature of signed HAP packages when installation fails instead of re-signing. */
+        const val KEEP_SIG = "hap.keep_sig"
         const val NET = "net.mode"; const val WIFI = "net.wifi"
         // of the app itself
         const val LAST = "last"; const val AUTOSTART = "start.auto"; const val SETUP = "setup"
@@ -47,7 +49,7 @@ class Settings(text: String = "") {
 
         val DEFAULTS = mapOf(
             KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "600", FULL to "1", VOLUME to "1",
-            OVERLAY to "0", GLASS to "0", HDR to "0", JOURNAL to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1",
+            OVERLAY to "0", GLASS to "0", HDR to "0", JOURNAL to "0", KEEP_SIG to "1", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1",
         )
     }
 }

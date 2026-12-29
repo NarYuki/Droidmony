@@ -373,6 +373,15 @@
     <string name="all">全部</string>
     <string name="none">没有</string>
     <string name="packages_without_a_signature_work">未签名的HAP也可以安装。安装前，Droidmony会自动为它签名。</string>
+    <string name="keep_original_signature">保留HAP原签名</string>
+    <string name="keep_original_signature_note">已签名包安装失败时不静默重签，直接显示原因（推荐用于Push Kit）。</string>
+    <string name="import_trusted_ca">导入信任根CA证书</string>
+    <string name="import_trusted_ca_note">仅导入公开的 .cer/.pem 证书（不含私钥），重启HarmonyOS后生效。</string>
+    <string name="ca_imported_restart">已导入CA（%1$s），重启HarmonyOS后生效。</string>
+    <string name="original_signature_kept_failed">已保留原签名（未重签）。</string>
+    <string name="original_signature_kept_profile_hint">已保留原签名（未重签）。证书/Profile/UDID 不匹配：请把容器 UDID 加进 Profile 或改用 Release 签名。</string>
+    <string name="original_signature_kept_delivery_devmode">已保留原签名（未重签）。UDID已通过，卡在 9568404（传递签名Profile失败）。检测到开发者模式未开启：请到「系统→开发者模式」开启并重启HarmonyOS后重试。</string>
+    <string name="original_signature_kept_delivery_hint">已保留原签名（未重签）。UDID已通过，卡在 9568404（传递签名Profile失败，常见于 installd/code_sign 权限、路径或 debug Profile 校验限制）。</string>
 
     <!-- ==== Files ==== -->
 

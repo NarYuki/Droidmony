@@ -98,6 +98,16 @@ static bool passcred;
 static i64 go(u64*x);
 static bool from_cwd(u64*x,i64&r){ long nr=x[8]; int i; if(!ns||!ns->rl)return false; switch(nr){ case 43: case 45: case 49: i=0; break; case 33: case 34: case 35: case 48: case 53: case 56: case 78: case 79: case 88: case 291: case 437: case 439: i=1; if((int)x[0]!=-100)return false; break; default: return false; }
   const char*g=(const char*)x[i]; if(!g||!g[0]||g[0]=='/')return false; char c[1100]; i64 n=sc(17,(u64)c,500); if(n<=1||c[0]!='/')return false; n=back(c,n-1); int l=strlen(g); if(n+l+2>(i64)sizeof c||l>500)return false; if(c[n-1]!='/')c[n++]='/'; memcpy(c+n,g,l+1); u64 y[9]; for(int k=0;k<9;k++)y[k]=x[k]; y[i]=(u64)c; r=go(y); return true; }
+static bool profile_path(const char*g){ return pre(g,"/data/service/el1/public/profiles")&&(!g[33]||g[33]=='/'); }
+static bool fd_is_profile(u64 fd,const char*rel=0){ char l[48],g[512]; memcpy(l,"/proc/self/fd/",14); *num(l+14,fd)=0; i64 n=sc(N_readlinkat,-100,(u64)l,(u64)g,500); if(n<=0)return false; g[n]=0; n=back(g,n); g[n]=0; if(rel&&rel[0]){ if(g[n-1]!='/')g[n++]='/'; int rl=strlen(rel); if(n+rl>=512)return false; memcpy(g+n,rel,rl+1); } return profile_path(g); }
+static bool is_profile_target(i64 dirfd,const char*p,const char*orig){ if(pre(p,root))return profile_path(p+rootlen); return dirfd>=0&&orig&&orig[0]!='/'&&fd_is_profile((u64)dirfd,orig); }
+// HarmonyOS sets 0655 (missing owner +x) on /data/service/el1/public/profiles and its bundle subdirs;
+// real root ignores that via CAP_DAC_OVERRIDE, whereas Droidmony runs as one unprivileged Android uid.
+static u64 profile_mode(i64 dirfd,const char*p,const char*orig,u64 m,bool must_be_dir){
+  if((m&0700)==0700||!is_profile_target(dirfd,p,orig))return m;
+  if(must_be_dir){ u8 sb[128]; if(sc(79,dirfd,(u64)p,(u64)sb,0x100)||(((St*)sb)->mode&0170000)!=0040000)return m; }
+  return m|0700;
+}
 static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r; switch(nr){
   case 5: case 6: case 8: case 9: case 11: case 12: case 14: case 15:{ P(0); if(pre((const char*)x[1],"security."))return label(nr,(u64)p0.p,x);  return sc(nr,(u64)p0.p,x[1],x[2],x[3],x[4]); }
   case 7: case 10: return x[1]&&pre((const char*)x[1],"security.")?label(nr,x[0],x):sc(nr,x[0],x[1],x[2],x[3],x[4]);
@@ -105,11 +115,11 @@ static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r; switch(nr){
   case 29:{ i64 r; if(net_ioctl((u32)x[1],x[2],r))return r; if(dev_ioctl(x[0],(u32)x[1],x[2],r))return r; return sc(29,x[0],x[1],x[2]); }
   case 27:{ P(1); return sc(27,x[0],(u64)p1.p,x[2]); }
   case 33:{ P(1); i64 r=sc(33,x[0],(u64)p1.p,x[2],x[3]); const u64 k=(x[2]>>12)&15; if((r!=-13&&r!=-1)||(k!=1&&k!=12))return r; i64 f=sc(N_openat,x[0],(u64)p1.p,0301|02000000,0600); if(f>=0)sc(N_close,f); return f<0?f:0; }
-  case 53:{ Path p1; if(int e=tr((const char*)x[1],p1,true))return e; return sc(53,x[0],(u64)p1.p,x[2]); } case 34: case 35:{ P(1); i64 r=sc(nr,x[0],(u64)p1.p,x[2]); return pre(p1.p,root)&&pre(p1.p+rootlen,"/dev/")?group(nr,p1.p,x[2],r):r; } case 48:{ P(1); return sc(48,x[0],(u64)p1.p,x[2]); }
+  case 53:{ Path p1; if(int e=tr((const char*)x[1],p1,true))return e; u64 m=profile_mode((i64)x[0],p1.p,(const char*)x[1],x[2],true); return sc(53,x[0],(u64)p1.p,m); } case 34: case 35:{ P(1); u64 m=nr==34?profile_mode((i64)x[0],p1.p,(const char*)x[1],x[2],false):x[2]; i64 r=sc(nr,x[0],(u64)p1.p,m); return pre(p1.p,root)&&pre(p1.p+rootlen,"/dev/")?group(nr,p1.p,m,r):r; } case 48:{ P(1); return sc(48,x[0],(u64)p1.p,x[2]); }
   case 439:{ P(1); return sc(nr,x[0],(u64)p1.p,x[2],x[3]); }
   case 85:{ u64 c=x[0]; if(c==8||c>11)c=0; else if(c==9)c=7; if(x[0]>9)say("msh: clock %d\n",x[0]); return sc(85,c,x[1]); } // clocks that wake the phone from sleep: Android gives them only to the system, so they run without waking
   case 88: case 291:{ P(1); i64 r=sc(nr,x[0],(u64)p1.p,x[2],x[3],x[4]); if(nr==291&&!r)((u64*)x[4])[7]|=0x100000; return r; } // the file system says it can seal files (see dev_ioctl)
-  case 54:{ P(1); return sc(N_faccessat,x[0],(u64)p1.p,0); } case 55: return 0; case 52: return sc(52,x[0],x[1]);
+  case 54:{ P(1); return sc(N_faccessat,x[0],(u64)p1.p,0); } case 55: return 0; case 52:{ u64 m=x[1]; if((m&0700)!=0700){ u8 sb[128]; if(!sc(N_fstat,x[0],(u64)sb)&&(((St*)sb)->mode&0170000)==0040000&&fd_is_profile(x[0]))m|=0700; } return sc(52,x[0],m); }
   case 36:{ P(0); P(2); return sc(36,(u64)p0.p,x[1],(u64)p2.p); }
   case 37: case 38: case 276:{ P(1); P(3); return sc(nr,x[0],(u64)p1.p,x[2],(u64)p3.p,x[4]); }
   case 39: if(keeper()){ char d[512]; if(clean((char*)x[0],d)){ lock_mounts(); g_del(&A->gm,d); __atomic_store_n(&A->gm_l,0,__ATOMIC_RELEASE); } return 0; } return umount((char*)x[0]); case 40: return keeper()?g_mount((char*)x[0],(char*)x[1],(char*)x[2],x[3],(char*)x[4]):mount((char*)x[0],(char*)x[1],(char*)x[2],x[3]); case 41: return pivot((char*)x[0]); case 51: case 97: case 268: case 161: case 162: return 0;

@@ -404,6 +404,15 @@
     <string name="all">All</string>
     <string name="none">None</string>
     <string name="packages_without_a_signature_work">Packages without a signature work too: Droidmony signs them before they are installed.</string>
+    <string name="keep_original_signature">Keep original signature</string>
+    <string name="keep_original_signature_note">Do not re-sign signed HAPs when install fails; show the error instead.</string>
+    <string name="import_trusted_ca">Import trusted root CA</string>
+    <string name="import_trusted_ca_note">Public .cer/.pem certificate only; takes effect after restarting HarmonyOS.</string>
+    <string name="ca_imported_restart">CA imported (%1$s). Restart HarmonyOS to apply.</string>
+    <string name="original_signature_kept_failed">Kept original signature (not re-signed).</string>
+    <string name="original_signature_kept_profile_hint">Kept original signature (not re-signed). Cert/Profile/UDID mismatch: add this container’s UDID to the Profile or use a Release signature.</string>
+    <string name="original_signature_kept_delivery_devmode">Kept original signature (not re-signed). Profile passed UDID check, failed delivery (9568404). Developer mode is OFF — turn it on in System → Developer mode, restart HarmonyOS, and retry.</string>
+    <string name="original_signature_kept_delivery_hint">Kept original signature (not re-signed). Profile passed UDID check, failed delivery (9568404 — installd/code_sign/debug profile path or permission error).</string>
 
     <!-- ==== Files ==== -->
 
