@@ -1,5 +1,5 @@
 // The net under the patched C library: any other place that makes one of our calls is caught by seccomp and answered in a signal handler.
-#include "rt.h"
+#include "arena.h"
 #include "calls.h"
 struct Bpf{ u16 code; u8 jt,jf; u32 k; }; struct Prog{ u16 len; Bpf*f; };
 static const u16 nrs[]={
@@ -22,7 +22,8 @@ struct Uc{ u64 flags,link,ss_sp; int ss_flags,p0; u64 ss_size; u64 mask; u8 p1[1
 u64*sig_mask_of_caller; // unused by patched calls
 extern "C" void rt_sigreturn();
 static u64 nsig;
-static void on_sys(int,Info*i,Uc*u){ if(i->code!=1){ return; } if(u->pc-RT_BASE<RT_END-RT_BASE){ static u64 told[8]; u32 n=(u32)u->x[8]; if(n<512&&!(told[n>>6]>>(n&63)&1)){ told[n>>6]|=1ul<<(n&63); say("[refused by Android] call %d\n",(u64)n); } u->x[0]=-ENOSYS; return; }  // Android's own filter for apps
+static void on_sys(int,Info*i,Uc*u){ if(i->code!=1){ if(i->code==-6&&arena_have()&&(u32)i->addr==A->ram_pid)ram_out(); return; } // ram.cc
+  if(u->pc-RT_BASE<RT_END-RT_BASE){ static u64 told[8]; u32 n=(u32)u->x[8]; if(n<512&&!(told[n>>6]>>(n&63)&1)){ told[n>>6]|=1ul<<(n&63); say("[refused by Android] call %d\n",(u64)n); } u->x[0]=-ENOSYS; return; }  // Android's own filter for apps
   if(trace&&__atomic_fetch_add(&nsig,1,0)<200)say("[sigsys] call %d from %x\n",(u64)u->x[8],u->pc);
   if(u->x[8]==135){ u64 o=u->mask,*s=(u64*)u->x[1]; if(s){ u64 m=*s; u->mask=u->x[0]==0?o|m:u->x[0]==1?o&~m:m; u->mask&=~(1ul<<30); } if(u->x[2])*(u64*)u->x[2]=o; u->x[0]=0; return; }
   u->x[0]=rt_sys(u->x); }
