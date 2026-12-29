@@ -1,6 +1,6 @@
 # Which Mali GPUs can run it
 
-**The Immortalis-G925 works: tested by [adamk324](https://github.com/adamk324) on their own Xiaomi 15T Pro.** It is the only Mali phone tried so far (state 2026-12-28). The others below are expectations, not promises. If you try one, please report it, whether it works or not.
+**The Immortalis-G925 works: tested by [adamk324](https://github.com/adamk324) on their own Xiaomi 15T Pro.** A vivo X200 Pro with the same GPU works too. They are the only Mali phones tried so far (state 2026-12-29). The others below are expectations, not promises. If you try one, please report it, whether it works or not.
 
 ![HarmonyOS 7 on the Xiaomi 15T Pro: setup guide, home screen, editing it, a panel over it, settings](mali-g925.jpg)
 
@@ -13,6 +13,7 @@ To find your GPU: Android's settings name the chip under "About phone", and Droi
 | GPU | Phone | What works | Not tried yet |
 |---|---|---|---|
 | **Immortalis-G925 MC12** | **Xiaomi 15T Pro**, Dimensity 9400+, 12 GB, Android 17, kernel 6.6 | Start, setup guide, lock screen, home screen, settings, sound of the start | Browser, camera, films, a long run |
+| **Immortalis-G925 MC12** | **vivo X200 Pro**, Dimensity 9400, 12 GB, Android 17, kernel 6.6 | Start, setup guide, home screen, opening and closing apps, stopping; the GPU's memory is given back at the end | Camera, films, a long run |
 
 ## May work, by phone
 
