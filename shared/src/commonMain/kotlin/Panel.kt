@@ -9,6 +9,8 @@ class Panel(private val width: Int, private val height: Int, w: Int, h: Int, val
     private val scale = minOf(w.toDouble() / across, h.toDouble() / down)
     private val left = (w - across * scale) / 2
     private val top = (h - down * scale) / 2
+    val lastColumn get() = across - 1
+    val lastRow get() = down - 1
 
     fun contains(x: Float, y: Float) = x >= left && y >= top && x < left + across * scale && y < top + down * scale
     fun column(x: Float) = ((x - left) / scale).roundToInt().coerceIn(0, across - 1)
