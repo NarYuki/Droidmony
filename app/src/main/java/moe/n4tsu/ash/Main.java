@@ -140,6 +140,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   // HarmonyOS' screen in small in Droidmony's pages: HarmonyOS draws into the page's own surface while this one is not seen, so nothing is copied. While this one is seen there is no other.
   // One brightness for both (shared Glow): Android's goes to HarmonyOS through dev/msh/brightness, HarmonyOS' slider changes this window only.
   static final droidmony.Glow both = new droidmony.Glow(); static volatile float glow = -1; static boolean glows;
+  /** Android's auto-rotate opens and closes HarmonyOS' lock (drivers/helpers/follow.c). The computer's HarmonyOS always lies on its side. */
+  final android.database.ContentObserver turns = new android.database.ContentObserver(h) { public void onChange(boolean self) { turns(); } };
+  void turns() { if (pc) return; try { String n = android.provider.Settings.System.getInt(getContentResolver(), "accelerometer_rotation", 0) == 1 ? "1" : "0"; File d = new File(root, "dev/msh"), f = new File(d, "autorotate"); d.mkdirs(); if (!Store.read(f).equals(n)) put(f, n); }
+    catch (Exception e) { android.util.Log.w("msh", "auto-rotate", e); } }
   final android.database.ContentObserver sky = new android.database.ContentObserver(h) { public void onChange(boolean self) { sky(); } };
   void sky() {
     try { int id = android.content.res.Resources.getSystem().getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android"), most = id == 0 ? 255 : Math.max(1, getResources().getInteger(id));
@@ -171,12 +175,12 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       }));
     }
   };
-  protected void onStart() { super.onStart(); way(); follow(); sky(); pip(); getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("screen_brightness"), false, sky); synchronized (turnOf) { now = this; seen = true; }
+  protected void onStart() { super.onStart(); way(); follow(); sky(); turns(); pip(); getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("accelerometer_rotation"), false, turns); getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("screen_brightness"), false, sky); synchronized (turnOf) { now = this; seen = true; }
     getSystemService(DisplayManager.class).registerDisplayListener(displays, h);
     if (orientation != null && orientation.canDetectOrientation()) orientation.enable();
   }
   protected void onStop() {
-    getContentResolver().unregisterContentObserver(sky);
+    getContentResolver().unregisterContentObserver(sky); getContentResolver().unregisterContentObserver(turns);
     if (orientation != null) orientation.disable();
     getSystemService(DisplayManager.class).unregisterDisplayListener(displays);
     super.onStop(); synchronized (turnOf) { seen = false; }

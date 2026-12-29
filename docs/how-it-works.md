@@ -78,6 +78,8 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 
 **Volume.** The volume keys go to HarmonyOS, which shows its own bar and keeps its own volume; Android's media volume is only the upper limit. The switch in Droidmony gives the keys back to Android.
 
+**Turning.** The app writes how the phone is held to `/dev/msh/rotation` and Android's auto-rotate to `/dev/msh/autorotate`. HarmonyOS has a lock of its own; `msh_follow` opens and closes it whenever Android's switch changes and when HarmonyOS starts.
+
 **Brightness.** HarmonyOS always takes over Android's: the app writes it to `/dev/msh/brightness`, and `msh_follow` sets it in HarmonyOS. HarmonyOS' own slider changes only the brightness of Droidmony's window, so Android's setting stays as it is and no permission is needed; that lasts until Android's brightness changes again. What HarmonyOS asks of its panel comes through the composer (`D_LIGHT`), also while it follows Android; `Glow.kt` tells the two apart.
 
 ## Power, recovery, developer options
