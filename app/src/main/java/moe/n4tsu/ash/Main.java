@@ -12,7 +12,7 @@ import java.util.*;
 /** Starts HarmonyOS' init in the runtime (libmsh.so, an ordinary program in the app's library folder) and shows its screen (libscreen.so). */
 public class Main extends Activity implements SurfaceHolder.Callback, View.OnTouchListener {
   static { System.loadLibrary("screen"); System.loadLibrary("cam"); }
-  static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap);
+  static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count);
   static android.content.Context appCtx;
   static int torch(int cam, float level) {
     try {
@@ -128,6 +128,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("asked.notes", false)) want.add(android.Manifest.permission.POST_NOTIFICATIONS);
     if (want.isEmpty()) answered.countDown(); else { getPreferences(0).edit().putBoolean("asked", true).putBoolean("asked.camera", true).putBoolean("asked.mic", true).putBoolean("asked.notes", true).apply(); requestPermissions(want.toArray(new String[0]), 1); }
     vibStart();
+    sensorsInit();
     go(); }
   final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
   /** The last picture, small, for the list of containers: made when HarmonyOS' screen is left, goes to sleep or is switched off, never in between. */
@@ -426,5 +427,116 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     t.setDaemon(true);
     t.start();
   }
-  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
+  // ---- sensors: bridges Android SensorManager to HarmonyOS sensor VDI (drivers/sensor/sensor.cc -> native/screen.cc) ----
+  static final int[][] SEN_MAP = {
+    { android.hardware.Sensor.TYPE_ACCELEROMETER, 1 },
+    { android.hardware.Sensor.TYPE_GYROSCOPE, 2 },
+    { android.hardware.Sensor.TYPE_LIGHT, 5 },
+    { android.hardware.Sensor.TYPE_MAGNETIC_FIELD, 6 },
+    { android.hardware.Sensor.TYPE_PRESSURE, 8 },
+    { android.hardware.Sensor.TYPE_PROXIMITY, 12 },
+    { 3, 256 },
+    { android.hardware.Sensor.TYPE_GRAVITY, 257 },
+    { android.hardware.Sensor.TYPE_LINEAR_ACCELERATION, 258 },
+    { android.hardware.Sensor.TYPE_ROTATION_VECTOR, 259 },
+    { android.hardware.Sensor.TYPE_GAME_ROTATION_VECTOR, 262 },
+    { android.hardware.Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR, 277 },
+  };
+  static volatile boolean senOn;
+  static volatile android.hardware.SensorManager senMgr;
+  static HandlerThread senThread;
+  static Handler senHandler;
+  static final java.util.HashMap<Integer, android.hardware.Sensor> senMap = new java.util.HashMap<>();
+  static final java.util.HashMap<Integer, android.hardware.SensorEventListener> senActive = new java.util.HashMap<>();
+  static final java.util.HashMap<Integer, Integer> senPeriod = new java.util.HashMap<>();
+  static void senRegister(int ohType, int reqUs) {
+    android.hardware.SensorManager sm = senMgr;
+    android.hardware.Sensor s = senMap.get(ohType);
+    if (sm == null || s == null || senHandler == null) return;
+    android.hardware.SensorEventListener old = senActive.remove(ohType);
+    if (old != null) sm.unregisterListener(old);
+    int us = reqUs > 0 ? reqUs : senPeriod.getOrDefault(ohType, 20000);
+    int minUs = s.getMinDelay();
+    if (minUs > 0 && us < minUs) us = minUs;
+    if (us < 5000) us = 5000;
+    final int type = ohType;
+    android.hardware.SensorEventListener li = new android.hardware.SensorEventListener() {
+      public void onSensorChanged(android.hardware.SensorEvent e) {
+        if (e == null || e.values == null || e.values.length == 0) return;
+        float v0 = e.values[0], v1 = e.values.length > 1 ? e.values[1] : 0f, v2 = e.values.length > 2 ? e.values[2] : 0f, v3 = e.values.length > 3 ? e.values[3] : 0f;
+        int cnt = 3;
+        if (type == 8 || type == 12) cnt = 1;
+        else if (type == 5) { v1 = 0f; v2 = 0f; cnt = 3; }
+        else if (type == 259 || type == 262 || type == 277) {
+          if (e.values.length < 4) v3 = (float) Math.sqrt(Math.max(0.0, 1.0 - v0 * v0 - v1 * v1 - v2 * v2));
+          cnt = 4;
+        }
+        senEvent(type, e.timestamp, e.accuracy, v0, v1, v2, v3, cnt);
+      }
+      public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
+    };
+    if (sm.registerListener(li, s, us, senHandler)) {
+      senActive.put(ohType, li);
+      senPeriod.put(ohType, us);
+    }
+  }
+  static void senStopAll() {
+    android.hardware.SensorManager sm = senMgr;
+    synchronized (senActive) {
+      if (sm != null) for (android.hardware.SensorEventListener li : senActive.values()) sm.unregisterListener(li);
+      senActive.clear();
+    }
+  }
+  void sensorsInit() {
+    android.hardware.SensorManager sm = getApplicationContext().getSystemService(android.hardware.SensorManager.class);
+    if (sm == null) return;
+    senMgr = sm;
+    int max = SEN_MAP.length;
+    int[] types = new int[max], minUs = new int[max], maxUs = new int[max];
+    float[] ranges = new float[max], res = new float[max], powers = new float[max];
+    int n = 0;
+    synchronized (senActive) {
+      senMap.clear();
+      for (int[] m : SEN_MAP) {
+        android.hardware.Sensor s = sm.getDefaultSensor(m[0]);
+        if (s == null) continue;
+        senMap.put(m[1], s);
+        types[n] = m[1];
+        ranges[n] = s.getMaximumRange();
+        res[n] = s.getResolution();
+        powers[n] = s.getPower();
+        minUs[n] = s.getMinDelay() > 0 ? s.getMinDelay() : 10000;
+        maxUs[n] = s.getMaxDelay() > 0 ? s.getMaxDelay() : 200000;
+        n++;
+      }
+    }
+    senCatalog(types, ranges, res, powers, minUs, maxUs, n);
+    synchronized (Main.class) { if (senOn) return; senOn = true; }
+    senThread = new HandlerThread("msh-sensor");
+    senThread.start();
+    senHandler = new Handler(senThread.getLooper());
+    Thread t = new Thread(() -> {
+      int[] cmd = new int[3];
+      while (true) {
+        if (senNext(cmd) < 3) continue;
+        int op = cmd[0], type = cmd[1], us = cmd[2];
+        synchronized (senActive) {
+          if (op == 2) senRegister(type, senPeriod.getOrDefault(type, 20000));
+          else if (op == 3) {
+            android.hardware.SensorEventListener li = senActive.remove(type);
+            if (li != null && senMgr != null) senMgr.unregisterListener(li);
+          } else if (op == 4) {
+            senPeriod.put(type, us);
+            if (senActive.containsKey(type)) senRegister(type, us);
+          } else if (op == 5) {
+            if (senMgr != null) for (android.hardware.SensorEventListener li : senActive.values()) senMgr.unregisterListener(li);
+            senActive.clear();
+          }
+        }
+      }
+    }, "msh-sensor-cmd");
+    t.setDaemon(true);
+    t.start();
+  }
+  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { senStopAll(); if (senThread != null) { senThread.quitSafely(); senThread = null; } if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
 }
