@@ -49,3 +49,6 @@ rt_jump: mov sp,x0
 .global rt_sigreturn
 rt_sigreturn: mov x8,#139
   svc #0
+.global rt_swap_enter
+rt_swap_enter: bl ram_swap_work
+  brk #0
