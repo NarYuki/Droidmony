@@ -42,10 +42,12 @@ class Settings(text: String = "") {
         const val LAST = "last"; const val AUTOSTART = "start.auto"; const val SETUP = "setup"
         /** What opens the menu over HarmonyOS: "swipe" (three fingers), "button" (on the screen), "both". */
         const val MENU = "menu"
+        /** Whether GitHub is asked for a new Droidmony at the start; the version the user has put off, and the last one a notification told of. */
+        const val CHECK = "update.check"; const val LATER = "update.later"; const val TOLD = "update.told"
 
         val DEFAULTS = mapOf(
             KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "600", FULL to "1", VOLUME to "1",
-            OVERLAY to "0", GLASS to "0", HDR to "0", JOURNAL to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe",
+            OVERLAY to "0", GLASS to "0", HDR to "0", JOURNAL to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1",
         )
     }
 }

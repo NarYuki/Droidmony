@@ -27,6 +27,8 @@ object Record {
     fun level(r: Settings) = r.number(LEVEL, 0)
     fun events(r: Settings): List<Event> = generateSequence(1) { it + 1 }.map { r["log.$it"] }.takeWhile { it.isNotEmpty() }.mapNotNull { val w = it.split('|'); if (w.size < 5) null else Event(w[0].toLongOrNull() ?: 0, w[1], w[2], w[3].toIntOrNull() ?: 0, w[4].toIntOrNull() ?: 0) }.toList()
     fun note(r: Settings, e: Event) { r["log.${events(r).size + 1}"] = "${e.at}|${e.from}|${e.to}|${e.old}|${e.new}" }
+    /** Which of Droidmony's files the upgrade number `n` (from 1) changed; null: that was not written down yet. */
+    fun changes(dir: File, n: Int): List<Changed>? = try { Changed.read(File(dir, "changes/$n").readText()) } catch (e: IOException) { null }
 }
 
 /**
@@ -57,10 +59,14 @@ object Upgrade {
     fun run(box: Box, edited: File?, app: String, parts: String, now: Long, steps: List<Step> = this.steps, ear: Ear = Ear { _, _, _ -> }, mine: () -> InputStream): Boolean {
         val r = Record.read(box.dir); val old = Record.level(r); val level = steps.last().to
         if (old > level) throw Newer(r[Record.APP]); if (old == level && r[Record.PARTS] == parts) return false
+        // What lies there before, for the list of what has changed. It stays over an upgrade that is broken off, so that the next one still compares with the state before both
+        val before = File(box.dir, "before"); val sums = r[Record.PARTS] != parts && File(box.dir, "laid").isFile
         try {
+            if (sums && !before.isFile) { val n = File(box.dir, "before.new"); n.writeText(Firmware.sums(box.dir, edited).entries.joinToString("") { "${it.value} ${it.key}\n" }); Files.move(n.toPath(), before.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
             ear.at(Part.CONVERT, 0, 0); for (s in steps.sortedBy { it.to }) if (s.to > old) { s.work(box); r[Record.LEVEL] = "${s.to}"; Record.write(box.dir, r) }
             if (r[Record.PARTS] != parts) { Firmware.overlay(box.dir, box.kind, edited, false, ear, mine); ear.at(Part.RECOVERY, 0, 0); File(box.dir, "recovery").let { if (it.isDirectory) mine().use { i -> Firmware.lay(i, "recovery", it) } } }
-            Record.note(r, Record.Event(now, r[Record.APP], app, old, level)); r[Record.KIND] = box.kind; r[Record.PARTS] = parts; r[Record.APP] = app; r[Record.AT] = "$now"; r[Record.FAILED] = ""; Record.write(box.dir, r); return true
+            if (sums) { val f = File(box.dir, "changes/${Record.events(r).size + 1}"); f.parentFile.mkdirs(); f.writeText(Changed.write(Changed.between(before.readLines().filter { it.length > 65 }.associate { it.substring(65) to it.substring(0, 64) }, Firmware.sums(box.dir, edited)))) }
+            Record.note(r, Record.Event(now, r[Record.APP], app, old, level)); r[Record.KIND] = box.kind; r[Record.PARTS] = parts; r[Record.APP] = app; r[Record.AT] = "$now"; r[Record.FAILED] = ""; Record.write(box.dir, r); before.delete(); return true
         } catch (e: Exception) { r[Record.FAILED] = "$now|$app|${e.message ?: e}"; try { Record.write(box.dir, r) } catch (x: IOException) { }; throw e }
     }
 }

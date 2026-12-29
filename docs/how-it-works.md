@@ -22,6 +22,12 @@ The method is the one iDroid (github.com/tiann/iDroid) made known for Android on
 
 **Permissions the app asks for:** INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, READ_BASIC_PHONE_STATE, camera and microphone when they are used, and location, without which Android does not tell the name of the Wi-Fi. If location is refused, the network is shown under a stand-in name.
 
+**Who goes first** (`runtime/sys.cc`). Huawei's kernel holds back what is not seen by groups and gives the sound real time. Android leaves an app only nice values. init gives -20 to a dozen services and to appspawn, from which every app inherits it, so during the start advertising and push went before the home screen. Now a service that asks for less than -15 gets -5, an app begins at 0 and keeps what it asks for itself, and a driver's thread that is refused real time gets -15. Some Androids hold an app that is just starting to the larger cores, and all it starts stays there (on the Xiaomi 14 Ultra five of eight); the runtime takes all of them back.
+
+**Labels of files.** init labels everything in `/data` anew at each start unless a folder carries the hash of the rules it was labelled by (`security.sehash`). It is kept as `user.msh.sehash`; without it the start spent 20 seconds of one core on matching patterns.
+
+**Sound** (`protocol/pcm.h`, `native/screen.cc`). HarmonyOS' driver writes parts of 20 ms into shared memory, AAudio's callback takes them out. The stream is opened for low latency: otherwise a phone may choose the way made for saving power, which on the Xiaomi 14 Ultra takes 80 ms at once and is 150 ms long. That was more than lay ready, so each callback ran dry. Three parts lie ready; each time it runs dry one more, after a quiet minute one less. The log says at the end of each stream how often it ran dry.
+
 ## Containers
 Each container is a folder of its own in the app's files (`files/ID`: the firmware's files, HarmonyOS' data, its recovery program, its security chip's secrets) with its settings in `files/devices/ID.conf`. `Firmware.kt` makes it out of an update package: the images are read without mounting them (`native/image.cc`), Droidmony's own files (`tools/stage.sh`) are laid over them, the system calls of the C library are rewritten. The serial number is made up ("DRMY" and twelve characters); HarmonyOS makes its device number from it, so a change can end a login.
 
@@ -30,8 +36,24 @@ Before a start two things are compared with the app:
 * the hash of the archive with Droidmony's files (`msh.bin`). If it differs they are laid again, the C library is rewritten from its original for the runtime of today, files that are no longer brought give their place back. Nothing has to be written for this when a driver, a service or the runtime changes;
 * the `level`: how a container is built. A change that the first point does not cover (another place for data, a conversion) becomes a new step at the end of `Upgrade.steps`. Steps run in order, each once, and must stand being repeated after a break; one that was in a release is never changed.
 A container that shares another's system files is upgraded after that one. Files the user has changed stay; "back to the original" then gives the new file. If an upgrade fails HarmonyOS is not started, the reason is shown, and the next start tries again. A container of a newer Droidmony is refused. Apps, data and the security chip's secrets are not touched.
+An upgrade begins five seconds after it is announced; a tap in that time calls it off, and then nothing is changed and HarmonyOS is not started. The sums of Droidmony's files in the container are taken before and after, and what differs is kept in `files/ID/changes/N` for the N-th upgrade: "About this container" shows it when an upgrade is tapped.
+
+**The start, and why it fails** (`Startup.kt`, `Monitor.kt`). HarmonyOS' init writes to the kernel's log which services it starts, which have ended and how, and which of its milestones (`bootevent.*`, 19 on the Pura) are reached. From that come the percentage and the name of the service started last, in the overlay, the notification and the container's page. A start is given up only for an error, never for the time it takes:
+* the GPU driver does not know the GPU (its log), or there is no Adreno;
+* a service without which there is no picture has crashed, was started again and has crashed again;
+* such a service was killed three times from outside, which is Android's limit on processes;
+* init or the runtime's helper has ended.
+
+Then all of it is stopped, and the screen shows the cause with what the system wrote about it. Once the lock screen or the home screen stands, the start is over and none of this applies.
+HarmonyOS draws only when it is told that the screen begins a new picture. During the start it is told so 30 times a second even if nobody looks at its screen; without that the start stood still at the first picture until the screen was opened. Afterwards an unseen HarmonyOS gets no beat and draws nothing.
+
+**The frame rate** (`Rate.kt`, `Overlay.kt`). With every picture `screen.cc` stores one number, the time and the count of the picture. The plate over HarmonyOS reads it ten times a second and reckons from picture to picture; it draws only when the number has changed, and does not read at all while it is hidden. Everything else on it is measured once a second.
+
+**Three fingers** (`Swipe.kt`, `Main.java`). Whether a touch is the gesture for the menu is decided for the whole window, before HarmonyOS or any view has it. HarmonyOS' input service takes only fingers that come, move and go; a cancelled touch (libinput's `TOUCH_CANCEL`, which a palm gives) is dropped there, and the finger then counts as pressed for good. So the fingers are kept first: in the upper part of the screen (on its side: the left part) one that comes down waits up to 90 ms for the next. As soon as it moves, is lifted or stays alone, HarmonyOS gets it with everything that was kept. If three come and swipe, HarmonyOS never hears of them; if they do something else, they are given as they came. Fingers that were put down so slowly that HarmonyOS already has them leave it by a step away, back to where they came down, a short rest and up: no tap, no long press, and nothing stays scrolled.
 
 **Logs** (`Journal.kt`, `LogsPage.kt`). Each start writes the kernel's, init's, the runtime's and its helper's log to `run/`; the eight starts before are in `run/before.N`, with what Android's log had of Droidmony then. HarmonyOS' own log (hilog) is read from it while it runs and saved when it is switched off from Droidmony; written to a file all the time only on request, as that costs power. "Save all logs" puts all of it, the crash reports and the container's record into one zip, without settings or data.
+
+**Updates of the app** (`Updates.kt`, `Release.kt`). At each start of the app, unless that is switched off in the settings, GitHub is asked for the list of releases; the question says nothing about the phone or the user. A newer version is told of once in a notification, and its text is shown in the app. Droidmony does not install it: the button opens the APK's address in the browser.
 
 ## What HarmonyOS takes the machine for
 One firmware is for several models; each has a folder in `sys_prod/variant/hw_oem` with its name, number, themes and wallpaper. A Huawei boot loader names the model, the country and the serial number on the kernel's command line (`devmodel`, `certifiedModel`, `vendorcountry`, `oemSn`, `ohos.boot.sn`), and so does Droidmony (`Identity.cmdline`); without them HarmonyOS falls back to a "factory" model called `ohos`. The line must not end with one of these values: init takes the line's end for a part of it and throws the value away.
@@ -48,7 +70,7 @@ Unsigned HAPs are signed on the phone (`Signer.kt`: HAP signature version 3 and 
 The same runtime also runs the firmware of the MateBook Pro. It logs in to the desktop with its windows, HiShell, browser (WebGL included), camera and sound. What it needed beside the phone's:
 * the on-screen keyboard is switched on by a patch of its app, device hosts without hardware are left out (both `Firmware.kt`), libraries for OpenCL are stubs;
 * the 4.7 GB language model under `/sys_prod/variant/region_comm/china/ai_model/llm` is not copied.
-* **Droidmony's own keyboard** (`Board.kt` says what the keys do, `Keys.kt` draws them) comes from the three-finger menu, for the setup guide and wherever HarmonyOS shows none: a computer's keys with Esc, Ctrl, Alt, Win, Fn and arrows, a smaller one on an upright screen. HarmonyOS takes it for a keyboard by cable, so while it is there HarmonyOS keeps its own off the screen. Tried in an emulator without HarmonyOS only;
+* **Droidmony's own keyboard** (`Board.kt` says what the keys do, `Keys.kt` draws them) comes from the three-finger menu, for the setup guide and wherever HarmonyOS shows none: a computer's keys with Esc, Ctrl, Alt, Win, Fn and arrows, a smaller one on an upright screen. HarmonyOS takes it for a keyboard by cable, so while it is there HarmonyOS keeps its own off the screen. Its bar moves it, its frame and corners change its size (`Pane.kt`); both are kept, for the upright screen and for the one on its side. Tried in an emulator without HarmonyOS only;
 * An outside keyboard and mouse were tried with made-up input only.
 
 ## What follows the phone
@@ -64,8 +86,17 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 * Developer options: the mode is kept by `chip/teec.c`. Use wireless debugging, there is no USB for HarmonyOS here; a session of `hdc` has not been tried.
 
 ## The GPU
+* **Mali** (`drivers/mali/`): PanVK on `/dev/mali0`, chosen by the front where there is no `/dev/kgsl-3d0`. Tried on one phone only, a Xiaomi 15T Pro (MT6991, Immortalis-G925, Android 17, kernel 6.6), for minutes, not days. What was different there:
+  * The display's fences come from the driver's kernel queues (`drivers/kbase.h`), 0.14 ms for a pair (`tests/kbase.cc`).
+  * MediaTek's allocator puts two files of its own before the picture's memory; the first one is not it (`native/screen.cc`).
+  * Its memory may be uncached, and one atomic operation in it (the lock of the table behind a picture) ended in an SError and a kernel panic: the whole phone restarted. No atomics in the memory of pictures, and Mali phones ask for cached buffers.
+  * HarmonyOS' C library has no `pthread_cancel`; a driver that names it is not loaded (`drivers/mali/libc.c`).
+  * A shader of HarmonyOS reads a constant table out of range; `drivers/mali/mali.patch` keeps the read inside.
+  * What moved showed pieces of the picture before, 16 pixels wide: a line of a cache, 64 bytes. The kernel driver lets every import share caches with the CPU, and the display reads memory only. Buffers for the screen are imported without that. In 60 pictures of a panel being dragged a count found 14088 such places before and 195 after, up to 3473 and 5 in one picture; the rest are letters that the count takes for them.
+  * PanVK waits for fences from outside in `vkQueueSubmit`, on the CPU. Pictures a second while scrolling: 119 in the settings, 101 between the pages of the home screen, on a screen of 120 Hz.
 * `vulkan.msh.so` (the front): buffers and fences of HarmonyOS as dma-bufs and sync files, swapchain images, formats.
 * **Order of overlapping triangles.** DDGR (HarmonyOS' renderer) counts the edges of its paths by reading the pixel it draws over. Huawei's GPU keeps their order by itself; Turnip is asked for it by the front, for every shader that reads its target.
+* **Copies without a width.** For the small versions of a picture DDGR halves the sides until both are 0, where Vulkan stops at 1: 150 x 1250 becomes 0 x 4 at the ninth step. Turnip counts the last column as 0 - 1, and the GPU writes 16384 pixels a row far behind the picture, hangs and takes HarmonyOS' screen with it. Moving the list of alarms in the clock did it, with old and new Mesa alike. The front makes such a side 1 (`vkCmdBlitImage` in `drivers/vulkan/icd.cc`).
 * **Frosted glass** is drawn with a blur built into Huawei's GPU (HPS). `drivers/vulkan/blur.h` does it with four small shaders.
 * The glass material library is looked up by a name without a leading slash; such names count from the root of HarmonyOS.
 * **Clock floor**: interface work is short bursts and the kernel's governor left the GPU at its lowest clock. While there is work, Turnip asks for at least 45 % of the highest one (`/vendor/etc/gpu_floor`).
