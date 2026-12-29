@@ -79,6 +79,8 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 
 **Volume.** The volume keys go to HarmonyOS, which shows its own bar and keeps its own volume; Android's media volume is only the upper limit. The switch in Droidmony gives the keys back to Android.
 
+**Turning.** The app writes the host device's orientation to `/dev/msh/rotation`, and the motion driver (`drivers/display/motion.cc`) gives it to HarmonyOS' window manager. HarmonyOS' own orientation lock is read by `msh_follow` and written to `/dev/msh/orientationlock`: while it is on, Droidmony asks Android for a portrait window and keeps the container upright itself, as iDroid does, even when the phone is horizontal. Split-screen and other multi-window containers stay upright in portrait too, and the picture is refitted when the lock or window changes. Otherwise the container follows the host device.
+
 **Brightness.** HarmonyOS always takes over Android's: the app writes it to `/dev/msh/brightness`, and `msh_follow` sets it in HarmonyOS. HarmonyOS' own slider changes only the brightness of Droidmony's window, so Android's setting stays as it is and no permission is needed; that lasts until Android's brightness changes again. What HarmonyOS asks of its panel comes through the composer (`D_LIGHT`), also while it follows Android; `Glow.kt` tells the two apart.
 
 ## Power, recovery, developer options

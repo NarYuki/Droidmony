@@ -90,7 +90,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       knob();
       WindowInsetsController ic = getWindow().getInsetsController();
       if (ic != null) { ic.hide(WindowInsets.Type.systemBars()); ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
-      pip(); if (view != null) view.requestLayout();
+      lockChanged(); pip(); if (view != null) view.requestLayout();
     }
   }
   /** Switches HarmonyOS off as its own power menu does, so that nothing is lost; after ten seconds without it. */
@@ -116,8 +116,14 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       if (panelW == 0) { panelW = Math.min(bounds.width(), bounds.height()); panelH = Math.max(bounds.width(), bounds.height()); }
       Display.Mode mode = getDisplay().getMode(); natural = mode.getPhysicalWidth() > mode.getPhysicalHeight() ? 1 : 0;
       posture(rotation());
+      new File(root, "dev/msh/orientationlock").delete();
+      lockState();
+      lockWatch = new android.os.FileObserver(root + "/dev/msh", android.os.FileObserver.CLOSE_WRITE | android.os.FileObserver.MOVED_TO) {
+        public void onEvent(int event, String path) { if ("orientationlock".equals(path)) h.post(Main.this::lockState); }
+      };
+      lockWatch.startWatching();
       if (getDisplay().getDisplayId() == Display.DEFAULT_DISPLAY) orientation = new OrientationEventListener(this) {
-        public void onOrientationChanged(int degrees) { int r = Panel.Companion.posture(degrees); if (r >= 0) posture((r + natural) % 4); }
+        public void onOrientationChanged(int degrees) { int r = Panel.Companion.posture(degrees); if (r >= 0) posture(forced() ? 0 : (r + natural) % 4); }
       };
     }
     // the name of the Wi-Fi network is a location matter for Android: asked for once, and without it the network has a made-up name
@@ -151,14 +157,39 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void glow() { WindowManager.LayoutParams p = getWindow().getAttributes(); if (p.screenBrightness != glow) { p.screenBrightness = glow; getWindow().setAttributes(p); } }
   static synchronized void follow() { if (glows) return; glows = true; Thread t = new Thread(() -> { while (true) { int v = brightness(); synchronized (both) { glow = both.harmony(v, SystemClock.elapsedRealtime()); } Main m = now; if (m != null) m.h.post(m::glow); SystemClock.sleep(16); /* it comes in many small steps */ } }, "brightness"); t.setDaemon(true); t.start(); }
   static volatile Main now; static int panelW, panelH, dots; static int whose; /* 1: this window's, 2: the page's */ static boolean seen; static final Object turnOf = new Object();
-  Panel panel; int natural, pose = -1; OrientationEventListener orientation;
+  Panel panel; int natural, pose = -1; volatile int locked = -1; android.os.FileObserver lockWatch; OrientationEventListener orientation;
   void posture(int r) {
     if (pose == r) return;
     File dir = new File(root, "dev/msh"); dir.mkdirs();
     try { put(new File(dir, "rotation"), Integer.toString(r)); pose = r; }
     catch (IOException e) { android.util.Log.w("msh", "rotation", e); }
   }
-  int rotation() { return pc ? 0 : (getDisplay().getRotation() + natural) % 4; }
+  /** HarmonyOS' own orientation lock comes from msh_follow through /dev/msh/orientationlock. */
+  void lockState() {
+    String s = pc || root == null ? "" : Store.read(new File(root, "dev/msh/orientationlock")).trim();
+    int now = s.equals("1") ? 1 : s.equals("0") ? 0 : -1;
+    if (now == locked) return;
+    locked = now;
+    h.post(this::lockChanged);
+  }
+  boolean split() { return !inPip && !isInPictureInPictureMode() && isInMultiWindowMode(); }
+  boolean forced() { return locked == 1 || split(); }
+  int rotation() { return pc ? 0 : forced() ? 0 : (getDisplay().getRotation() + natural) % 4; }
+  void reorient() {
+    posture(rotation());
+    if (panel != null && view != null && panel.getRotation() != rotation() && width > 0 && height > 0 && view.getHolder().getSurface().isValid()) surfaceChanged(view.getHolder(), 0, width, height);
+  }
+  /** As iDroid does: a locked HarmonyOS keeps the container upright, even in a landscape window. */
+  void lockChanged() {
+    if (pc || isFinishing() || isDestroyed()) return;
+    if (!inPip && !isInPictureInPictureMode()) setRequestedOrientation(locked == 1 ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    reorient();
+    pip();
+  }
+  @Override public void onMultiWindowModeChanged(boolean inMultiWindow, android.content.res.Configuration c) {
+    super.onMultiWindowModeChanged(inMultiWindow, c);
+    if (!pc && !inPip && !isInPictureInPictureMode()) reorient();
+  }
   // A half turn does not resize the surface.
   final DisplayManager.DisplayListener displays = new DisplayManager.DisplayListener() {
     public void onDisplayAdded(int id) { }
@@ -172,7 +203,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       }));
     }
   };
-  protected void onStart() { super.onStart(); way(); follow(); sky(); pip(); getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("screen_brightness"), false, sky); synchronized (turnOf) { now = this; seen = true; }
+  protected void onStart() { super.onStart(); way(); follow(); sky(); lockState(); pip(); getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("screen_brightness"), false, sky); synchronized (turnOf) { now = this; seen = true; }
     getSystemService(DisplayManager.class).registerDisplayListener(displays, h);
     if (orientation != null && orientation.canDetectOrientation()) orientation.enable();
   }
@@ -362,7 +393,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   boolean once(int me) throws Exception { monitor.setPhase(droidmony.Stage.PREPARE); if (!new File(root, "system/bin/init").exists()) { bad = Refusal.of(this, new File(root, "system/bin/init") + ": no such file"); return false; }
     if (init == null || !init.isAlive()) { wipe(new File(root, "dev/unix")); wipe(new File(root, "dev/__parameters__")); dirs(); answered.await(2, java.util.concurrent.TimeUnit.MINUTES); if (pc) { sized.await(10, java.util.concurrent.TimeUnit.SECONDS); if (width == 0) { bad = Refusal.of(this, "The screen did not turn on its side."); return false; } } Refusal no = Installer.before(this, id, conf, eye); if (no == Installer.NOT_NOW) { h.post(this::finishAndRemoveTask); return false; } if (no != null) { bad = no; return false; } h.post(report::hide); screen(); identity(); touchscreen(); cable(); Journal.turn(base); logged = false; helper(); init = run(new File(base, "run/init.log"), Gpu.environment(), rt, "1" + root.getPath(), "/system/bin/init", "/bin/init", "--second-stage", "0"); }
     monitor.setPhase(droidmony.Stage.INIT);
-    int few = 0, dark = 0; boolean drawn = false; for (int k = 0; mine(me); k++) { if (!drawn && frames() > 0) { drawn = true; logo(false); show(""); h.post(this::pip); } if (!init.isAlive()) { int e = init.exitValue(); droidmony.Fault x = mine(me) && !menu ? monitor.over(e) : null; if (x != null) bad = Refusal.of(this, x, monitor.report(x.getProgram())); return e == 43; } droidmony.Fault x = monitor.fault(); if (x != null) { bad = Refusal.of(this, x, monitor.report(x.getProgram())); return false; } if (menu) { monitor.setPhase(droidmony.Stage.STOPPING); orderly(); return false; } command(); changed(); knob(); if (net != null) { net.traffic(); if (k % 8 == 0) net.radio(); } Journal.trim(base); if (drawn && !logged && conf.on("log.all")) { logged = true; run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog"); } StringBuilder t = new StringBuilder(); int n = 0; File[] ps = new File("/proc").listFiles(); if (ps != null) for (File p : ps) { try (BufferedReader r = new BufferedReader(new FileReader(p + "/cmdline"))) { String l = r.readLine(); if (l == null) continue; String[] w = l.split("\0"); if (w.length > 3 && w[0].equals("msh")) { n++; t.append(w[2].substring(w[2].lastIndexOf('/') + 1)).append(' ').append(w.length > 4 ? w[4] : "").append('\n'); } } catch (IOException e) { } }
+    int few = 0, dark = 0; boolean drawn = false; for (int k = 0; mine(me); k++) { if (!drawn && frames() > 0) { drawn = true; logo(false); show(""); h.post(this::pip); } if (!init.isAlive()) { int e = init.exitValue(); droidmony.Fault x = mine(me) && !menu ? monitor.over(e) : null; if (x != null) bad = Refusal.of(this, x, monitor.report(x.getProgram())); return e == 43; } droidmony.Fault x = monitor.fault(); if (x != null) { bad = Refusal.of(this, x, monitor.report(x.getProgram())); return false; } if (menu) { monitor.setPhase(droidmony.Stage.STOPPING); orderly(); return false; } command(); changed(); knob(); lockState(); if (net != null) { net.traffic(); if (k % 8 == 0) net.radio(); } Journal.trim(base); if (drawn && !logged && conf.on("log.all")) { logged = true; run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog"); } StringBuilder t = new StringBuilder(); int n = 0; File[] ps = new File("/proc").listFiles(); if (ps != null) for (File p : ps) { try (BufferedReader r = new BufferedReader(new FileReader(p + "/cmdline"))) { String l = r.readLine(); if (l == null) continue; String[] w = l.split("\0"); if (w.length > 3 && w[0].equals("msh")) { n++; t.append(w[2].substring(w[2].lastIndexOf('/') + 1)).append(' ').append(w.length > 4 ? w[4] : "").append('\n'); } } catch (IOException e) { } }
       dark = asleep() != 0 && frames() > 0 ? dark + 1 : 0; boolean z = dark > 4 && !inPip; /* not while it switches off */ h.post(() -> wake.show(z, name(), java.util.TimeZone.getTimeZone(zoneName()))); few = frames() > 0 && n < 8 ? few + 1 : 0; if (few == 8) return false; for (int i = 0; i < (drawn ? 1 : 14) && (drawn || frames() == 0); i++) Thread.sleep(drawn ? 700 : 50); } return false; }
   static volatile boolean vibOn;
   static volatile Vibrator vibDev;
@@ -538,5 +569,5 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     t.setDaemon(true);
     t.start();
   }
-  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { senStopAll(); if (senThread != null) { senThread.quitSafely(); senThread = null; } if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
+  protected void onDestroy() { if (lockWatch != null) { lockWatch.stopWatching(); lockWatch = null; } super.onDestroy(); if (isFinishing()) { senStopAll(); if (senThread != null) { senThread.quitSafely(); senThread = null; } if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
 }
