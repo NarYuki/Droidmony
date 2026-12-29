@@ -2697,7 +2697,7 @@ index 2ee2e8b..b32c6ca 100644
  }
  
 diff --git a/src/panfrost/vulkan/panvk_device_memory.c b/src/panfrost/vulkan/panvk_device_memory.c
-index 5c7b734..1c235ad 100644
+index 5c7b734..fa21801 100644
 --- a/src/panfrost/vulkan/panvk_device_memory.c
 +++ b/src/panfrost/vulkan/panvk_device_memory.c
 @@ -3,6 +3,7 @@
@@ -2708,12 +2708,13 @@ index 5c7b734..1c235ad 100644
  #include "genxml/decode.h"
  
  #include "vulkan/util/vk_util.h"
-@@ -100,7 +101,13 @@ panvk_AllocateMemory(VkDevice _device,
+@@ -100,7 +101,14 @@ panvk_AllocateMemory(VkDevice _device,
           fd_info->handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT ||
           fd_info->handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT);
  
 +      /* msh: drivers/vulkan/icd.cc marks buffers that go to the screen */
-+      vk_foreach_struct_const(ext, pAllocateInfo->pNext) {
++      for (const VkBaseInStructure *ext = pAllocateInfo->pNext; ext;
++           ext = ext->pNext) {
 +         if ((uint32_t)ext->sType == 1000999001u)
 +            kbase_kmod_import_for_display = true;
 +      }
