@@ -13,7 +13,7 @@ To find your GPU: Android's settings name the chip under "About phone", and Droi
 | GPU | Phone | What works | Not tried yet |
 |---|---|---|---|
 | **Immortalis-G925 MC12** | **Xiaomi 15T Pro**, Dimensity 9400+, 12 GB, Android 17, kernel 6.6 | Start, setup guide, lock screen, home screen, settings, sound of the start | Browser, camera, films, a long run |
-| **Immortalis-G925 MC12** | **vivo X200 Pro**, Dimensity 9400, 12 GB, Android 17, kernel 6.6 | Start, setup guide, home screen, opening and closing apps, stopping; the GPU's memory is given back at the end | Camera, films, a long run |
+| **Immortalis-G925 MC12** | **vivo X200 Pro**, Dimensity 9400, 12 GB, Android 17, kernel 6.6 | Start, home screen, opening and closing apps, stopping; the GPU's memory is given back at the end | Setup guide with this driver, camera, films, a long run |
 
 ## May work, by phone
 
