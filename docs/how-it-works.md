@@ -64,7 +64,7 @@ Written in Compose (Material 3 Expressive) with the shared logic in `shared/`. T
 * **the live picture** in the device's frame: the page's surface is handed to HarmonyOS' process, which draws into it directly, at most 30 pictures a second and only while HarmonyOS' own window is not seen. Asleep or switched off: the last picture, in grey (`devices/ID.jpg`);
 * **the chip's temperature and the power** taken from Android's sensors and battery; while the phone is charged the consumption cannot be known and is not shown;
 * **the sleep screen** (`Asleep.kt`): a slider that presses HarmonyOS' power button.
-Unsigned HAPs are signed on the phone (`Signer.kt`: HAP signature version 3 and the code signature with its fs-verity tree).
+An `.app` package is a zip of HAPs and HSPs: they are taken out and installed together (`Installer.kt`). Unsigned HAPs are signed on the phone (`Signer.kt`: HAP signature version 3 and the code signature with its fs-verity tree).
 
 ## The computer's HarmonyOS on the phone
 The same runtime also runs the firmware of the MateBook Pro. It logs in to the desktop with its windows, HiShell, browser (WebGL included), camera and sound. What it needed beside the phone's:

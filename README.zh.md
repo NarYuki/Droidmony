@@ -26,7 +26,7 @@ Droidmony可以在Android手机上启动HUAWEI原版的HarmonyOS 7。程序直�
 - **GPU渲染。** 画面、玻璃效果和WebGL都由手机的GPU绘制，并支持120 Hz屏幕。
 - **声音和相机。** HarmonyOS可以使用Android的扬声器、麦克风和相机。
 - **与Android同步。** 网络、SIM卡状态、电量、屏幕亮度、时间和时区会随Android变化。
-- **安装`.hap`。** 未签名的包也可以安装，Droidmony会在手机上为它签名。
+- **安装`.hap`和`.app`。** 未签名的包也可以安装，Droidmony会在手机上为它签名。
 - **编辑系统。** 可以更改型号和序列号，打开root Shell、日志以及HUAWEI原装的恢复模式。
 - **三指菜单。** 从屏幕顶部向下滑动，可以打开电脑布局的键盘、性能显示和电源菜单。也可以改用屏幕上的按钮打开。
 
@@ -35,7 +35,7 @@ Droidmony可以在Android手机上启动HUAWEI原版的HarmonyOS 7。程序直�
 以下是接下来想要实现的内容，没有固定的先后顺序，也欢迎参与。
 
 - **Adreno和Mali以外的GPU。** 搭载Xclipse或PowerVR的手机，以及G57、G68、G77、G78等较旧的Mali GPU（[列表](docs/mali.md)），还无法运行HarmonyOS。
-- **从AppGallery下载应用。** 它要求提供只有HUAWEI真机才有的证书，因此无法使用。HUAWEI ID可以登录，应用可以通过Droidmony安装 `.hap` 文件。
+- **从AppGallery下载应用。** 它要求提供只有HUAWEI真机才有的证书，因此无法使用。HUAWEI ID可以登录，应用可以通过Droidmony安装 `.hap` 和 `.app` 文件。
 - **通话和短信。** 可以显示SIM卡状态，但无法在HarmonyOS中打电话或收发短信。
 - **蓝牙、NFC和定位。**
 - **运动传感器、振动和指纹识别。**

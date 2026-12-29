@@ -26,7 +26,7 @@ Droidmony starts HUAWEI's own HarmonyOS 7 on your Android phone. Its programs ru
 - **GPU graphics.** The interface, its glass effects and WebGL are drawn by the phone's GPU, on 120 Hz screens too.
 - **Sound and cameras.** HarmonyOS uses the phone's speaker, microphone and cameras.
 - **In step with your phone.** Network, SIM status, battery, screen brightness, clock and time zone follow Android.
-- **Install `.hap` apps.** Unsigned ones too: Droidmony signs them on the phone.
+- **Install `.hap` and `.app` files.** Unsigned ones too: Droidmony signs them on the phone.
 - **Change what is inside.** Edit the model and serial number, open a root shell, read the logs, or start HUAWEI's own recovery.
 - **Three-finger menu.** Swipe down for the on-screen PC keyboard, the performance overlay and power options. A button on the screen can open it too.
 
@@ -35,7 +35,7 @@ Droidmony starts HUAWEI's own HarmonyOS 7 on your Android phone. Its programs ru
 These are the next things to work on, in no fixed order. Help is welcome.
 
 - **GPUs other than Adreno and Mali.** Phones with Xclipse or PowerVR cannot run HarmonyOS yet, nor can older Mali GPUs such as G57, G68, G77 and G78 ([the list](docs/mali.md)).
-- **Downloads from AppGallery.** It asks for a certificate that only HUAWEI's own devices carry. Signing in with a HUAWEI ID works, and `.hap` files can be installed from Droidmony.
+- **Downloads from AppGallery.** It asks for a certificate that only HUAWEI's own devices carry. Signing in with a HUAWEI ID works, and `.hap` and `.app` files can be installed from Droidmony.
 - **Calls and SMS.** The SIM's status is shown, but HarmonyOS cannot use it to call or text.
 - **Bluetooth, NFC and location.**
 - **Motion sensors, vibration and fingerprint.**
