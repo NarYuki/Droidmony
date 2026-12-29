@@ -164,6 +164,19 @@ object Firmware {
         val hosts = "vendor/etc/init.msh.cfg"; val before = if (sure) null else way(hosts)?.let { if (it.isFile) it.readText() else null }
         ear.at(Upgrade.Part.KEEP, 0, 0); if (sure) for (p in now) if (p !in was) away(p, false)
         save(was + now); var n = 0; for (t in tops) mine().use { lay(it, t, root) { p -> if (p in now) ear.at(Upgrade.Part.FILES, minOf(++n, now.size), now.size); way(p) } }; ear.at(Upgrade.Part.LIBRARY, 0, 0)
+        // Only the window managers' motion plugin. Other clients still get the firmware's motion agent.
+        val sdk = "system/lib64/platformsdk"; val rotation = "$sdk/libmsh_rotation.z.so"
+        if (kind == "phone" && rotation in now) {
+            val from = "/$sdk/libmotion_agent.z.so\u0000"; val to = "/$rotation\u0000".toByteArray()
+            check(from.length == to.size)
+            for (p in listOf("$sdk/libscreen_session_manager.z.so", "$sdk/libscene_session_manager.z.so", "system/lib64/libdms.z.so")) {
+                val f = way(p)?.takeIf { it.isFile } ?: continue
+                val o = File(aside, p); val b = (if (o.isFile) o else f).readBytes()
+                val at = String(b, Charsets.ISO_8859_1).indexOf(from); if (at < 0) continue
+                away(p, true); now += p; if (p !in was) save(now + was)
+                to.copyInto(b, at); put(f, f.canExecute()) { it.write(b) }
+            }
+        }
         for (p in was - now) { val o = File(aside, p); val f = way(p) ?: continue; if (there(o)) java.nio.file.Files.move(o.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) else if (there(File(root, p)) && f.path.startsWith(root.path + "/")) f.delete() }
 
         /** Changes a file of the firmware, from its own text. */
@@ -176,6 +189,14 @@ object Firmware {
         if (kind == "pc") { val theirs = File(aside, "chip_prod/etc/init/hdf_devhost.cfg").let { if (it.isFile) it.readText() else before }; val f = way(hosts); if (theirs != null && f != null && f.isFile) { val b = hosts(theirs, f.readText()).toByteArray(); put(f, false) { it.write(b) } } }
         save(now)
     }
+
+    /** The sums of what Droidmony has laid into a container or changed in it, by path. Where the user has a version of their own, Droidmony's is meant (`edited`); what belongs to another container is left out. */
+    fun sums(dir: File, edited: File?): Map<String, String> { val root = File(dir, "root"); val r = java.util.TreeMap<String, String>()
+        fun sum(f: File): String? { val m = MessageDigest.getInstance("SHA-256"); if (java.nio.file.Files.isSymbolicLink(f.toPath())) m.update(java.nio.file.Files.readSymbolicLink(f.toPath()).toString().toByteArray()) else if (f.isFile) f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; m.update(b, 0, k) } } else return null; return m.digest().joinToString("") { "%02x".format(it) } }
+        for (p in File(dir, "laid").readLines().filter { it.isNotEmpty() } + altered) { var f = root; if (p.split('/').dropLast(1).any { x -> f = File(f, x); java.nio.file.Files.isSymbolicLink(f.toPath()) }) continue; sum(edited?.let { File(it, p) }?.takeIf { it.isFile } ?: File(root, p))?.let { r[p] = it } }
+        File(dir, "recovery").walk().filter { it.isFile && it.name.startsWith("libmsh") }.forEach { f -> sum(f)?.let { r["recovery/" + f.relativeTo(File(dir, "recovery")).path] = it } }; return r }
+    /** The firmware's files that overlay() changes. */
+    private val altered = listOf("system/lib/ld-musl-aarch64.so.1", "vendor/etc/audio/audio_policy_config.xml", "system/etc/init/resource_schedule_service.cfg")
 
     /** The C library as the firmware has it, out of one that was changed: only our jumps lead behind its end. */
     fun pristine(d: ByteArray): ByteArray { val b = le(d); if (b.getInt(0) != 0x464c457f) throw IOException("the C library is not one"); val off = b.getLong(32).toInt(); val ph = (0 until b.getShort(56)).map { off + 56 * it }.filter { b.getInt(it) == 1 }; val end = (ph.maxOf { b.getLong(it + 16) + b.getLong(it + 40) } + 4095) and 4095L.inv()
@@ -213,7 +234,7 @@ object Firmware {
 
     /** The driver hosts have other numbers in every firmware. */
     @Suppress("UNCHECKED_CAST") fun hosts(theirs: String, ours: String): String { val fw = ((Json.parse(theirs) as Map<String, Any?>)["services"] as List<Map<String, Any?>>).associateBy { it["name"] as String }; val d = LinkedHashMap(Json.parse(ours) as Map<String, Any?>)
-        d["services"] = (d["services"] as List<Map<String, Any?>>).map { s -> val f = fw[s["name"]]; if (f != null && (s["path"] as List<String>)[0].endsWith("/hdf_devhost")) LinkedHashMap(s).also { it["path"] = f["path"] } else s } + listOfNotNull(fw["usb_host"]); return Json.write(d) }
+        d["services"] = (d["services"] as List<Map<String, Any?>>).mapNotNull { s -> val f = fw[s["name"]]; if (s["name"] == "vibrator_host" && f == null) null else if (f != null && (s["path"] as List<String>)[0].endsWith("/hdf_devhost")) LinkedHashMap(s).also { it["path"] = f["path"] } else s } + listOfNotNull(fw["usb_host"]); return Json.write(d) }
 
     /** The computer's keyboard app is told that it runs on a tablet, so that it shows a keyboard on the screen. false: the app has another form than the one known here, and stays as it is. */
     fun keyboard(hap: File): Boolean { RandomAccessFile(hap, "rw").use { f -> val n = f.length(); val tl = minOf(n, 66000L).toInt(); val tail = ByteArray(tl); f.seek(n - tl); f.readFully(tail); val t = le(tail); val e = (tl - 22 downTo 0).firstOrNull { t.getInt(it) == 0x06054b50 } ?: return false; val size = t.getInt(e + 12); val start = t.getInt(e + 16).toLong(); if (size !in 0..(1 shl 24) || start < 0) return false; f.seek(start); val cd = ByteArray(size); f.readFully(cd); val c = le(cd); var p = 0

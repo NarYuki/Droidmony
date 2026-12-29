@@ -1,16 +1,45 @@
 package moe.n4tsu.ash;
 import android.app.Activity;
+import android.hardware.display.DisplayManager;
 import android.os.*;
 import android.system.*;
 import android.view.*;
 import android.widget.*;
+import droidmony.Panel;
 import java.io.*;
 import java.util.*;
 
 /** Starts HarmonyOS' init in the runtime (libmsh.so, an ordinary program in the app's library folder) and shows its screen (libscreen.so). */
 public class Main extends Activity implements SurfaceHolder.Callback, View.OnTouchListener {
   static { System.loadLibrary("screen"); System.loadLibrary("cam"); }
-  static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi); static native long frames(); static native int asleep(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h);
+  static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap);
+  static android.content.Context appCtx;
+  static int torch(int cam, float level) {
+    try {
+      if (appCtx == null) return -1;
+      android.hardware.camera2.CameraManager cm = appCtx.getSystemService(android.hardware.camera2.CameraManager.class);
+      if (cm == null) return -2;
+      String target = null, first = null;
+      for (String cid : cm.getCameraIdList()) {
+        android.hardware.camera2.CameraCharacteristics cc = cm.getCameraCharacteristics(cid);
+        Boolean avail = cc.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE);
+        if (!Boolean.TRUE.equals(avail)) continue;
+        if (first == null) first = cid;
+        if (cam >= 0) { if (cid.equals(String.valueOf(cam))) { target = cid; break; } }
+        else { Integer facing = cc.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING); if (facing != null && facing == android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK) { target = cid; break; } }
+      }
+      if (target == null) target = first;
+      if (target == null) return -4;
+      if (level <= 0f) cm.setTorchMode(target, false);
+      else if (android.os.Build.VERSION.SDK_INT >= 33) {
+        Integer max = cm.getCameraCharacteristics(target).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);
+        if (max != null && max > 1) cm.turnOnTorchWithStrengthLevel(target, Math.max(1, Math.min(max, Math.round(level * max))));
+        else cm.setTorchMode(target, true);
+      } else cm.setTorchMode(target, true);
+      android.util.Log.i("msh", "torch " + target + " level=" + level);
+      return 0;
+    } catch (Exception e) { android.util.Log.w("msh", "torch: " + e); return -5; }
+  }
   static java.lang.Process helper, init; TextView text; final Handler h = new Handler(Looper.getMainLooper()); File base, root; String rt;
   boolean pc; int width, height; final java.util.concurrent.CountDownLatch sized = new java.util.concurrent.CountDownLatch(1); // the computer's HarmonyOS: lies on its side, and the size of its screen is known once the window has turned
   String id; volatile droidmony.Settings conf; long confAt; // which device this is, and what the user chose for it in Droidmony's pages
@@ -27,16 +56,26 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void off() { if (asleep() == 0) keep(false); if (monitor != null) monitor.setPhase(droidmony.Stage.STOPPING); new Thread(() -> { orderly(); h.post(this::finishAndRemoveTask); }).start(); }
   volatile boolean logged; // HarmonyOS' log goes to a file
   void orderly() { java.lang.Process p = init; try { if (p != null && p.isAlive() && frames() > 0) { if (!logged) { java.lang.Process l = run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog", "-x"); if (!l.waitFor(4, java.util.concurrent.TimeUnit.SECONDS)) l.destroyForcibly(); } run(new File(base, "run/off.log"), rt, root.getPath(), "/system/bin/reboot", "reboot", "shutdown"); p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS); } } catch (Exception e) { } }
-  public void onCreate(Bundle b) { super.onCreate(b); id = getIntent().getStringExtra("device"); if (id == null || !droidmony.Fleet.INSTANCE.valid(id)) id = Store.last(this); confAt = Store.confFile(this, id).lastModified(); conf = Store.conf(this, id); if (getIntent().getBooleanExtra("stop", false)) { left(true); finishAndRemoveTask(); return; } menu = getIntent().getBooleanExtra("menu", false);
+  public void onCreate(Bundle b) { super.onCreate(b); appCtx = getApplicationContext(); id = getIntent().getStringExtra("device"); if (id == null || !droidmony.Fleet.INSTANCE.valid(id)) id = Store.last(this); confAt = Store.confFile(this, id).lastModified(); conf = Store.conf(this, id); if (getIntent().getBooleanExtra("stop", false)) { left(true); finishAndRemoveTask(); return; } menu = getIntent().getBooleanExtra("menu", false);
     // Android's way back would end the app and HarmonyOS with it: it goes to HarmonyOS
-    if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (refused) finishAndRemoveTask(); else if (rec == null || !rec.back()) key(158); });
+    if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (refused) finishAndRemoveTask(); else if (report.back()) { } else if (rec == null || !rec.back()) key(158); });
     pc = conf.getPc(); if (pc) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); FrameLayout f = new FrameLayout(this);
     if (pc) f.setBackgroundColor(0xff000000); if (pc && !conf.on("pc.full")) { f.setOnApplyWindowInsetsListener((x, i) -> { android.graphics.Insets c = i.getInsets(WindowInsets.Type.displayCutout()); x.setPadding(c.left, c.top, c.right, c.bottom); return i; }); } // the user wants nothing under the camera hole; else the whole screen is used
-    SurfaceView v = view = new SurfaceView(this); v.getHolder().addCallback(this); v.setOnTouchListener(this); v.setPointerIcon(PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)); /* HarmonyOS draws its own */ v.setOnGenericMotionListener((x, e) -> touch != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && mouse(e)); getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener(new android.hardware.input.InputManager.InputDeviceListener() { public void onInputDeviceAdded(int i) { devices(); } public void onInputDeviceRemoved(int i) { devices(); } public void onInputDeviceChanged(int i) { } }, h); v.addOnLayoutChangeListener((x, l, t, rr, bb, q, u, k, z) -> x.setSystemGestureExclusionRects(java.util.List.of(new android.graphics.Rect(0, 0, rr - l, bb - t)))); f.addView(v); logo = new ImageView(this); logo.setBackgroundColor(0xff000000); logo.setScaleType(ImageView.ScaleType.FIT_CENTER); f.addView(logo, new FrameLayout.LayoutParams(-1, -1)); text = new TextView(this); text.setTextSize(9); text.setPadding(24, 100, 24, 24); f.addView(text); Say say = Store.say(this); wake = new Asleep(this, say, this::wake); overlay = new Overlay(this, say); overlay.setVisibility(View.GONE); FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(-2, -2); overlay.setX(24 * getResources().getDisplayMetrics().density); overlay.setY(48 * getResources().getDisplayMetrics().density); f.addView(overlay, op); knob = new Knob(this, this::menu); knob.setVisibility(View.GONE); f.addView(knob); soft = new Keys(this, say, this::typed); FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL); kp.bottomMargin = (int) (8 * getResources().getDisplayMetrics().density); f.addView(soft, kp); f.addView(wake, new FrameLayout.LayoutParams(-1, -1)); report = new Report(this, say, this::finishAndRemoveTask, this::again); f.addView(report); setContentView(f);
-    if (pc) getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() { public void onDisplayAdded(int i) { } public void onDisplayRemoved(int i) { } public void onDisplayChanged(int i) { if (width > 0) lies(getDisplay().getRotation() * 90); } }, h);
+    SurfaceView v = view = new SurfaceView(this); v.getHolder().addCallback(this); v.setOnTouchListener(this); v.setPointerIcon(PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)); /* HarmonyOS draws its own */ v.setOnGenericMotionListener((x, e) -> touch != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && mouse(e)); getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener(new android.hardware.input.InputManager.InputDeviceListener() { public void onInputDeviceAdded(int i) { devices(); } public void onInputDeviceRemoved(int i) { devices(); } public void onInputDeviceChanged(int i) { } }, h); v.addOnLayoutChangeListener((x, l, t, rr, bb, q, u, k, z) -> x.setSystemGestureExclusionRects(java.util.List.of(new android.graphics.Rect(0, 0, rr - l, bb - t)))); f.addView(v); logo = new ImageView(this); logo.setBackgroundColor(0xff000000); logo.setScaleType(ImageView.ScaleType.FIT_CENTER); f.addView(logo, new FrameLayout.LayoutParams(-1, -1)); text = new TextView(this); text.setTextSize(9); text.setPadding(24, 100, 24, 24); f.addView(text); Say say = Store.say(this); wake = new Asleep(this, say, this::wake); overlay = new Overlay(this, say); overlay.setVisibility(View.GONE); FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(-2, -2); overlay.setX(24 * getResources().getDisplayMetrics().density); overlay.setY(48 * getResources().getDisplayMetrics().density); f.addView(overlay, op); knob = new Knob(this, this::menu); knob.setVisibility(View.GONE); f.addView(knob); soft = new Keys(this, say, this::typed); f.addView(soft, new FrameLayout.LayoutParams(-1, -1)); f.addView(wake, new FrameLayout.LayoutParams(-1, -1)); report = new Report(this, say, this::finishAndRemoveTask, this::again); f.addView(report); setContentView(f);
+    ;
     setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); Window w = getWindow(); if (conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; p.preferredRefreshRate = 120; w.setAttributes(p); w.setDecorFitsSystemWindows(false);
     WindowInsetsController c = w.getInsetsController(); if (c != null) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
     base = new File(getFilesDir(), id); root = new File(base, "root"); new File(base, "run").mkdirs(); watch(); Running.begin(this, id); registerReceiver(zones, new android.content.IntentFilter(android.content.Intent.ACTION_TIMEZONE_CHANGED)); battery(registerReceiver(power, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))); rt = getApplicationInfo().nativeLibraryDir + "/libmsh.so";
+    if (!pc) {
+      // The phone panel stays upright even if Android starts in landscape.
+      android.graphics.Rect bounds = getWindowManager().getMaximumWindowMetrics().getBounds();
+      if (panelW == 0) { panelW = Math.min(bounds.width(), bounds.height()); panelH = Math.max(bounds.width(), bounds.height()); }
+      Display.Mode mode = getDisplay().getMode(); natural = mode.getPhysicalWidth() > mode.getPhysicalHeight() ? 1 : 0;
+      posture(rotation());
+      if (getDisplay().getDisplayId() == Display.DEFAULT_DISPLAY) orientation = new OrientationEventListener(this) {
+        public void onOrientationChanged(int degrees) { int r = Panel.Companion.posture(degrees); if (r >= 0) posture((r + natural) % 4); }
+      };
+    }
     // the name of the Wi-Fi network is a location matter for Android: asked for once, and without it the network has a made-up name
     Store.colours(this, conf); cameras(new File(getFilesDir(), "camera.look").getPath()); ArrayList<String> want = new ArrayList<>(); // where one is refused, HarmonyOS does without it
     if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("asked", false)) { want.add(android.Manifest.permission.ACCESS_FINE_LOCATION); want.add(android.Manifest.permission.ACCESS_COARSE_LOCATION); }
@@ -44,6 +83,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (conf.on("mic.on") && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("asked.mic", false)) want.add(android.Manifest.permission.RECORD_AUDIO);
     if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("asked.notes", false)) want.add(android.Manifest.permission.POST_NOTIFICATIONS);
     if (want.isEmpty()) answered.countDown(); else { getPreferences(0).edit().putBoolean("asked", true).putBoolean("asked.camera", true).putBoolean("asked.mic", true).putBoolean("asked.notes", true).apply(); requestPermissions(want.toArray(new String[0]), 1); }
+    vibStart();
     go(); }
   final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
   /** The last picture, small, for the list of containers: made when HarmonyOS' screen is left, goes to sleep or is switched off, never in between. */
@@ -54,20 +94,69 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       synchronized (Main.class) { File f = Store.picture(this, id), x = new File(f.getPath() + ".new"); try (OutputStream o = new FileOutputStream(x)) { android.graphics.Bitmap.createBitmap(p, w, n, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, o); } catch (IOException e) { return; } x.renameTo(f); } }).start(); }
   // HarmonyOS' screen in small in Droidmony's pages: HarmonyOS draws into the page's own surface while this one is not seen, so nothing is copied. While this one is seen there is no other.
   static volatile Main now; static int panelW, panelH, dots; static int whose; /* 1: this window's, 2: the page's */ static boolean seen; static final Object turnOf = new Object();
-  protected void onStart() { super.onStart(); way(); synchronized (turnOf) { now = this; seen = true; } } protected void onStop() { super.onStop(); synchronized (turnOf) { seen = false; } }
-  static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(null, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(s, panelW, panelH, 30, dots); whose = 2; return true; } }
+  Panel panel; int natural, pose = -1; OrientationEventListener orientation;
+  void posture(int r) {
+    if (pose == r) return;
+    File dir = new File(root, "dev/msh"); dir.mkdirs();
+    try { put(new File(dir, "rotation"), Integer.toString(r)); pose = r; }
+    catch (IOException e) { android.util.Log.w("msh", "rotation", e); }
+  }
+  int rotation() { return pc ? 0 : (getDisplay().getRotation() + natural) % 4; }
+  // A half turn does not resize the surface.
+  final DisplayManager.DisplayListener displays = new DisplayManager.DisplayListener() {
+    public void onDisplayAdded(int id) { }
+    public void onDisplayRemoved(int id) { }
+    public void onDisplayChanged(int id) {
+      if (getDisplay().getDisplayId() != id || panel == null) return;
+      if (pc) lies(getDisplay().getRotation() * 90);
+      else if (panel.getRotation() != rotation()) view.postOnAnimation(() -> view.post(() -> {
+        // Give surfaceChanged first chance to supply the new size.
+        if (now == Main.this && seen && whose == 1 && panel.getRotation() != rotation() && view.getHolder().getSurface().isValid()) surfaceChanged(view.getHolder(), 0, width, height);
+      }));
+    }
+  };
+  protected void onStart() { super.onStart(); way(); synchronized (turnOf) { now = this; seen = true; }
+    getSystemService(DisplayManager.class).registerDisplayListener(displays, h);
+    if (orientation != null && orientation.canDetectOrientation()) orientation.enable();
+  }
+  protected void onStop() {
+    if (orientation != null) orientation.disable();
+    getSystemService(DisplayManager.class).unregisterDisplayListener(displays);
+    super.onStop(); synchronized (turnOf) { seen = false; }
+  }
+  static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(s, panelW, panelH, 30, dots, panelW, panelH, 0); whose = 2; return true; } }
   public void surfaceCreated(SurfaceHolder h) { }
-  public void surfaceChanged(SurfaceHolder h, int format, int w, int hh) { if (pc && w < hh) return; width = w; height = hh; if (pc) lies(getDisplay().getRotation() * 90); sized.countDown(); synchronized (turnOf) { panelW = w; panelH = hh; dots = getResources().getDisplayMetrics().densityDpi; whose = 1; surface(h.getSurface(), w, hh, Math.round(getDisplay().getMode().getRefreshRate()), dots); } }
-  public void surfaceDestroyed(SurfaceHolder h) { synchronized (turnOf) { if (whose == 1) { surface(null, 0, 0, 0, 0); whose = 0; } } }
+  public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+    if (w <= 0 || h <= 0 || pc && w < h) return;
+    int r = rotation();
+    if (pc) lies(getDisplay().getRotation() * 90);
+    else if (pose < 0 || panel != null && panel.getRotation() != r) posture(r);
+    synchronized (turnOf) {
+      if (pc && panelW == 0) { panelW = w; panelH = h; }
+      width = w; height = h; panel = new Panel(panelW, panelH, w, h, r); mknown = false;
+      dots = getResources().getDisplayMetrics().densityDpi; whose = 1;
+      surface(holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);
+    }
+    sized.countDown();
+  }
+  public void surfaceDestroyed(SurfaceHolder h) { synchronized (turnOf) { if (whose == 1) { surface(null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } } }
   volatile boolean refused; // the container could not be started and says why: back leaves
   Report report;
   /** The same start again, after one that was refused. */
-  void again() { if (!refused) return; refused = false; report.hide(); watch(); go(); }
+  void again() { if (!refused) return; refused = false; report.hide(); watch(); Running.begin(this, id); go(); }
+  /** What is to be told instead of HarmonyOS' picture; found while it starts, shown when all of it has ended. */
+  volatile Refusal bad;
+  void refuse(Refusal no) { h.post(() -> { if (isFinishing()) return; refused = true; text.setText(""); logo.setVisibility(View.GONE); logo.setImageDrawable(null); report.refuse(name(), no); monitor.end(); Running.end(this); }); }
+  /** Droidmony's files in the container are of another version. Before they are replaced the user has five seconds to say no; without a yes nothing is touched and HarmonyOS is not started. */
+  final Installer.Eye eye = new Installer.Eye() {
+    public boolean may(String name) { java.util.concurrent.CompletableFuture<Boolean> f = new java.util.concurrent.CompletableFuture<>(); h.post(() -> { if (isFinishing()) f.complete(false); else report.soon(name, version(), 5, yes -> { f.complete(yes); return kotlin.Unit.INSTANCE; }); }); try { return f.get(); } catch (Exception e) { return false; } }
+    public void see(String of, droidmony.Upgrade.Part p, int n, int all, float whole) { h.post(() -> report.progress(of, version(), p, n, all, whole)); } };
+  String version() { return Installer.INSTANCE.version(this).split(" ")[0]; }
   void watch() { monitor = new Monitor(this, id, () -> frames(), () -> rec != null && rec.official, s -> { h.post(() -> overlay.show(s)); return kotlin.Unit.INSTANCE; }); plate(); monitor.start(); }
-  void go() { new Thread(() -> { try { boot(); } catch (Exception e) { show("error: " + e); } }).start(); }
+  void go() { bad = null; new Thread(() -> { try { boot(); } catch (Exception e) { android.util.Log.w("msh", "start", e); if (isFinishing()) return; if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); init = helper = null; refuse(Refusal.of(this, e.getMessage() == null ? e.toString() : e.getMessage())); } }).start(); }
   void show(String t) { h.post(() -> text.setText(t)); }
   /** What a real device's boot loader shows until the system draws: the maker's logo out of the firmware's own oemlogo.mbn (a gzipped BMP behind a header, 16 bits a dot, rows sometimes longer than its header says); black if there is none. */
-  ImageView logo; void logo(boolean on) { if (!on) { h.post(() -> { logo.setVisibility(View.GONE); logo.setImageDrawable(null); }); return; } android.graphics.Bitmap b = null; try { byte[] a = java.nio.file.Files.readAllBytes(new File(root, "sys_prod/resource/media/logo/oemlogo.mbn").toPath()); int o = 0; while (o < a.length - 3 && !(a[o] == 0x1f && a[o + 1] == (byte) 0x8b && a[o + 2] == 8)) o++; byte[] p; try (InputStream i = new java.util.zip.GZIPInputStream(new ByteArrayInputStream(a, o, a.length - o))) { p = i.readAllBytes(); }
+  ImageView logo; void logo(boolean on) { if (!on) { h.post(() -> { logo.setVisibility(View.GONE); logo.setImageDrawable(null); }); return; } android.graphics.Bitmap b = null; try { byte[] a = java.nio.file.Files.readAllBytes(new File(root, "sys_prod/resource/media/logo/oemlogo.mbn").toPath()); int o = 0; while (o < a.length - 3 && !(a[o] == 0x1f && a[o + 1] == (byte) 0x8b && a[o + 2] == 8)) o++; byte[] p; try (InputStream i = new java.util.zip.GZIPInputStream(new ByteArrayInputStream(a, o, a.length - o))) { ByteArrayOutputStream all = new ByteArrayOutputStream(); byte[] part = new byte[65536]; for (int n; (n = i.read(part)) >= 0; ) all.write(part, 0, n); p = all.toByteArray(); } /* readAllBytes() came with Android 13 */
       java.nio.ByteBuffer d = java.nio.ByteBuffer.wrap(p).order(java.nio.ByteOrder.LITTLE_ENDIAN); int from = d.getInt(10), w = d.getInt(18), hh = d.getInt(22), n = Math.abs(hh), row = (p.length - from) / n / 2; if (d.getShort(28) == 16 && w > 0 && row >= w) { boolean six = false; for (int i = from + 1; i < p.length; i += 2) if (p[i] < 0) { six = true; break; } int[] c = new int[w * n]; for (int y = 0; y < n; y++) for (int x = 0; x < w; x++) { int q = d.getShort(from + ((hh < 0 ? y : n - 1 - y) * row + x) * 2) & 0xffff, r = six ? q >> 11 : q >> 10 & 31, g = six ? (q >> 5 & 63) * 255 / 63 : (q >> 5 & 31) * 255 / 31; c[y * w + x] = 0xff000000 | r * 255 / 31 << 16 | g << 8 | (q & 31) * 255 / 31; } b = android.graphics.Bitmap.createBitmap(c, w, n, android.graphics.Bitmap.Config.ARGB_8888); } } catch (IOException | RuntimeException e) { }
     android.graphics.Bitmap z = b; h.post(() -> { logo.setImageBitmap(z); logo.setVisibility(View.VISIBLE); }); }
   java.lang.Process run(File out, String... a) throws IOException { ProcessBuilder p = new ProcessBuilder(a); p.environment().clear(); p.environment().put("PATH", "/system/bin:/bin"); p.redirectErrorStream(true); out.delete(); p.redirectOutput(ProcessBuilder.Redirect.appendTo(out)); return p.start(); }
@@ -76,7 +165,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static FileDescriptor touch, keys; static int down;
   /** HarmonyOS reads the fingers from a pipe that it takes for the kernel's touch screen (runtime/dev.cc answers its questions about it). These files describe it as the kernel would. */
   void touchscreen() throws Exception { File in = new File(root, "dev/input"), sys = new File(root, "sys"), cl = new File(sys, "class/input"), ch = new File(sys, "dev/char"); wipe(in); wipe(new File(sys, "dev")); wipe(new File(sys, "devices/virtual/input")); wipe(cl); for (File f : new File[]{in, ch, cl}) f.mkdirs();
-    android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(); touch = device(0, "msh touch screen", "PROP=2\nEV=b\nKEY=400 0 0 0 0 0\nABS=260800000000003\n"); put(new File(sys, "devices/virtual/input/input0/size"), pc ? width + " " + height : b.width() + " " + b.height()); keys = device(1, "msh keys", "PROP=0\nEV=3\nKEY=40000000 1e000000000000 0\n"); board = mouse = null; devices(); }
+    touch = device(0, "msh touch screen", "PROP=2\nEV=b\nKEY=400 0 0 0 0 0\nABS=260800000000003\n"); put(new File(sys, "devices/virtual/input/input0/size"), panelW + " " + panelH); keys = device(1, "msh keys", "PROP=0\nEV=3\nKEY=40000000 1e000000000000 0\n"); board = mouse = null; devices(); }
   FileDescriptor device(int n, String name, String what) throws Exception { File dev = new File(root, "sys/devices/virtual/input/input" + n), ev = new File(dev, "event" + n); ev.mkdirs(); put(new File(dev, "name"), name + "\n"); put(new File(dev, "uevent"), "PRODUCT=6/1/1/1\nNAME=\"" + name + "\"\nPHYS=\"msh/input" + n + "\"\n" + what); put(new File(ev, "uevent"), "MAJOR=13\nMINOR=" + (64 + n) + "\nDEVNAME=input/event" + n + "\n"); put(new File(ev, "dev"), "13:" + (64 + n) + "\n");
     Os.symlink("../../../../../class/input", dev + "/subsystem"); Os.symlink("../../../../../../class/input", ev + "/subsystem"); Os.symlink("../../devices/virtual/input/input" + n, root + "/sys/class/input/input" + n); Os.symlink("../../devices/virtual/input/input" + n + "/event" + n, root + "/sys/class/input/event" + n); Os.symlink("../../devices/virtual/input/input" + n + "/event" + n, root + "/sys/dev/char/13:" + (64 + n));
     String p = root + "/dev/input/event" + n; Os.mkfifo(p, 0600); Os.chmod(p, 01660 | n); return Os.open(p, OsConstants.O_RDWR | OsConstants.O_NONBLOCK, 0); }
@@ -105,18 +194,44 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void release() { for (int c : held) if (c >= 113 && c <= 115) tell(keys, 1, c, 0); else send(board, 1, c, 0); held.clear(); for (int i = 0; i < 5; i++) if ((buttons >> i & 1) != 0) send(mouse, 1, 0x110 + i, 0); buttons = 0; }
   public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (!f) { if (soft != null) soft.letGo(); release(); } else mknown = false; }
   /** The mouse as steps from where it was; HarmonyOS takes them one to one (overlay/multimodalinput). At first it is pushed into the corner, so that both know where it is. */
-  boolean mouse(MotionEvent e) { FileDescriptor d = have(false, true); int a = e.getActionMasked(); int x = Math.max(0, Math.min(width - 1, (int) e.getX())), y = Math.max(0, Math.min(height - 1, (int) e.getY())); if (!mknown) { send(d, 2, 0, -30000, 2, 1, -30000); mx = my = 0; mknown = true; } if (x != mx || y != my) { send(d, 2, 0, x - mx, 2, 1, y - my); mx = x; my = y; }
+  boolean mouse(MotionEvent e) { if (panel == null) return false; FileDescriptor d = have(false, true); int a = e.getActionMasked(); int x = panel.column(e.getX()), y = panel.row(e.getY()); if (!mknown) { send(d, 2, 0, -30000, 2, 1, -30000); mx = my = 0; mknown = true; } if (x != mx || y != my) { send(d, 2, 0, x - mx, 2, 1, y - my); mx = x; my = y; }
     if (a == MotionEvent.ACTION_SCROLL) { float dy = e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120 + wheel, dx = e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120 + wide; int v = (int) dy, w = (int) dx; wheel = dy - v; wide = dx - w; if (v != 0) send(d, 2, 8, v / 120, 2, 11, v); if (w != 0) send(d, 2, 6, w / 120, 2, 12, w); return true; }
     int b = e.getButtonState() & 31; if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) b = 0; else if (b == 0 && (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE && (buttons & 1) != 0)) b = 1; for (int i = 0; i < 5; i++) if (((b ^ buttons) >> i & 1) != 0) send(d, 1, 0x110 + i, b >> i & 1); buttons = b; return true; }
   static void put(File f, String s) throws IOException { java.nio.file.Files.write(f.toPath(), s.getBytes()); }
   /** The fingers as the kernel tells them (multitouch protocol B): a slot for each finger, its number, its place. */
-  /** Three fingers from the top (lying on its side: from the left) open Droidmony's menu; from then on HarmonyOS no longer has these fingers. */
-  droidmony.Swipe swipe; boolean three(View v, MotionEvent e) { if (swipe == null) swipe = new droidmony.Swipe(getResources().getDisplayMetrics().density); int a = e.getActionMasked(), n = e.getPointerCount(); float[] x = new float[n], y = new float[n]; for (int i = 0; i < n; i++) { x[i] = e.getX(i); y[i] = e.getY(i); } boolean was = swipe.getTaken();
-    if (swipe.see(x, y, v.getWidth(), v.getHeight(), a != MotionEvent.ACTION_MOVE, a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL)) { MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); fingers(v, c); c.recycle(); v.performHapticFeedback(HapticFeedbackConstants.GESTURE_START); menu(); return true; } return was; }
-  public boolean onTouch(View v, MotionEvent e) { if (touch == null) return true; if (e.isFromSource(InputDevice.SOURCE_MOUSE) && (rec == null || !rec.official)) return mouse(e); return (rec == null || !rec.official) && frames() > 0 && !way.equals("button") && three(v, e) || fingers(v, e); }
-  boolean fingers(View v, MotionEvent e) { int a = e.getActionMasked(), n = e.getPointerCount(), ai = e.getActionIndex(); if (a == MotionEvent.ACTION_DOWN) v.requestUnbufferedDispatch(e); java.nio.ByteBuffer o = java.nio.ByteBuffer.allocate(24 * 64).order(java.nio.ByteOrder.LITTLE_ENDIAN); long t = Build.VERSION.SDK_INT >= 34 ? e.getEventTimeNanos() : e.getEventTime() * 1000000; int before = down;
-    for (int i = 0; i < n; i++) { int s = e.getPointerId(i); if (s > 9) continue; boolean up = a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_UP || (a == MotionEvent.ACTION_POINTER_UP && i == ai), first = (down >> s & 1) == 0; if (up && first) continue; ev(o, t, 3, 0x2f, s); if (up) { ev(o, t, 3, 0x39, -1); down &= ~(1 << s); continue; } if (first) { ev(o, t, 3, 0x39, ++track & 0xffff); down |= 1 << s; } int x = Math.max(0, Math.round(e.getX(i))), y = Math.max(0, Math.round(e.getY(i))); ev(o, t, 3, 0x35, x); ev(o, t, 3, 0x36, y); if (i == 0) { ev(o, t, 3, 0, x); ev(o, t, 3, 1, y); } }
-    if ((before == 0) != (down == 0)) ev(o, t, 1, 0x14a, down == 0 ? 0 : 1); ev(o, t, 0, 0, 0); try { Os.write(touch, o.array(), 0, o.position()); } catch (Exception x) { } return true; }
+  /** Three fingers from the top (lying on its side: from the left) open Droidmony's menu. This is decided here for the whole window, before any view or HarmonyOS has
+      the touch (shared/.../Swipe.kt): fingers in that part of the screen are kept for a moment, and given as they came if they turn out to be something else. */
+  droidmony.Swipe swipe; final ArrayList<MotionEvent> kept = new ArrayList<>(); MotionEvent laid; boolean judging; final Runnable still = () -> { if (swipe.still()) giveBack(); }, late = () -> { if (swipe.late()) giveBack(); };
+  public boolean dispatchTouchEvent(MotionEvent e) { return three(e) || super.dispatchTouchEvent(e); }
+  boolean three(MotionEvent e) { int a = e.getActionMasked(), n = e.getPointerCount(), ai = e.getActionIndex(); if (swipe == null) swipe = new droidmony.Swipe(getResources().getDisplayMetrics().density);
+    if (a == MotionEvent.ACTION_DOWN) { drop(); judging = touch != null && frames() > 0 && !way.equals("button") && (rec == null || !rec.official) && !e.isFromSource(InputDevice.SOURCE_MOUSE) && wake.getVisibility() != View.VISIBLE && report.getVisibility() != View.VISIBLE; }
+    if (judging && (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) && laid == null && !swipe.getTaken() && soft.over(e.getX(ai), e.getY(ai))) { judging = false; giveBack(); } /* typing: Ctrl, Alt and a third key are no gesture */ if (!judging) return false;
+    float[] x = new float[n], y = new float[n]; for (int i = 0; i < n; i++) { x[i] = e.getX(i); y[i] = e.getY(i); } View v = getWindow().getDecorView(); boolean end = a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL;
+    switch (swipe.see(x, y, v.getWidth(), v.getHeight(), a != MotionEvent.ACTION_MOVE, end)) {
+      case PASS: return false;
+      case WAIT: kept.add(MotionEvent.obtain(e)); if (a != MotionEvent.ACTION_MOVE) { h.removeCallbacks(late); h.postDelayed(late, droidmony.Swipe.PATIENCE); } return true;
+      case GIVE: case BACK: if (a != MotionEvent.ACTION_CANCEL) giveBack(); drop(); return false;
+      case TAKE: h.removeCallbacks(late); if (swipe.getGiven()) { callOff(e); laid = MotionEvent.obtain(e); } else kept.add(MotionEvent.obtain(e)); h.postDelayed(still, 300); return true;
+      case OPEN: drop(); callOff(e); v.performHapticFeedback(HapticFeedbackConstants.GESTURE_START); menu(); return true;
+      default: return true; } }
+  void callOff(MotionEvent e) { MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(c); c.recycle(); }
+  void drop() { h.removeCallbacks(still); h.removeCallbacks(late); for (MotionEvent k : kept) k.recycle(); kept.clear(); if (laid != null) laid.recycle(); laid = null; }
+  /** What was kept, as it came; or, if the first fingers had been called off, all of them anew. */
+  void giveBack() { for (MotionEvent k : kept) super.dispatchTouchEvent(k); MotionEvent s = laid; if (s != null) { int n = s.getPointerCount(); long now = SystemClock.uptimeMillis(); MotionEvent.PointerProperties[] p = new MotionEvent.PointerProperties[n]; MotionEvent.PointerCoords[] c = new MotionEvent.PointerCoords[n]; for (int i = 0; i < n; i++) { s.getPointerProperties(i, p[i] = new MotionEvent.PointerProperties()); s.getPointerCoords(i, c[i] = new MotionEvent.PointerCoords()); }
+      for (int i = 0; i < n; i++) { MotionEvent d = MotionEvent.obtain(now, now, i == 0 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_POINTER_DOWN | i << MotionEvent.ACTION_POINTER_INDEX_SHIFT, i + 1, p, c, s.getMetaState(), s.getButtonState(), s.getXPrecision(), s.getYPrecision(), s.getDeviceId(), s.getEdgeFlags(), s.getSource(), s.getFlags()); super.dispatchTouchEvent(d); d.recycle(); } } drop(); }
+  /** HarmonyOS' input service knows fingers that come, move and go, and drops the news of one that is called off. So those it already has leave in a way that means nothing: a step away, after which
+      it is no tap and no long press any more, back to where they came down, which undoes what they scrolled, a rest, so that nothing flies on, and up. */
+  static final float[] fromX = new float[10], fromY = new float[10], atX = new float[10], atY = new float[10]; int leaving; final Runnable leave = this::leave;
+  void forgetFingers() { if (down != 0 && leaving == 0) { leaving = 1; leave(); } }
+  void leave() { int k = leaving++; long t = SystemClock.uptimeMillis() * 1000000; java.nio.ByteBuffer o = java.nio.ByteBuffer.allocate(24 * 64).order(java.nio.ByteOrder.LITTLE_ENDIAN); float step = 64 * getResources().getDisplayMetrics().density; boolean first = true, last = k > 10; if (last) leaving = 0;
+    for (int s = 0; s < 10; s++) if ((down >> s & 1) != 0) { ev(o, t, 3, 0x2f, s); if (last) { ev(o, t, 3, 0x39, -1); continue; } if (k > 1) { atX[s] = fromX[s] + (k & 1); /* a finger that does not move at all is not heard of, and its speed not either */ atY[s] = fromY[s]; } else if (Math.hypot(atX[s] - fromX[s], atY[s] - fromY[s]) < step) atY[s] = fromY[s] + (fromY[s] < step * 2 ? step : -step); place(o, t, Math.round(atX[s]), Math.round(atY[s]), first); first = false; }
+    if (last) { down = 0; ev(o, t, 1, 0x14a, 0); } send(o, t); if (!last) h.postDelayed(leave, k == 1 ? 40 : 16); }
+  static void place(java.nio.ByteBuffer o, long t, int x, int y, boolean first) { ev(o, t, 3, 0x35, x); ev(o, t, 3, 0x36, y); if (first) { ev(o, t, 3, 0, x); ev(o, t, 3, 1, y); } }
+  static void send(java.nio.ByteBuffer o, long t) { ev(o, t, 0, 0, 0); try { Os.write(touch, o.array(), 0, o.position()); } catch (Exception x) { } }
+  public boolean onTouch(View v, MotionEvent e) { if (touch == null || panel == null) return true; if (v == view && e.getActionMasked() == MotionEvent.ACTION_DOWN && !panel.contains(e.getX(), e.getY())) return false; if (e.isFromSource(InputDevice.SOURCE_MOUSE) && (rec == null || !rec.official)) return mouse(e); return fingers(v, e); }
+  boolean fingers(View v, MotionEvent e) { if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) { forgetFingers(); return true; } /* Android has taken them for a gesture of its own */ if (leaving > 0) { h.removeCallbacks(leave); leaving = 11; leave(); } int a = e.getActionMasked(), n = e.getPointerCount(), ai = e.getActionIndex(); if (a == MotionEvent.ACTION_DOWN) v.requestUnbufferedDispatch(e); java.nio.ByteBuffer o = java.nio.ByteBuffer.allocate(24 * 64).order(java.nio.ByteOrder.LITTLE_ENDIAN); long t = Build.VERSION.SDK_INT >= 34 ? e.getEventTimeNanos() : e.getEventTime() * 1000000; int before = down;
+    for (int i = 0; i < n; i++) { int s = e.getPointerId(i); if (s > 9) continue; boolean up = a == MotionEvent.ACTION_UP || (a == MotionEvent.ACTION_POINTER_UP && i == ai), first = (down >> s & 1) == 0; if (up && first) continue; ev(o, t, 3, 0x2f, s); if (up) { ev(o, t, 3, 0x39, -1); down &= ~(1 << s); continue; } if (first) { ev(o, t, 3, 0x39, ++track & 0xffff); down |= 1 << s; } float px = e.getX(i), py = e.getY(i); int x = v == view ? panel.x(px, py) : Math.max(0, Math.round(px)), y = v == view ? panel.y(px, py) : Math.max(0, Math.round(py)); place(o, t, x, y, i == 0); if (first) { fromX[s] = x; fromY[s] = y; } atX[s] = x; atY[s] = y; }
+    if ((before == 0) != (down == 0)) ev(o, t, 1, 0x14a, down == 0 ? 0 : 1); send(o, t); return true; }
   static int track; static void ev(java.nio.ByteBuffer o, long t, int type, int code, int v) { o.putLong(t / 1000000000).putLong(t % 1000000000 / 1000).putShort((short) type).putShort((short) code).putInt(v); }
   public void onBackPressed() { key(158); }  // older Androids; the newer ones ask the callback set in onCreate
   /** HarmonyOS' own description of the screen belongs to the phone the ROM was made for: size of things (a phone is 360 units wide) and the place of the camera hole come from this one. */
@@ -162,11 +277,14 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   final android.content.BroadcastReceiver power = new android.content.BroadcastReceiver() { public void onReceive(android.content.Context c, android.content.Intent i) { battery(i); } };
   final android.content.BroadcastReceiver zones = new android.content.BroadcastReceiver() { public void onReceive(android.content.Context c, android.content.Intent i) { String z = i.getStringExtra("time-zone"); if (z != null) java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(z)); zone(); } };
   /** The interfaces HarmonyOS sees (runtime/net.cc): their folders in /sys, the cable's fixed address and the Wi-Fi network to join, from Android's connection of the moment. */
-  Net net; void cable() throws Exception { if (net == null) net = new Net(this, new File(base, "run"), new File(root, "dev/msh"), pc, conf); net.save(); net.known(new File(root, "data/service/el1/public/wifi/device_config.conf")); for (String i : new String[]{"lo", "eth0", "wlan0", "rmnet0"}) { boolean e = !i.equals("lo"), wl = i.equals("wlan0"), rm = i.equals("rmnet0"); File d = new File(root, "sys/class/net/" + i); new File(d, "statistics").mkdirs(); String[] v = {"address", e ? "02:6d:73:68:00:0" + (rm ? 3 : wl ? 2 : 1) : "00:00:00:00:00:00", "mtu", e ? "1500" : "65536", "carrier", "1", "operstate", e ? "up" : "unknown", "type", e ? "1" : "772", "speed", "1000", "duplex", "full", "ifindex", rm ? "4" : wl ? "3" : e ? "2" : "1", "flags", e ? "0x1003" : "0x9"}; for (int k = 0; k < v.length; k += 2) put(new File(d, v[k]), v[k + 1] + "\n"); for (String s : "rx_bytes tx_bytes rx_packets tx_packets rx_errors tx_errors rx_dropped tx_dropped".split(" ")) put(new File(d, "statistics/" + s), "0\n"); }
+  Net net; void cable() throws Exception { if (net == null) net = new Net(this, new File(base, "run"), new File(root, "dev/msh"), pc, conf); net.modem(); net.save(); net.known(new File(root, "data/service/el1/public/wifi/device_config.conf")); for (String i : new String[]{"lo", "eth0", "wlan0", "rmnet0"}) { boolean e = !i.equals("lo"), wl = i.equals("wlan0"), rm = i.equals("rmnet0"); File d = new File(root, "sys/class/net/" + i); new File(d, "statistics").mkdirs(); String[] v = {"address", e ? "02:6d:73:68:00:0" + (rm ? 3 : wl ? 2 : 1) : "00:00:00:00:00:00", "mtu", e ? "1500" : "65536", "carrier", "1", "operstate", e ? "up" : "unknown", "type", e ? "1" : "772", "speed", "1000", "duplex", "full", "ifindex", rm ? "4" : wl ? "3" : e ? "2" : "1", "flags", e ? "0x1003" : "0x9"}; for (int k = 0; k < v.length; k += 2) put(new File(d, v[k]), v[k + 1] + "\n"); for (String s : "rx_bytes tx_bytes rx_packets tx_packets rx_errors tx_errors rx_dropped tx_dropped".split(" ")) put(new File(d, "statistics/" + s), "0\n"); }
     int m = net.prefix == 0 ? 0 : -1 << (32 - net.prefix); String mask = (m >>> 24) + "." + (m >> 16 & 255) + "." + (m >> 8 & 255) + "." + (m & 255); File f = new File(root, "system/etc/communication/netmanager_ext/ethernet_interfaces.json"); if (f.getParentFile().isDirectory()) put(f, "{\n \"config_ethernet_interfaces\":[ { \"iface\":\"eth0\", \"caps\":[ 11, 12, 15 ], \"ip\":\"" + net.ip.getHostAddress() + "\", \"gateway\":\"" + net.gw.getHostAddress() + "\", \"dns\":\"" + net.dns.getHostAddress() + "\", \"netmask\":\"" + mask + "\", \"route\":\"0.0.0.0\", \"routemask\":\"0.0.0.0\" } ]\n}\n");
     // the setup guide without the pages of Huawei's anti-theft lock and recovery keys, at the owner's wish: they ask Huawei's own trusted apps, which this system does not have (README, "Setup guide")
     f = new File(root, "sys_prod/etc/oobe"); if (pc) f.mkdirs(); if (f.isDirectory()) put(new File(f, "oobe_page.json"), "[{\"key\":\"activation_lock\",\"action\":\"delete\"},{\"key\":\"activation_lock_fail\",\"action\":\"delete\"},{\"key\":\"recover_key\",\"action\":\"delete\"},{\"key\":\"recovery_key_cloud\",\"action\":\"delete\"}]\n"); }
-  void helper() throws Exception { helper = run(new File(base, "run/d.log"), rt, "-d", root.getPath()); Thread.sleep(400); byte[] b = new byte[8]; try (RandomAccessFile a = new RandomAccessFile(new File(base, "run/arena"), "r")) { a.readFully(b); } listen(java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN).getLong()); }
+  /** The runtime's helper, and the number it writes when it is ready; it says in its log why it ended if it does. */
+  void helper() throws Exception { File said = new File(base, "run/d.log"), at = new File(base, "run/arena"); at.delete(); helper = run(said, rt, "-d", root.getPath()); Thread.sleep(400); long m = 0;
+    while (true) { boolean up = helper.isAlive(); byte[] b = new byte[8]; if (at.length() >= 8) try (RandomAccessFile a = new RandomAccessFile(at, "r")) { a.readFully(b); } m = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN).getLong(); if (up && m != 0) break; if (!up) throw new IOException((Store.read(said).trim() + "\nlibmsh.so: exit " + helper.exitValue()).trim()); Thread.sleep(50); }
+    listen(m); }
   /** For tests: a command in run/cmd (only this app and "run-as" can write there) is run inside HarmonyOS, its output goes to run/cmd.out. */
   void command() throws Exception { File f = new File(base, "run/cmd"); if (!f.exists()) return; String c = new String(java.nio.file.Files.readAllBytes(f.toPath())); f.delete(); File o = new File(base, "run/cmd.tmp"); java.lang.Process p = run(o, rt, root.getPath(), "/system/bin/sh", "sh", "-c", c); if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly(); o.renameTo(new File(base, "run/cmd.out")); }
   /** Everything of HarmonyOS that still runs: the programs of the runtime, which belong to this app and call themselves "msh". */
@@ -176,13 +294,76 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   final Runnable volumeHeld = () -> { if (frames() == 0) menu = true; };
   Recovery rec; volatile boolean menu; // the menu is wanted: volume up during the start, or Droidmony's own page
   void boot() throws Exception { int me, quick = 0; synchronized (Main.class) { me = ++turn; } rec = new Recovery(this, root); while (mine(me)) { if (init == null || !init.isAlive()) { rec.rest(); String w = rec.note(); if (!w.isEmpty() || menu) { menu = false; monitor.setPhase(droidmony.Stage.RECOVERY); android.util.Log.i("msh", "recovery: " + (w.isEmpty() ? "wanted by the user" : w)); int r; boolean now = !w.isEmpty(); do { r = rec.official(() -> mine(me), now); now = false; } while (rec.again); rec.taken(); if (r == Recovery.FAILED) { if (w.equals("wipe") && !rec.wiped) { rec.busy(); try { rec.wipe(); } finally { rec.close(); } r = Recovery.START; } else r = rec.menu(() -> mine(me)); } if (r == Recovery.OFF) { if (mine(me)) h.post(this::finishAndRemoveTask); return; } } logo(true); rec.ready(); }
-      long t = SystemClock.elapsedRealtime(); boolean off = once(me); if (!mine(me)) return; if (init == null) return; android.util.Log.i("msh", "HarmonyOS has ended" + (off ? ": switched off" : ", again")); init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); for (int i = 0; i < 40 && left(true) > 0; i++) Thread.sleep(100); init = helper = null; logo(!off); forget(); if (off) { h.post(this::finishAndRemoveTask); return; }
+      long t = SystemClock.elapsedRealtime(); boolean off = once(me); if (!mine(me)) return; if (init == null) { if (bad != null) refuse(bad); return; } android.util.Log.i("msh", "HarmonyOS has ended" + (off ? ": switched off" : ", again")); init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); for (int i = 0; i < 40 && left(true) > 0; i++) Thread.sleep(100); init = helper = null; logo(!off && bad == null); forget(); if (bad != null) { refuse(bad); return; } if (off) { h.post(this::finishAndRemoveTask); return; }
       quick = !menu && SystemClock.elapsedRealtime() - t < 60000 ? quick + 1 : 0; if (quick == 3) { quick = 0; menu = true; } } } // three starts in a row that ended within a minute: something is broken, the menu can help
   /** One run; true if HarmonyOS wanted to be switched off. */
-  boolean once(int me) throws Exception { monitor.setPhase(droidmony.Stage.PREPARE); if (!new File(root, "system/bin/init").exists()) { show("No HarmonyOS here yet. Its files belong in " + root); return false; }
-    if (init == null || !init.isAlive()) { wipe(new File(root, "dev/unix")); wipe(new File(root, "dev/__parameters__")); dirs(); answered.await(2, java.util.concurrent.TimeUnit.MINUTES); if (pc) { sized.await(10, java.util.concurrent.TimeUnit.SECONDS); if (width == 0) { show("The screen did not turn on its side."); return false; } } String app = Installer.INSTANCE.version(this).split(" ")[0]; Refusal no = Installer.before(this, id, conf, (of, p, n, all, whole) -> h.post(() -> report.progress(of, app, p, n, all, whole))); if (no != null) { refused = true; h.post(() -> { report.refuse(name(), no); monitor.end(); }); return false; } h.post(report::hide); screen(); identity(); touchscreen(); cable(); Journal.turn(base); logged = false; helper(); init = run(new File(base, "run/init.log"), rt, "1" + root.getPath(), "/system/bin/init", "/bin/init", "--second-stage", "0"); }
+  boolean once(int me) throws Exception { monitor.setPhase(droidmony.Stage.PREPARE); if (!new File(root, "system/bin/init").exists()) { bad = Refusal.of(this, new File(root, "system/bin/init") + ": no such file"); return false; }
+    if (init == null || !init.isAlive()) { wipe(new File(root, "dev/unix")); wipe(new File(root, "dev/__parameters__")); dirs(); answered.await(2, java.util.concurrent.TimeUnit.MINUTES); if (pc) { sized.await(10, java.util.concurrent.TimeUnit.SECONDS); if (width == 0) { bad = Refusal.of(this, "The screen did not turn on its side."); return false; } } Refusal no = Installer.before(this, id, conf, eye); if (no == Installer.NOT_NOW) { h.post(this::finishAndRemoveTask); return false; } if (no != null) { bad = no; return false; } h.post(report::hide); screen(); identity(); touchscreen(); cable(); Journal.turn(base); logged = false; helper(); init = run(new File(base, "run/init.log"), rt, "1" + root.getPath(), "/system/bin/init", "/bin/init", "--second-stage", "0"); }
     monitor.setPhase(droidmony.Stage.INIT);
-    int few = 0, dark = 0; boolean drawn = false; for (int k = 0; mine(me); k++) { if (!drawn && frames() > 0) { drawn = true; logo(false); show(""); } if (!init.isAlive()) return init.exitValue() == 43; if (menu) { monitor.setPhase(droidmony.Stage.STOPPING); orderly(); return false; } command(); changed(); knob(); if (net != null) { net.traffic(); if (k % 8 == 0) net.radio(); } Journal.trim(base); if (drawn && !logged && conf.on("log.all")) { logged = true; run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog"); } StringBuilder t = new StringBuilder(); int n = 0; File[] ps = new File("/proc").listFiles(); if (ps != null) for (File p : ps) { try (BufferedReader r = new BufferedReader(new FileReader(p + "/cmdline"))) { String l = r.readLine(); if (l == null) continue; String[] w = l.split("\0"); if (w.length > 3 && w[0].equals("msh")) { n++; t.append(w[2].substring(w[2].lastIndexOf('/') + 1)).append(' ').append(w.length > 4 ? w[4] : "").append('\n'); } } catch (IOException e) { } }
+    int few = 0, dark = 0; boolean drawn = false; for (int k = 0; mine(me); k++) { if (!drawn && frames() > 0) { drawn = true; logo(false); show(""); } if (!init.isAlive()) { int e = init.exitValue(); droidmony.Fault x = mine(me) && !menu ? monitor.over(e) : null; if (x != null) bad = Refusal.of(this, x, monitor.report(x.getProgram())); return e == 43; } droidmony.Fault x = monitor.fault(); if (x != null) { bad = Refusal.of(this, x, monitor.report(x.getProgram())); return false; } if (menu) { monitor.setPhase(droidmony.Stage.STOPPING); orderly(); return false; } command(); changed(); knob(); if (net != null) { net.traffic(); if (k % 8 == 0) net.radio(); } Journal.trim(base); if (drawn && !logged && conf.on("log.all")) { logged = true; run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog"); } StringBuilder t = new StringBuilder(); int n = 0; File[] ps = new File("/proc").listFiles(); if (ps != null) for (File p : ps) { try (BufferedReader r = new BufferedReader(new FileReader(p + "/cmdline"))) { String l = r.readLine(); if (l == null) continue; String[] w = l.split("\0"); if (w.length > 3 && w[0].equals("msh")) { n++; t.append(w[2].substring(w[2].lastIndexOf('/') + 1)).append(' ').append(w.length > 4 ? w[4] : "").append('\n'); } } catch (IOException e) { } }
       dark = asleep() != 0 && frames() > 0 ? dark + 1 : 0; boolean z = dark > 4; /* not while it switches off */ h.post(() -> wake.show(z, name(), java.util.TimeZone.getTimeZone(zoneName()))); few = frames() > 0 && n < 8 ? few + 1 : 0; if (few == 8) return false; for (int i = 0; i < (drawn ? 1 : 14) && (drawn || frames() == 0); i++) Thread.sleep(drawn ? 700 : 50); } return false; }
-  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
+  static volatile boolean vibOn;
+  static volatile Vibrator vibDev;
+  static void vibPlay(Vibrator v, VibrationEffect eff) {
+    if (Build.VERSION.SDK_INT >= 33) v.vibrate(eff, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+    else v.vibrate(eff);
+  }
+  /** Forwards HarmonyOS vibrator requests (drivers/vibrator/vibrator.cc -> native/screen.cc) to Android's Vibrator. */
+  void vibStart() {
+    if (vibDev == null) {
+      android.content.Context app = getApplicationContext();
+      VibratorManager vm = app.getSystemService(VibratorManager.class);
+      vibDev = vm != null ? vm.getDefaultVibrator() : app.getSystemService(Vibrator.class);
+    }
+    synchronized (Main.class) { if (vibOn) return; vibOn = true; }
+    Thread t = new Thread(() -> {
+      int[] b = new int[5 + 32 * 2];
+      while (true) {
+        int len = vibNext(b, b.length);
+        if (len < 5) continue;
+        Vibrator v = vibDev;
+        if (v == null || !v.hasVibrator()) continue;
+        int op = b[0], dur = b[1], amp = b[2], fx = b[3], cnt = b[4];
+        boolean ampOk = v.hasAmplitudeControl();
+        try {
+          if (op == 0) {
+            v.cancel();
+          } else if (op == 1) {
+            long ms = Math.max(1L, Math.min(60000L, dur & 0xffffffffL));
+            int a = !ampOk || amp < 0 ? VibrationEffect.DEFAULT_AMPLITUDE : Math.max(1, Math.min(255, amp));
+            vibPlay(v, VibrationEffect.createOneShot(ms, a));
+          } else if (op == 2) {
+            if (amp > 0 && ampOk) {
+              int a = Math.max(1, Math.min(255, amp));
+              if (fx == 3) vibPlay(v, VibrationEffect.createWaveform(new long[]{15, 45, 15}, new int[]{a, 0, a}, -1));
+              else {
+                long ms = fx == 2 ? 35 : fx == 4 ? 10 : fx == 1 ? 12 : 20;
+                vibPlay(v, VibrationEffect.createOneShot(ms, a));
+              }
+            } else if (fx == 4 && ampOk) {
+              vibPlay(v, VibrationEffect.createOneShot(10, 80));
+            } else {
+              int pre = fx == 1 ? VibrationEffect.EFFECT_TICK : fx == 2 ? VibrationEffect.EFFECT_HEAVY_CLICK : fx == 3 ? VibrationEffect.EFFECT_DOUBLE_CLICK : VibrationEffect.EFFECT_CLICK;
+              vibPlay(v, VibrationEffect.createPredefined(pre));
+            }
+          } else if (op == 3 && cnt > 0 && cnt <= 32 && len >= 5 + cnt * 2) {
+            long[] timings = new long[cnt];
+            int[] amps = new int[cnt];
+            boolean any = false;
+            for (int i = 0; i < cnt; i++) {
+              timings[i] = Math.max(1L, Math.min(60000L, b[5 + i] & 0xffffffffL));
+              int a = b[5 + cnt + i];
+              if (a <= 0) amps[i] = 0;
+              else { amps[i] = ampOk ? Math.min(255, a) : VibrationEffect.DEFAULT_AMPLITUDE; any = true; }
+            }
+            if (any) vibPlay(v, VibrationEffect.createWaveform(timings, amps, -1));
+            else v.cancel();
+          }
+        } catch (RuntimeException e) { android.util.Log.w("msh", "vibrator: " + e); }
+      }
+    }, "msh-vib");
+    t.setDaemon(true);
+    t.start();
+  }
+  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
 }

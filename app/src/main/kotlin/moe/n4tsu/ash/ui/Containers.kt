@@ -42,14 +42,16 @@ class Power(private val l: Live, private val scope: CoroutineScope) { var ask by
     val l = LocalLive.current; val c = LocalContext.current; val g = l.stage(d.id); val on = g != Stage.OFF; val m = l.states[d.id]?.meter; val version by produceState("", d.id, d.conf) { value = withContext(Dispatchers.IO) { Store.version(c, d) } }
     val back by animateColorAsState(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceBright, MaterialTheme.motionScheme.slowEffectsSpec(), label = "card"); val fore = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     Card(open, modifier.fillMaxWidth(), shape = RoundedCornerShape(36.dp), colors = CardDefaults.cardColors(back, fore)) { Column(Modifier.padding(24.dp), Arrangement.spacedBy(20.dp)) {
-        Head(d.name, listOf(l.t(g.text), version).filter { it.isNotEmpty() }.joinToString(" · "), { Shot(d, on) })
-        AnimatedVisibility(g.busy || g == Stage.STOPPING) { StageBar(g) }
+        Head(d.name, listOf(if (g.busy) "${(part(g, l.states[d.id]) * 100).toInt()}% " + l.t(g.text) else l.t(g.text), version).filter { it.isNotEmpty() }.joinToString(" · "), { Shot(d, on) })
+        AnimatedVisibility(g.busy || g == Stage.STOPPING) { StageBar(g, l.states[d.id]) }
         AnimatedVisibility(g == Stage.READY && m != null) { Row(Modifier.fillMaxWidth()) { Measure(t(R.string.frame_rate), "${m?.fps?.toInt() ?: 0} FPS"); Measure("CPU", "${m?.cpu?.toInt() ?: 0}%"); Measure(t(R.string.memory), Meter.size(m?.memory ?: 0)) } }
         PowerButtons(d, power)
     } }
 }
 @Composable private fun RowScope.Measure(name: String, value: String) = Column(Modifier.weight(1f)) { Text(value, style = MaterialTheme.typography.titleMediumEmphasized); Text(name, style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current.copy(alpha = .8f)) }
-@Composable fun StageBar(g: Stage) { if (g == Stage.STOPPING) LinearWavyProgressIndicator(Modifier.fillMaxWidth()) else { val p by androidx.compose.animation.core.animateFloatAsState(g.part, WavyProgressIndicatorDefaults.ProgressAnimationSpec, label = "start"); LinearWavyProgressIndicator({ p }, Modifier.fillMaxWidth()) } }
+/** 0 to 1; the page may already know that a container starts before it says so itself. */
+fun part(g: Stage, s: State?) = if (s != null && s.stage == g) s.part else if (g == Stage.PREPARE) 0f else g.part
+@Composable fun StageBar(g: Stage, s: State?) { if (g == Stage.STOPPING) LinearWavyProgressIndicator(Modifier.fillMaxWidth()) else { val p by androidx.compose.animation.core.animateFloatAsState(part(g, s), WavyProgressIndicatorDefaults.ProgressAnimationSpec, label = "start"); LinearWavyProgressIndicator({ p }, Modifier.fillMaxWidth()) } }
 
 @Composable fun PowerButtons(d: Device, power: Power, recovery: Boolean = false) {
     val l = LocalLive.current; val g = l.stage(d.id); val scope = rememberCoroutineScope(); var force by remember { mutableStateOf(false) }; val h = ButtonDefaults.MediumContainerHeight
