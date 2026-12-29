@@ -573,6 +573,7 @@
     <string name="license_openharmony_drivers_interface">定义HarmonyOS调用驱动程序的方式，也使用了音频驱动的头文件。</string>
     <string name="license_openharmony_hdf_core">HarmonyOS驱动程序的基础框架，也使用了生成驱动调用代码的工具。</string>
     <string name="license_openharmony_c_utils_hilog">构建HarmonyOS组件时使用的头文件。</string>
+    <string name="license_openharmony_multimodalinput">决定鼠标和触控板移动速度的设置，已为Droidmony修改。</string>
     <string name="license_bounds_checking_function">构建HarmonyOS组件时使用的头文件。</string>
     <string name="license_llvm_libc_compiler_rt">C++标准库，以及编译器使用的辅助库。</string>
     <string name="license_libstdc">构建Mesa时使用的C++标准库。</string>

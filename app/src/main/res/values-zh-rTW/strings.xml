@@ -537,6 +537,7 @@
     <string name="license_openharmony_drivers_interface">定義 HarmonyOS 呼叫驅動程式的方式，也使用了音訊驅動程式的標頭檔。</string>
     <string name="license_openharmony_hdf_core">HarmonyOS 驅動程式的基礎架構，也使用了產生驅動呼叫程式碼的工具。</string>
     <string name="license_openharmony_c_utils_hilog">建置 HarmonyOS 元件時使用的標頭檔。</string>
+    <string name="license_openharmony_multimodalinput">決定滑鼠與觸控板移動速度的設定，已為 Droidmony 修改。</string>
     <string name="license_bounds_checking_function">建置 HarmonyOS 元件時使用的標頭檔。</string>
     <string name="license_llvm_libc_compiler_rt">C++ 標準程式庫，以及編譯器使用的輔助函式庫。</string>
     <string name="license_libstdc">建置 Mesa 時使用的 C++ 標準程式庫。</string>
