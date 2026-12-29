@@ -161,14 +161,17 @@ object Installer {
     /** Whether the next start brings this container, or the one it is built on, up to date. */
     fun due(c: Context, d: Device) = listOfNotNull(d.id, d.base).any { Upgrade.due(Record.read(Store.folder(c, it)), parts(c)) }
     /** How far an upgrade is: the container (this one, or the one it is built on), the part, files done and in all, the whole from 0 to 1. */
-    fun interface Eye { fun see(name: String, part: Upgrade.Part, done: Int, of: Int, whole: Float) }
+    fun interface Eye { /** An upgrade is about to begin; false: the user does not want it now. */ fun may(name: String): Boolean = true
+        fun see(name: String, part: Upgrade.Part, done: Int, of: Int, whole: Float) }
     /** What went wrong, in words, out of what the system said (Record.FAILED keeps that). */
     fun cause(m: String, say: Say) = when { "ENOSPC" in m || "No space" in m -> say(R.string.android_has_too_little_free)
         "ENOENT" in m || "NoSuchFile" in m -> say(R.string.a_file_the_container_needs); "cut off" in m || "ZipException" in m || "gzip" in m -> say(R.string.the_files_droidmony_brings_cannot); else -> say(R.string.an_error_came_up_during) }
     fun plain(c: Context, m: String) = m.replace(c.filesDir.path + "/", "")
-    /** Before HarmonyOS starts: the container becomes what this app expects, first the one it is built on; and HarmonyOS learns whose apps it takes. Gives what is to be told if it must not start. */
+    /** Before HarmonyOS starts: the container becomes what this app expects, first the one it is built on; and HarmonyOS learns whose apps it takes. Gives what is to be told if it must not start; NOT_NOW if the user has called the upgrade off: then nothing has been touched. */
+    @JvmField val NOT_NOW = Refusal("", "", null, null, false)
     @JvmStatic fun before(c: Context, id: String, conf: Settings, eye: Eye): Refusal? { val say = Store.say(c); val app = version(c)
         try { val all = listOfNotNull(conf[Settings.BASE].ifEmpty { null }, id).filter { Upgrade.due(Record.read(Store.folder(c, it)), parts(c)) }
+            if (all.isNotEmpty() && !eye.may(Store.conf(c, id)[Settings.NAME].ifEmpty { id })) return NOT_NOW
             all.forEachIndexed { k, x -> val dir = Store.folder(c, x); val name = Store.conf(c, x)[Settings.NAME].ifEmpty { x }; if (free(c) < 200L shl 20) throw IOException("No space left")
                 Upgrade.run(Upgrade.Box(dir, conf[Settings.KIND], Store.confFile(c, x)), File(c.filesDir, "devices/$x.backup"), app, parts(c), System.currentTimeMillis(), ear = { p, n, of -> eye.see(name, p, n, of, (k + p.whole(n, of)) / all.size) }) { archive(c) }; android.util.Log.i("msh", "$x upgraded") }
         } catch (e: Upgrade.Newer) { val a = e.app.substringBefore(' '); val b = app.substringBefore(' ')

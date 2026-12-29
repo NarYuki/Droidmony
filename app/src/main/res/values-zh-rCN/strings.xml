@@ -286,7 +286,7 @@
     <string name="preparing_files">正在准备文件</string>
     <string name="starting_init">正在启动init</string>
     <string name="starting_services">正在启动服务</string>
-    <string name="starting_graphics">正在启动图形系统</string>
+    <string name="starting_graphics">正在启动GPU</string>
     <string name="first_picture">显示首个画面</string>
     <string name="running">正在运行</string>
     <string name="switching_off">正在关闭</string>
@@ -336,6 +336,28 @@
     <string name="package_it">软件包</string>
     <string name="upgrades">更新记录</string>
     <string name="there_has_been_no_upgrade">创建后没有更新过。</string>
+    <string name="upgrade_details">更新内容</string>
+    <string name="what_has_changed">变更内容</string>
+    <string name="changed_system_files">已更改的系统文件</string>
+    <string name="apps_data_and_settings_were">应用、数据和设置没有更改。</string>
+    <string name="no_list_of_files">没有已更改文件的记录</string>
+    <string name="which_files_an_upgrade_changes">从Droidmony 0.1.1的更新开始记录已更改的文件。</string>
+    <string name="no_file_has_changed">没有更改系统文件</string>
+    <string name="file_added">新增：%1$s</string>
+    <string name="file_changed">更改：%1$s</string>
+    <string name="file_removed">移除：%1$s</string>
+    <string name="area_gpu">GPU驱动</string>
+    <string name="area_screen">画面显示</string>
+    <string name="area_sound">声音</string>
+    <string name="area_video">视频播放</string>
+    <string name="area_camera">相机</string>
+    <string name="area_wifi">Wi-Fi</string>
+    <string name="area_sim">SIM卡和移动网络</string>
+    <string name="area_security">安全芯片和锁屏</string>
+    <string name="area_mouse">鼠标和触控板</string>
+    <string name="area_library">C语言库</string>
+    <string name="area_start">启动和服务</string>
+    <string name="area_recovery">恢复模式</string>
 
     <!-- ==== Apps of a container ==== -->
 
@@ -495,6 +517,20 @@
 
     <string name="version_settings">版本 %1$s</string>
     <string name="start_the_last_container_with">打开应用时启动上次的容器</string>
+    <string name="update_droidmony">Droidmony更新</string>
+    <string name="check_for_updates">检查更新</string>
+    <string name="asking_github">正在查询GitHub</string>
+    <string name="this_is_the_newest_version">已是最新版本</string>
+    <string name="github_could_not_be_reached">无法连接GitHub</string>
+    <string name="check_when_the_app_starts">启动应用时检查</string>
+    <string name="see_what_is_new">查看更新内容</string>
+    <string name="droidmony_is_available">Droidmony %1$s已发布</string>
+    <string name="before_updating">更新之前</string>
+    <string name="new_in_it">新功能</string>
+    <string name="fixed_in_it">修复</string>
+    <string name="container_system">容器系统</string>
+    <string name="known_issues">已知问题</string>
+    <string name="updates_of_droidmony">Droidmony更新</string>
     <string name="menu_over_harmonyos">HarmonyOS画面中的菜单</string>
     <string name="if_three_fingers_already_do_settings">如果与Android的三指截屏等操作冲突，请选择按钮。按钮可以拖动到任意位置。</string>
     <string name="open_it_with">打开方式</string>
@@ -555,6 +591,24 @@
     <string name="try_again_report">重试</string>
     <string name="upgrading_the_container">正在更新容器</string>
     <string name="harmonyos_system_files_are_being">正在更新HarmonyOS的系统文件，使其与Droidmony %1$s一致。应用和数据保持不变。\n\n完成后，HarmonyOS会自动启动。</string>
+    <string name="programs_and_steps">程序 %1$s · 步骤 %2$s/%3$s</string>
+    <string name="seconds_cpu_memory">%1$s秒   CPU %2$s%%   %3$s</string>
+    <string name="the_container_will_be_upgraded">即将更新容器</string>
+    <string name="upgrade_begins_soon">将更新HarmonyOS的系统文件，使其与Droidmony %1$s一致。应用和数据保持不变。\n\n如果取消，HarmonyOS不会启动。下次启动时会再次询问。</string>
+    <string name="tap_the_screen_to_cancel">点按屏幕即可取消</string>
+    <plurals name="begins_in_seconds">
+        <item quantity="other">%1$s秒后开始</item>
+    </plurals>
+    <string name="harmonyos_could_not_be_started">无法启动HarmonyOS</string>
+    <string name="the_gpu_cannot_be_used">GPU驱动不支持手机的GPU，因此无法显示HarmonyOS的画面。新版Droidmony可能会支持。</string>
+    <string name="the_gpu_driver_does_not">Droidmony自带的GPU驱动不支持%1$s的GPU。</string>
+    <string name="a_needed_program_keeps_ending">HarmonyOS启动所需的程序异常退出，因此已停止启动。应用和数据仍完整保留。\n\n如果每次都这样，请在容器的“日志”页面保存全部日志，并在GitHub上报告。</string>
+    <string name="ended_with">%1$s异常退出（%2$s）。</string>
+    <string name="android_ends_harmonyos_programs">Android不断结束HarmonyOS的程序，因此已停止启动。请在Droidmony的设置中解除“进程数限制”，然后重试。</string>
+    <string name="was_ended_from_outside">%1$s被强制结束（signal 9）。</string>
+    <string name="the_first_program_did_not">HarmonyOS的第一个程序在系统启动之前就已退出。应用和数据仍完整保留。</string>
+    <string name="an_error_came_up_before">准备启动HarmonyOS时发生错误。应用和数据仍完整保留。</string>
+    <string name="error_of_the_preparation">未能完成启动准备。</string>
     <plurals name="of_files">
         <item quantity="other">%2$s / %1$s 个文件</item>
     </plurals>

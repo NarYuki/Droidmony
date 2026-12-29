@@ -286,7 +286,7 @@
     <string name="preparing_files">ファイルを準備中</string>
     <string name="starting_init">initを起動中</string>
     <string name="starting_services">サービスを起動中</string>
-    <string name="starting_graphics">画面の仕組みを起動中</string>
+    <string name="starting_graphics">GPUを起動中</string>
     <string name="first_picture">最初の画面を表示</string>
     <string name="running">動作中</string>
     <string name="switching_off">終了中</string>
@@ -336,6 +336,28 @@
     <string name="package_it">パッケージ</string>
     <string name="upgrades">更新履歴</string>
     <string name="there_has_been_no_upgrade">作成してから更新はありません。</string>
+    <string name="upgrade_details">更新の内容</string>
+    <string name="what_has_changed">変更点</string>
+    <string name="changed_system_files">変更したシステムファイル</string>
+    <string name="apps_data_and_settings_were">アプリ、データ、設定は変更していません。</string>
+    <string name="no_list_of_files">変更したファイルの記録がありません</string>
+    <string name="which_files_an_upgrade_changes">変更したファイルは、Droidmony 0.1.1以降の更新から記録されます。</string>
+    <string name="no_file_has_changed">変更したシステムファイルはありません</string>
+    <string name="file_added">追加: %1$s</string>
+    <string name="file_changed">変更: %1$s</string>
+    <string name="file_removed">削除: %1$s</string>
+    <string name="area_gpu">GPUドライバ</string>
+    <string name="area_screen">画面表示</string>
+    <string name="area_sound">音声</string>
+    <string name="area_video">動画の再生</string>
+    <string name="area_camera">カメラ</string>
+    <string name="area_wifi">Wi-Fi</string>
+    <string name="area_sim">SIMとモバイル通信</string>
+    <string name="area_security">セキュリティチップと画面ロック</string>
+    <string name="area_mouse">マウスとタッチパッド</string>
+    <string name="area_library">Cライブラリ</string>
+    <string name="area_start">起動とサービス</string>
+    <string name="area_recovery">リカバリー</string>
 
     <!-- ==== Apps of a container ==== -->
 
@@ -495,6 +517,20 @@
 
     <string name="version_settings">バージョン %1$s</string>
     <string name="start_the_last_container_with">アプリを開いたら前回のコンテナを起動</string>
+    <string name="update_droidmony">Droidmonyの更新</string>
+    <string name="check_for_updates">更新を確認</string>
+    <string name="asking_github">GitHubに問い合わせています</string>
+    <string name="this_is_the_newest_version">最新バージョンです</string>
+    <string name="github_could_not_be_reached">GitHubに接続できませんでした</string>
+    <string name="check_when_the_app_starts">アプリの起動時に確認</string>
+    <string name="see_what_is_new">変更点を見る</string>
+    <string name="droidmony_is_available">Droidmony %1$sが公開されました</string>
+    <string name="before_updating">更新の前に</string>
+    <string name="new_in_it">新機能</string>
+    <string name="fixed_in_it">修正</string>
+    <string name="container_system">コンテナのシステム</string>
+    <string name="known_issues">既知の問題</string>
+    <string name="updates_of_droidmony">Droidmonyの更新</string>
     <string name="menu_over_harmonyos">HarmonyOSの画面で開くメニュー</string>
     <string name="if_three_fingers_already_do_settings">Androidの3本指スクリーンショットなどと干渉する場合は、ボタンを選んでください。ボタンは指で好きな場所に動かせます。</string>
     <string name="open_it_with">メニューの開き方</string>
@@ -555,6 +591,24 @@
     <string name="try_again_report">もう一度試す</string>
     <string name="upgrading_the_container">コンテナを更新しています</string>
     <string name="harmonyos_system_files_are_being">HarmonyOSのシステムファイルを、Droidmony %1$sに合わせて更新しています。アプリとデータはそのまま残ります。\n\n完了すると、HarmonyOSが自動で起動します。</string>
+    <string name="programs_and_steps">プログラム %1$s · 段階 %2$s/%3$s</string>
+    <string name="seconds_cpu_memory">%1$s秒   CPU %2$s%%   %3$s</string>
+    <string name="the_container_will_be_upgraded">コンテナを更新します</string>
+    <string name="upgrade_begins_soon">HarmonyOSのシステムファイルを、Droidmony %1$sに合わせて更新します。アプリとデータはそのまま残ります。\n\nキャンセルした場合、HarmonyOSは起動しません。次に起動するときに、もう一度確認します。</string>
+    <string name="tap_the_screen_to_cancel">画面をタップするとキャンセルします</string>
+    <plurals name="begins_in_seconds">
+        <item quantity="other">あと%1$s秒で始まります</item>
+    </plurals>
+    <string name="harmonyos_could_not_be_started">HarmonyOSを起動できませんでした</string>
+    <string name="the_gpu_cannot_be_used">GPUドライバがスマホのGPUに対応していないため、HarmonyOSの画面を表示できません。新しいDroidmonyで対応することがあります。</string>
+    <string name="the_gpu_driver_does_not">Droidmonyに入っているGPUドライバは、%1$sのGPUに対応していません。</string>
+    <string name="a_needed_program_keeps_ending">起動に必要なHarmonyOSのプログラムが異常終了したため、起動を中止しました。アプリとデータはそのまま残っています。\n\n毎回同じ結果になる場合は、コンテナの「ログ」ですべてのログを保存し、GitHubで報告してください。</string>
+    <string name="ended_with">%1$sが異常終了しました（%2$s）。</string>
+    <string name="android_ends_harmonyos_programs">AndroidがHarmonyOSのプログラムを終了させているため、起動を中止しました。Droidmonyの設定で「プロセス数の制限」を解除してから、もう一度試してください。</string>
+    <string name="was_ended_from_outside">%1$sが強制終了されました（signal 9）。</string>
+    <string name="the_first_program_did_not">HarmonyOSの最初のプログラムが、システムの起動前に終了しました。アプリとデータはそのまま残っています。</string>
+    <string name="an_error_came_up_before">HarmonyOSを起動する準備の途中でエラーが発生しました。アプリとデータはそのまま残っています。</string>
+    <string name="error_of_the_preparation">起動の準備を完了できませんでした。</string>
     <plurals name="of_files">
         <item quantity="other">%2$s / %1$s ファイル</item>
     </plurals>

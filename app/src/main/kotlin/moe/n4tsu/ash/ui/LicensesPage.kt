@@ -14,14 +14,14 @@ import moe.n4tsu.ash.R
 import droidmony.*
 import kotlinx.coroutines.*
 
-private const val SOURCE = "https://github.com/NarYuki/Droidmony"
+private const val SOURCE = Release.SOURCE
 private fun text(c: Context, f: String) = c.assets.open("licenses/$f").use { it.readBytes().decodeToString() }
 private var read: List<Parts>? = null
 private fun parts(c: Context) = read ?: Licences.read(text(c, "list.txt")).also { read = it }
 private fun droidmony() = Part("Droidmony", "", "AGPL-3.0", "NarYuki", SOURCE, "agpl-3.0.txt", "@license_droidmony")
 /** What list.txt says of a part: a text of res/values/strings.xml by its name, or as it stands. */
 private fun about(c: Context, s: String): String { if (!s.startsWith("@")) return s; val id = c.resources.getIdentifier(s.drop(1), "string", c.packageName); return if (id != 0) c.getString(id) else "" }
-private fun web(c: Context, url: String) { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: android.content.ActivityNotFoundException) {} }
+fun web(c: Context, url: String) { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: android.content.ActivityNotFoundException) {} }
 
 /** Droidmony's own licence, and everything in it that others made. */
 @Composable fun LicensesPage(back: () -> Unit, open: (String) -> Unit) { val c = LocalContext.current; val l = LocalLive.current; val s = MaterialTheme.colorScheme; val all = remember { parts(c) }

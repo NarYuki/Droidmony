@@ -177,6 +177,14 @@ object Firmware {
         save(now)
     }
 
+    /** The sums of what Droidmony has laid into a container or changed in it, by path. Where the user has a version of their own, Droidmony's is meant (`edited`); what belongs to another container is left out. */
+    fun sums(dir: File, edited: File?): Map<String, String> { val root = File(dir, "root"); val r = java.util.TreeMap<String, String>()
+        fun sum(f: File): String? { val m = MessageDigest.getInstance("SHA-256"); if (java.nio.file.Files.isSymbolicLink(f.toPath())) m.update(java.nio.file.Files.readSymbolicLink(f.toPath()).toString().toByteArray()) else if (f.isFile) f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; m.update(b, 0, k) } } else return null; return m.digest().joinToString("") { "%02x".format(it) } }
+        for (p in File(dir, "laid").readLines().filter { it.isNotEmpty() } + altered) { var f = root; if (p.split('/').dropLast(1).any { x -> f = File(f, x); java.nio.file.Files.isSymbolicLink(f.toPath()) }) continue; sum(edited?.let { File(it, p) }?.takeIf { it.isFile } ?: File(root, p))?.let { r[p] = it } }
+        File(dir, "recovery").walk().filter { it.isFile && it.name.startsWith("libmsh") }.forEach { f -> sum(f)?.let { r["recovery/" + f.relativeTo(File(dir, "recovery")).path] = it } }; return r }
+    /** The firmware's files that overlay() changes. */
+    private val altered = listOf("system/lib/ld-musl-aarch64.so.1", "vendor/etc/audio/audio_policy_config.xml", "system/etc/init/resource_schedule_service.cfg")
+
     /** The C library as the firmware has it, out of one that was changed: only our jumps lead behind its end. */
     fun pristine(d: ByteArray): ByteArray { val b = le(d); if (b.getInt(0) != 0x464c457f) throw IOException("the C library is not one"); val off = b.getLong(32).toInt(); val ph = (0 until b.getShort(56)).map { off + 56 * it }.filter { b.getInt(it) == 1 }; val end = (ph.maxOf { b.getLong(it + 16) + b.getLong(it + 40) } + 4095) and 4095L.inv()
         for (p in ph) if (b.getInt(p + 4) and 1 != 0) { val o = b.getLong(p + 8).toInt(); val va = b.getLong(p + 16); for (i in 0 until (b.getLong(p + 32) / 4).toInt()) { val x = b.getInt(o + 4 * i); if (x and 0xfc000000.toInt() == 0x14000000 && va + 4L * i + ((x shl 6 shr 6) * 4L) >= end) b.putInt(o + 4 * i, 0xd4000001.toInt()) } }; return d }

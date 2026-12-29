@@ -7,6 +7,29 @@ import kotlin.test.*
 class Tests {
 
     @Test fun settingsKeepWhatTheyDoNotKnow() { val s = Settings("a=1\nstart.auto=1\n#x=2\nb = c=d \n"); assertEquals("c=d", s["b"]); assertTrue(s.on(Settings.AUTOSTART)); s[Settings.AUTOSTART] = "0"; assertEquals("a=1\nb=c=d\n", s.toString()); s["a"] = "x\ny"; assertEquals("xy", s["a"]) }
+    private val notes = "## English\n\nA line.\n\n### Before updating\n- Switch `it` off\n\n### New\n- **One** and [two](https://x)\n- Three\n\n### Container system\n- Mesa\n\n## 日本語\n\n### 新機能\n- 一つ\n- 二つ\n### なぞ\n- x\n### コンテナのシステム\n- メサ\n"
+    @Test fun notes() { val e = Notes.read(notes, "en"); assertEquals("A line.", e.intro); assertEquals(listOf(Notes.Kind.BEFORE, Notes.Kind.NEW, Notes.Kind.SYSTEM), e.parts.map { it.first }); assertEquals(listOf("One and two", "Three"), e[Notes.Kind.NEW]); assertEquals(listOf("Switch it off"), e[Notes.Kind.BEFORE])
+        val j = Notes.read(notes.replace("\n", "\r\n"), "ja"); assertEquals("", j.intro); assertEquals(listOf("メサ"), j[Notes.Kind.SYSTEM]); assertEquals(listOf("一つ", "二つ"), j[Notes.Kind.NEW]); assertEquals("A line.", Notes.read(notes, "fr").intro)
+        val o = Notes.read("Free **text**\n\n---\n\n- a\n", "ja"); assertEquals("Free text\n\n- a", o.intro); assertTrue(o.parts.isEmpty()); assertTrue(Notes.read("", "en").empty) }
+    @Test fun releases() { fun v(s: String) = Version.of(s)!!
+        assertTrue(v("0.1.10") > v("v0.1.9")); assertEquals(v("0.1.0"), v("0.1.0 (1)")); assertNull(Version.of("v0.1")); assertNull(Version.of("0.1.0-mali.1")); val s = Release.SOURCE
+        fun one(t: String, more: String = "", page: String = "$s/releases/tag/$t") = "{\"tag_name\":\"$t\",\"html_url\":\"$page\",\"body\":\"## English\\r\\n\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"SHA256SUMS\",\"size\":1,\"browser_download_url\":\"$s/releases/download/$t/SHA256SUMS\"},{\"name\":\"droidmony-${t.drop(1)}.apk\",\"size\":11364786,\"browser_download_url\":\"$s/releases/download/$t/a.apk\"}]$more}"
+        val l = Release.newer("[${one("v0.1.1")},${one("v0.2.0")},${one("v0.1.0")},${one("v0.3.0", ",\"draft\":true")},${one("v0.4.0", ",\"prerelease\":true")},${one("v0.5.0", page = "https://example.com/")},${one("nightly")}]", v("0.1.0 (1)")); assertEquals(listOf("0.2.0", "0.1.1"), l.map { "${it.version}" }); assertEquals(11364786L, l[0].size); assertEquals("$s/releases/download/v0.2.0/a.apk", l[0].apk)
+        assertTrue(Release.newer("[]", v("0.1.0")).isEmpty()); assertFailsWith<IllegalArgumentException> { Release.newer("{\"message\":\"rate limit\"}", v("0.1.0")) } }
+    @Test fun changed() { val l = Changed.between(mapOf("a" to "1", "b" to "1", "c" to "1"), mapOf("a" to "1", "b" to "2", "d" to "1")); assertEquals("~ b\n- c\n+ d\n", Changed.write(l)); assertEquals(Changed.write(l), Changed.write(Changed.read(Changed.write(l))))
+        for ((p, a) in listOf("vendor/lib64/passthrough/vulkan.tu.so" to Changed.Area.GPU, "chip_prod/etc/init/CameraDaemon.cfg" to Changed.Area.CAMERA, "recovery/lib64/libmsh_recovery.so" to Changed.Area.RECOVERY, "system/etc/init/teecd.cfg" to Changed.Area.SECURITY, "vendor/bin/hdfload" to Changed.Area.START, "vendor/lib64/libmsh_ril.z.so" to Changed.Area.SIM, "vendor/etc/audio/audio_policy_config.xml" to Changed.Area.SOUND)) assertEquals(a, Changed.Area.of(p), p) }
+    private fun begins(vararg n: String) = n.joinToString("") { "<6>[pid=1][Init][INFO][init_common_service.c:7]ServiceStart started info $it(pid 7 uid 0)" }
+    private fun ends(n: String, how: String) = "<4>[pid=1][Init][WARNING][init_signal_handler.c:63]Child process $n(pid 5313) exit with $how\n"
+    private fun waits(vararg n: String) = n.joinToString("") { "<6>[pid=1][Init][INFO][boot_detector_init.cpp:235]bootfail ServiceLaunch name: bootevent.$it[bootfail]bootfail StartTimer serviceName x, paramName x" }
+    private fun reaches(n: String) = "<6>[pid=1][PARAM][INFO][param_service.c:195]Handle set param msgId 2 pid 9 key: bootevent.$n[pid=1][SELINUX][ERROR] Unknown class parameter_service\n"
+    @Test fun startup() { val s = Startup(); assertNull(s.load); val log = waits("samgr.ready", "wms.ready", "launcher.ready", "bms.main.bundles.ready") + begins("samgr", "render_service", "foundation") + reaches("samgr.ready") + reaches("bootanimation.ready")
+        for (c in log.chunked(37)) s.feed(c); s.feed(""); assertEquals(Load(s.load!!.part, "foundation", 3, 1, 4), s.load); assertTrue(s.load!!.part in .1f..0.3f); s.feed(ends("render_service", "signal : 11") + ends("foundation", "signal : 9") + ends("appspawn", "code : 0") + ends("rgm_engine", "code : 1").repeat(9)); assertNull(s.fault); s.feed(begins("render_service") + ends("render_service", "signal : 11")); s.feed("")
+        val f = s.fault!!; assertEquals(Fault.Kind.CRASH, f.kind); assertEquals("render_service", f.program); assertEquals("signal 11", f.how) }
+    @Test fun startupUp() { val s = Startup(); s.feed(waits("launcher.ready") + begins("render_service") + reaches("launcher.ready") + ends("render_service", "signal : 6").repeat(5)); s.feed(""); assertTrue(s.up); s.driver("TU: error: x: device (chip_id = 1, gpu_id = 2) is unsupported"); s.over(1, false, listOf("x")); assertNull(s.fault); assertEquals(.99f, s.load!!.part) }
+    @Test fun startupFaults() { fun of(x: Startup.() -> Unit) = Startup().also { it.x() }.fault
+        assertEquals(Fault.Kind.KILLED, of { feed(ends("samgr", "signal : 9").repeat(3)); feed("") }!!.kind); assertNull(of { feed(ends("samgr", "signal : 9").repeat(2)); feed("") })
+        val g = of { driver("TU: warning: clock\nTU: error: tu_device.cc:1709: device (chip_id = 44030000, gpu_id = 6830) is unsupported (VK_ERROR_INCOMPATIBLE_DRIVER)\n") }!!; assertEquals(Fault.Kind.GPU, g.kind); assertTrue("44030000" in g.lines[0]); assertNull(of { without("x") }); assertEquals(Fault.Kind.GPU, of { feed(begins("render_service")); feed(""); without("x") }!!.kind)
+        assertEquals("code 127", of { over(127, false, listOf("msh: bad root")) }!!.how); assertEquals(Fault.Kind.KILLED, of { over(137, false, emptyList()) }!!.kind); assertNull(of { over(1, true, emptyList()) }); assertEquals(Fault.Kind.CRASH, of { feed(ends("foundation", "signal : 6")); over(1, true, emptyList()) }!!.kind) }
     @Test fun serial() { val a = Identity.serial(Random(1)); assertEquals(16, a.length); assertFalse(Identity.wrong(Identity.SERIAL, a)); assertNotEquals(a, Identity.serial(Random(2))); assertTrue(Identity.wrong(Identity.SERIAL, "a b")); assertTrue(Identity.wrong("device.name", "x\ny")); assertFalse(Identity.wrong("device.name", "HUAWEI Pura 70 Pro+")) }
     @Test fun parameters() { val g = "const.hds.immersive_material_level = 1\n"; assertEquals("const.hds.immersive_material_level=0\nconst.a=2\n", Identity.first(g, Settings(), listOf("const.a" to "2", "persist.b" to "3"))); assertEquals("", Identity.first(g, Settings("glass=firmware\n"))); assertEquals("", Identity.first("", Settings()))
         assertEquals("const.product.name=My Phone\nconst.product.marketname=My Phone\nconst.product.model=ABC-1\n", Identity.first("", Settings("device.name=My Phone\ndevice.model=ABC-1\n"))) }
@@ -32,7 +55,7 @@ class Tests {
     }
     @Test fun stages() {
         assertEquals(Stage.INIT, Stage.of(listOf("init"), false, false)); assertEquals(Stage.SERVICES, Stage.of(listOf("init", "samgr"), false, false)); assertEquals(Stage.PICTURE, Stage.of(listOf("render_service"), true, false)); assertEquals(Stage.READY, Stage.of(listOf(), true, true))
-        val s = State(Stage.GRAPHICS, 77, mapOf(Stage.INIT to 1200L), Meter.Sample(119.5f, 12f, 1L shl 31, 5, 130), true); assertEquals(s, State.parse(s.toString())); assertEquals(State(), State.parse("")); assertEquals(1f, Stage.READY.part)
+        val s = State(Stage.GRAPHICS, 77, mapOf(Stage.INIT to 1200L), Meter.Sample(119.5f, 12f, 1L shl 31, 5, 130), true); assertEquals(s, State.parse(s.toString())); val u = State(Stage.SERVICES, 5, load = Load(.375f, "foundation", 90, 7, 19)); assertEquals(u, State.parse(u.toString())); assertEquals(.375f, u.part); assertEquals(1f, State(Stage.READY, load = u.load).part); assertEquals(.05f, State(Stage.INIT).part); assertEquals(State(), State.parse("")); assertEquals(1f, Stage.READY.part)
     }
     @Test fun meter() {
         val w = Meter.Power(); assertEquals(0f, w.watts(-3125, 4400, false)); assertEquals(2.2f, w.watts(-500000, 4400, false), .001f); assertTrue(w.watts(-3125, 4400, false) < 2.2f); assertEquals(-1f, w.watts(550781, 4400, true)); assertEquals(.01375f, w.watts(-3125, 4400, false), .0001f)
@@ -66,11 +89,37 @@ class Tests {
 
     @Test fun threeFingers() {
         fun run(w: Int, h: Int, from: Pair<Float, Float>, by: Pair<Float, Float>, n: Int = 3): Pair<Int, Boolean> { val s = Swipe(1f); var opened = 0; fun p(k: Int, i: Int) = (from.first + 60 * i * (if (w > h) 0 else 1) + by.first * k / 10) to (from.second + 60 * i * (if (w > h) 1 else 0) + by.second * k / 10)
-            for (c in 1..n) s.see(FloatArray(c) { p(0, it).first }, FloatArray(c) { p(0, it).second }, w, h, true, false); for (k in 1..10) if (s.see(FloatArray(n) { p(k, it).first }, FloatArray(n) { p(k, it).second }, w, h, false, false)) opened++
+            for (c in 1..n) s.see(FloatArray(c) { p(0, it).first }, FloatArray(c) { p(0, it).second }, w, h, true, false); for (k in 1..10) if (s.see(FloatArray(n) { p(k, it).first }, FloatArray(n) { p(k, it).second }, w, h, false, false) == Swipe.Turn.OPEN) opened++
             val t = s.taken; s.see(FloatArray(1), FloatArray(1), w, h, false, true); assertFalse(s.taken); return opened to t }
         assertEquals(1 to true, run(400, 900, 80f to 60f, 0f to 200f)); assertEquals(0 to false, run(400, 900, 80f to 600f, 0f to 200f)) // from the middle: HarmonyOS' own
         assertEquals(0 to false, run(400, 900, 80f to 300f, 0f to -200f)); assertEquals(0 to false, run(400, 900, 80f to 60f, 200f to 20f)); assertEquals(0 to false, run(400, 900, 80f to 60f, 0f to 200f, 2)); assertEquals(0 to false, run(400, 900, 80f to 60f, 0f to 200f, 4))
         assertEquals(1 to true, run(900, 400, 40f to 80f, 200f to 0f)); assertEquals(0 to false, run(900, 400, 700f to 80f, -200f to 0f)); assertEquals(0 to false, run(900, 400, 40f to 80f, 0f to 200f)) // on its side: from the left only
+    }
+
+    /** What HarmonyOS gets of three fingers: nothing until it is clear that they are not for the menu. */
+    @Test fun threeFingersHeld() { val P = Swipe.Turn.PASS; val T = Swipe.Turn.TAKE; val H = Swipe.Turn.HOLD; val O = Swipe.Turn.OPEN; val B = Swipe.Turn.BACK; val W = Swipe.Turn.WAIT; val G = Swipe.Turn.GIVE
+        class Hand { val s = Swipe(1f); fun at(n: Int, dy: Float, dx: Float = 0f, fresh: Boolean = false, lifted: Boolean = false, top: Float = 60f) = s.see(FloatArray(n) { 80f + 60 * it + dx }, FloatArray(n) { top + dy }, 400, 900, fresh, lifted)
+            fun down(top: Float = 60f) = (1..3).map { at(it, 0f, fresh = true, top = top) } }
+        var h = Hand(); assertEquals(listOf(W, W, T), h.down()); assertFalse(h.s.given); assertEquals(listOf(H, H, O, H), listOf(5f, 25f, 45f, 90f).map { h.at(3, it) }); assertEquals(listOf(H, H), listOf(h.at(3, 90f, fresh = true), h.at(1, 90f, fresh = true, lifted = true))); assertEquals(W, h.at(1, 0f, fresh = true))
+        h = Hand(); assertEquals(listOf(P, P, P), h.down(500f)); assertEquals(P, h.at(3, 60f, top = 500f)) // below: HarmonyOS' own from the start
+        h = Hand(); h.down(); assertEquals(listOf(H, B, P), listOf(-8f, -20f, -60f).map { h.at(3, it) }); h = Hand(); h.down(); assertEquals(listOf(H, B, P), listOf(10f, 30f, 60f).map { h.at(3, 0f, it) })
+        h = Hand(); h.down(); assertEquals(B, h.at(4, 0f, fresh = true)); assertEquals(listOf(P, P, P, P), listOf(h.at(4, 60f), h.at(4, 60f, fresh = true), h.at(3, 60f), h.at(3, 60f, fresh = true))); h = Hand(); h.down(); assertEquals(B, h.at(3, 0f, fresh = true)); assertEquals(P, h.at(2, 0f, fresh = true)); assertEquals(P, h.at(1, 0f, fresh = true, lifted = true)) // a fourth; a tap
+        h = Hand(); h.down(); assertTrue(h.s.still()); assertEquals(P, h.at(3, 10f)); assertEquals(O, h.at(3, 45f)); h = Hand(); h.down(); h.at(3, 10f); assertFalse(h.s.still()); assertEquals(O, h.at(3, 45f)) // resting, then swiped after all; a slow swipe
+        h = Hand(); assertEquals(listOf(W, W, G, P), listOf(h.at(1, 0f, fresh = true), h.at(1, 5f), h.at(1, 10f), h.at(1, 60f))); assertFalse(h.s.late()); assertEquals(P, h.at(1, 60f, fresh = true, lifted = true)) // one finger scrolls
+        h = Hand(); assertEquals(listOf(W, G, W), listOf(h.at(1, 0f, fresh = true), h.at(1, 0f, fresh = true, lifted = true), h.at(1, 0f, fresh = true))); assertTrue(h.s.late()); assertTrue(h.s.given); assertEquals(P, h.at(1, 60f)) // a tap; one that stays
+        h = Hand(); assertEquals(listOf(W, W, W, G, P), listOf(h.at(1, 0f, fresh = true), h.at(2, 0f, fresh = true), h.at(2, 20f), h.at(2, 30f), h.at(3, 30f, top = 500f, fresh = true))) // two fingers
+        h = Hand(); h.at(1, 0f, fresh = true); assertTrue(h.s.late()); assertEquals(listOf(P, T, O), listOf(h.at(2, 0f, fresh = true), h.at(3, 0f, fresh = true), h.at(3, 45f))); assertTrue(h.s.given) // slowly put down: HarmonyOS has them already
+    }
+
+    @Test fun rate() { val r = Rate(); fun pic(t: Long, n: Int) = (t shl 20) or (n.toLong() and 0xfffff)
+        assertFalse(r.ask(0, 5_000_000)); var n = 0xffff0; var t = 9_000_000L; var last = 0L; for (k in 1..200) { t += 8333; n++; last = pic(t, n); if (k % 12 == 0 || k % 25 == 0) r.ask(last, t + 3000) }; assertEquals(120, r.fps) // however unevenly it is asked, and over the end of the count
+        assertFalse(r.ask(last, t + 200_000)); assertEquals(120, r.fps); assertTrue(r.ask(last, t + 301_000)); assertEquals(0, r.fps); assertFalse(r.ask(last, t + 400_000)) // it stands
+        t += 2_000_000; for (k in 1..30) { t += 33333; n++; if (k % 3 == 0) r.ask(pic(t, n), t) }; assertEquals(30, r.fps) }
+
+    @Test fun pane() {
+        val f = Pane.first(800f, 360f, true); assertEquals(Pane(8f, 172f, 784f, 180f), f); assertEquals(f, Pane.read("", 800f, 360f, true)); assertEquals(f, Pane.read("1 2 x 4", 800f, 360f, true)); assertEquals(f, Pane.read(f.toString(), 800f, 360f, true))
+        assertEquals(Pane(300f, 172f, 492f, 180f), f.pull(Pane.LEFT, 292f, 50f, 800f, 360f, true)); assertEquals(Pane(8f, 172f, 300f, 130f), f.pull(Pane.RIGHT or Pane.BOTTOM, -900f, -900f, 800f, 360f, true)); assertEquals(Pane(0f, 0f, 792f, 352f), f.pull(Pane.LEFT or Pane.TOP, -900f, -900f, 800f, 360f, true))
+        assertEquals(Pane(16f, 0f, 784f, 180f), f.move(50f, -500f, 800f, 360f)); assertEquals(Pane(0f, 0f, 360f, 180f), Pane.read(f.toString(), 360f, 180f, false)) // on a smaller screen
     }
 
     @Test fun board() {

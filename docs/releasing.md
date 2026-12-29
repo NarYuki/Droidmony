@@ -13,10 +13,43 @@
 - The owner of the repository has pushed the tag, and the repository is public.
 - The tag is the same as `versionName`, and its commit is in `main`.
 - `versionCode` is larger than in every earlier release, or Android would refuse the update.
-- `docs/notes/VERSION.md` exists, and there is no release of this version yet.
+- `docs/notes/VERSION.md` exists and has the form below, and there is no release of this version yet.
 - The key is stored on GitHub, and the owner's approval is required (environment `release`).
 
 Started by hand (Actions › Release › Run workflow) it only builds.
+
+**What is written about a release.** `docs/notes/VERSION.md` becomes the text on GitHub's page, and the app shows it, in the user's language, to everybody who has an older version: in a notification and when the app is opened. So it has a fixed form, which `python3 tools/notes.py docs/notes/VERSION.md` checks:
+
+```markdown
+## English
+
+One line that says what the release is about, 240 characters at most.
+
+### Before updating
+- What the user has to know or do first
+
+### New
+- What can be done now
+
+### Fixed
+- What went wrong and no longer does
+
+### Container system
+- What the upgrade changes in existing containers: drivers, services, runtime
+
+### Known issues
+- What does not work yet
+
+## 日本語
+…
+## 简体中文
+…
+```
+
+- All three languages, in this order, with the same headings and the same number of entries.
+- Headings that are not needed are left out. The others keep this order. In Japanese they are 更新の前に, 新機能, 修正, コンテナのシステム, 既知の問題; in Chinese 更新之前, 新功能, 修复, 容器系统, 已知问题.
+- One entry is one line. `code`, **bold** and links may be used; pictures, tables and HTML not.
+- "Container system" is also shown under "About this container" › "Upgrades", when an upgrade is tapped.
 
 **The key.** Lost, no phone with Droidmony can ever be updated again; in other hands, anybody can make updates. So it lies outside of this repository, with a copy in another place. `local.env` names it for builds on the computer. For GitHub, `sh tools/secrets.sh` stores it once as the secrets `DROIDMONY_KEY` and `DROIDMONY_KEY_PASS`. Only the job that signs sees them. `tools/key.sha256` is its certificate, and `tools/sign.sh` refuses any other.
 

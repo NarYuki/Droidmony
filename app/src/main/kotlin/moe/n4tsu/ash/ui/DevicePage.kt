@@ -37,9 +37,9 @@ import kotlinx.coroutines.*
             DropdownMenuItem({ Text(t(R.string.delete_device)) }, { menu = false; gone = true }, leadingIcon = { Sign(R.drawable.ic_delete) }, enabled = users.isEmpty() && g == Stage.OFF) }
     }) { p -> Column(p) {
         Surface(Modifier.fillMaxWidth(), RoundedCornerShape(36.dp), if (g == Stage.OFF) MaterialTheme.colorScheme.surfaceBright else MaterialTheme.colorScheme.primaryContainer) { Column(Modifier.padding(24.dp), Arrangement.spacedBy(20.dp)) {
-            val up = s?.took?.get(Stage.READY); Head(l.t(g.text), if (g == Stage.READY && up != null) t(R.string.started_in_s, up / 1000) else if (g == Stage.OFF) (if (d.base == null) t(R.string.has_its_own_system_files) else t(R.string.shares_the_system_of, l.device(d.base!!)?.name)) else "${(g.part * 100).toInt()}%", { Shot(d, g != Stage.OFF) })
-            AnimatedVisibility(g.busy) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { StageBar(g); Steps(g, s) } }
-            AnimatedVisibility(g == Stage.STOPPING) { StageBar(g) }
+            val up = s?.took?.get(Stage.READY); Head(l.t(g.text), if (g == Stage.READY && up != null) t(R.string.started_in_s, up / 1000) else if (g == Stage.OFF) (if (d.base == null) t(R.string.has_its_own_system_files) else t(R.string.shares_the_system_of, l.device(d.base!!)?.name)) else listOfNotNull("${(part(g, s) * 100).toInt()}%", s?.load?.program?.takeIf { g.busy && it.isNotEmpty() }).joinToString(" · "), { Shot(d, g != Stage.OFF) })
+            AnimatedVisibility(g.busy) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { StageBar(g, s); Steps(g, s) } }
+            AnimatedVisibility(g == Stage.STOPPING) { StageBar(g, s) }
             PowerButtons(d, power, true) } }
         for (j in Installer.jobs.filter { it.device == d.id && !(it.big && it.done) }) key(j.number) { JobCard(j) { go("job/${j.number}") } }
         val m = s?.meter; val sim = d.conf["sim.0.type"]

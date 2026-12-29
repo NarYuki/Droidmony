@@ -311,7 +311,7 @@
     <string name="preparing_files">Preparing files</string>
     <string name="starting_init">Starting init</string>
     <string name="starting_services">Starting services</string>
-    <string name="starting_graphics">Starting graphics</string>
+    <string name="starting_graphics">Starting the GPU</string>
     <string name="first_picture">First picture</string>
     <string name="running">Running</string>
     <string name="switching_off">Switching off</string>
@@ -364,6 +364,31 @@
     <string name="package_it">Package</string>
     <string name="upgrades">Upgrades</string>
     <string name="there_has_been_no_upgrade">There has been no upgrade since it was made.</string>
+    <string name="upgrade_details">What the upgrade changed</string>
+    <string name="what_has_changed">What has changed</string>
+    <string name="changed_system_files">Changed system files</string>
+    <string name="apps_data_and_settings_were">Apps, data and settings were not changed.</string>
+    <string name="no_list_of_files">No list of changed files</string>
+    <string name="which_files_an_upgrade_changes">The files an upgrade changes are recorded from Droidmony 0.1.1 on.</string>
+    <string name="no_file_has_changed">No system file was changed</string>
+    <!-- %1$s: name of a file -->
+    <string name="file_added">Added: %1$s</string>
+    <!-- %1$s: name of a file -->
+    <string name="file_changed">Changed: %1$s</string>
+    <!-- %1$s: name of a file -->
+    <string name="file_removed">Removed: %1$s</string>
+    <string name="area_gpu">GPU driver</string>
+    <string name="area_screen">Display</string>
+    <string name="area_sound">Sound</string>
+    <string name="area_video">Video playback</string>
+    <string name="area_camera">Camera</string>
+    <string name="area_wifi">Wi-Fi</string>
+    <string name="area_sim">SIM and mobile network</string>
+    <string name="area_security">Security chip and unlocking</string>
+    <string name="area_mouse">Mouse and touchpad</string>
+    <string name="area_library">C library</string>
+    <string name="area_start">Startup and services</string>
+    <string name="area_recovery">Recovery</string>
 
     <!-- ==== Apps of a container ==== -->
 
@@ -536,6 +561,23 @@
     <!-- %1$s: version of Droidmony -->
     <string name="version_settings">Version %1$s</string>
     <string name="start_the_last_container_with">Start the last container with the app</string>
+    <string name="update_droidmony">Updates of Droidmony</string>
+    <string name="check_for_updates">Check for updates</string>
+    <string name="asking_github">Asking GitHub</string>
+    <string name="this_is_the_newest_version">The newest version is installed</string>
+    <string name="github_could_not_be_reached">GitHub could not be reached</string>
+    <string name="check_when_the_app_starts">Check when the app starts</string>
+    <string name="see_what_is_new">See what is new</string>
+    <!-- %1$s: version of Droidmony -->
+    <string name="droidmony_is_available">Droidmony %1$s is available</string>
+    <!-- Headings of a release's text -->
+    <string name="before_updating">Before updating</string>
+    <string name="new_in_it">New</string>
+    <string name="fixed_in_it">Fixed</string>
+    <string name="container_system">Container system</string>
+    <string name="known_issues">Known issues</string>
+    <!-- Name of the kind of notification, in Android's settings -->
+    <string name="updates_of_droidmony">Updates of Droidmony</string>
     <string name="menu_over_harmonyos">Menu over HarmonyOS</string>
     <string name="if_three_fingers_already_do_settings">If three fingers already do something else in Android, choose the button. It can be dragged anywhere on the screen.</string>
     <string name="open_it_with">Open it with</string>
@@ -598,6 +640,32 @@
     <string name="upgrading_the_container">Upgrading the container</string>
     <!-- %1$s: version of Droidmony -->
     <string name="harmonyos_system_files_are_being">HarmonyOS\' system files are being brought up to Droidmony %1$s. Apps and data stay as they are.\n\nHarmonyOS starts by itself afterwards.</string>
+    <!-- %1$s: programs started so far; %2$s: milestones reached; %3$s: milestones in all -->
+    <string name="programs_and_steps">Programs %1$s · Steps %2$s/%3$s</string>
+    <!-- %1$s: seconds since the start; %2$s: load of the processor; %3$s: memory in use, like 1.2 GB -->
+    <string name="seconds_cpu_memory">%1$s s   CPU %2$s%%   %3$s</string>
+    <string name="the_container_will_be_upgraded">The container will be upgraded</string>
+    <!-- %1$s: version of Droidmony -->
+    <string name="upgrade_begins_soon">HarmonyOS\' system files will be brought up to Droidmony %1$s. Apps and data stay as they are.\n\nIf you cancel, HarmonyOS does not start. You are asked again at the next start.</string>
+    <string name="tap_the_screen_to_cancel">Tap the screen to cancel</string>
+    <!-- %1$s: seconds -->
+    <plurals name="begins_in_seconds">
+        <item quantity="one">Begins in %1$s second</item>
+        <item quantity="other">Begins in %1$s seconds</item>
+    </plurals>
+    <string name="harmonyos_could_not_be_started">HarmonyOS could not be started</string>
+    <string name="the_gpu_cannot_be_used">HarmonyOS cannot draw its screen, because the GPU driver does not support the GPU of the phone. A newer Droidmony may support it.</string>
+    <!-- %1$s: maker and name of the chip -->
+    <string name="the_gpu_driver_does_not">The GPU driver in Droidmony does not support the GPU of the %1$s.</string>
+    <string name="a_needed_program_keeps_ending">A program that HarmonyOS needs to start has crashed, so the start was stopped. Apps and data are still there.\n\nIf it happens every time, save all logs on the container\'s “Logs” page and report it on GitHub.</string>
+    <!-- %1$s: name of a program; %2$s: how it ended, like signal 11 -->
+    <string name="ended_with">%1$s ended unexpectedly (%2$s).</string>
+    <string name="android_ends_harmonyos_programs">Android keeps ending HarmonyOS\' programs, so the start was stopped. Lift the “Limit on processes” in Droidmony\'s settings, then try again.</string>
+    <!-- %1$s: name of a program -->
+    <string name="was_ended_from_outside">%1$s was forced to end (signal 9).</string>
+    <string name="the_first_program_did_not">HarmonyOS\' first program ended before the system was running. Apps and data are still there.</string>
+    <string name="an_error_came_up_before">An error came up while the start of HarmonyOS was being prepared. Apps and data are still there.</string>
+    <string name="error_of_the_preparation">The preparation could not be finished.</string>
     <!-- %1$s: files in all; %2$s: files done -->
     <plurals name="of_files">
         <item quantity="one">%2$s of %1$s file</item>
