@@ -53,9 +53,11 @@ object Limits {
 
     /** What Android calls the processor; Huawei's HarmonyOS 4.2 leaves SOC_MODEL unknown and names it in HARDWARE (kirin990, kirin9000). */
     val chip: String = listOf(Build.SOC_MANUFACTURER.replace("QTI", "Qualcomm"), Build.SOC_MODEL).filter { it.isNotBlank() && it != Build.UNKNOWN }.joinToString(" ").ifEmpty { listOf(Build.HARDWARE, Build.BOARD).firstOrNull { it.isNotBlank() && it != Build.UNKNOWN } ?: "" }
-    /** An Adreno (Turnip), Mali (PanVK), or any Android Vulkan 1.2+ GPU (e.g. Pixel 10 PowerVR via Android Vulkan bridge). */
-    val gpu = java.io.File("/dev/mali0").exists() || Build.SOC_MANUFACTURER.let { it.equals("QTI", true) || it.equals("Qualcomm", true) } || java.io.File("/dev/kgsl-3d0").exists() || java.io.File("/dev/dri/renderD128").exists() || java.io.File("/dev/pvr_sync").exists() || property("ro.hardware.vulkan").isNotEmpty()
-    fun gpu(c: Context): Boolean = gpu || c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x402000)
+    /** An Adreno or a Mali, whose kernel drivers Mesa drives: /dev/kgsl-3d0 and /dev/mali0. */
+    private val direct = java.io.File("/dev/mali0").exists() || Build.SOC_MANUFACTURER.let { it.equals("QTI", true) || it.equals("Qualcomm", true) } || java.io.File("/dev/kgsl-3d0").exists()
+    /** Any other GPU (the PowerVR of the Tensor G5) draws through Android's own driver, which has to know Vulkan 1.2; what Android says of itself decides, as every phone has some Vulkan driver. */
+    fun gpu(c: Context): Boolean = direct || c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_2)
+    private const val VULKAN_1_2 = 1 shl 22 or (2 shl 12)
     val kernel: String = android.system.Os.uname().release
     /** Linux 4.19: the runtime puts programs at fixed places with MAP_FIXED_NOREPLACE (4.17), and learns of a dead process by pidfd_open, which Qualcomm's 4.19 has. */
     val kernelGood = kernel.split('.', '-').mapNotNull { it.toIntOrNull() }.let { it.size > 1 && (it[0] > 4 || it[0] == 4 && it[1] >= 19) }
