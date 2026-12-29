@@ -28,7 +28,7 @@ void*operator new(size_t n){ extern void*malloc_(size_t)__asm__("malloc"); void*
 static bool put(int s,const DMsg&m,size_t n,int fd,int how=0x4000){ iovec v={(void*)&m,n}; struct{ u64 len; int level,type; int fd,pad; }c={20,1,1,fd,0}; msghdr h; memset(&h,0,sizeof h); h.iov=&v; h.iovlen=1; if(fd>=0){ h.control=&c; h.controllen=sizeof c; } return sendmsg(s,&h,how)==(ssize_t)n; }
 static int get(int s,DMsg&m,int*fds,int cap){ iovec v={&m,sizeof m}; alignas(8) u8 c[128]; msghdr h; memset(&h,0,sizeof h); h.iov=&v; h.iovlen=1; h.control=c; h.controllen=sizeof c; ssize_t r=recvmsg(s,&h,0x40000000); if(r<(ssize_t)D_HEAD)return -1; int n=0; if(h.controllen>=16){ u64 len; memcpy(&len,c,8); int k=(int)(len-16)/4; for(int i=0;i<k;i++){ int f; memcpy(&f,c+16+4*i,4); if(n<cap)fds[n++]=f; else close(f); } } return n; }
 // ---- the screen ----
-static SC*root,*sc[D_MAXL]; static u64 onsc[D_MAXL]; static bool shown[D_MAXL]; static Lk sl; static int W,H,HZ=120,DPI=400; static int comp=-1; static u64 last_done,frames,pulse; /* pulse: when the last picture came and which it was, in one number (Rate.kt) */ static bool visible; static Lk cl;
+static SC*root,*sc[D_MAXL]; static Win*cur_win; static u64 onsc[D_MAXL]; static bool shown[D_MAXL]; static Lk sl; static int W,H,HZ=120,DPI=400; static int comp=-1; static u64 last_done,frames,pulse; /* pulse: when the last picture came and which it was, in one number (Rate.kt) */ static bool visible; static Lk cl;
 static void tell(u32 type,u64 seq){ cl.lock(); if(comp>=0){ DMsg m; memset(&m,0,D_HEAD); m.type=type; m.seq=seq; put(comp,m,D_HEAD,-1,type==D_VSYNC?0x4040:0x4000); } cl.unlock(); } // a beat that finds no room is dropped, nothing may wait behind it
 // What the panel shows (its layers with their buffers) can be held, to make a small picture of it: when HarmonyOS' screen is left, sent to sleep or switched off. Nothing of it runs for each picture but the copy of the list.
 // Android 14 on: a picture whose white is brighter than an ordinary white
@@ -81,6 +81,16 @@ static void show(DMsg&m,int*fds,int nf){ for(int i=0;i<nf;i++){ pollfd q={fds[i]
 // A new surface shows at once what the last one showed: HarmonyOS itself draws again only when something changes.
 static void again(){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_setCrop(t,root,viewport.place({0,0,W,H}));
   for(u32 i=0;i<now_n;i++)layer(t,i,now_l[i],nullptr);
+  ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); }
+// Same surface, new size/rotation: move existing layers without re-binding buffers or leaking pins.
+static void refit(){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_setCrop(t,root,viewport.place({0,0,W,H}));
+  for(u32 i=0;i<now_n;i++){
+    if(!shown[i]||!sc[i])continue;
+    const DLayer&d=now_l[i]; ARect dst=viewport.place({d.dst[0],d.dst[1],d.dst[0]+d.dst[2],d.dst[1]+d.dst[3]});
+    if(dst.l>=dst.r||dst.t>=dst.b){ ASurfaceTransaction_setVisibility(t,sc[i],0); shown[i]=false; continue; }
+    if(d.flags&1){ ARect bounds={0,0,dst.r-dst.l,dst.b-dst.t}; ASurfaceTransaction_setGeometry(t,sc[i],bounds,dst,0); ASurfaceTransaction_setCrop(t,sc[i],bounds); }
+    else { ARect src={d.crop[0],d.crop[1],d.crop[0]+d.crop[2],d.crop[1]+d.crop[3]}; ASurfaceTransaction_setGeometry(t,sc[i],src,dst,viewport.turned(d.flags>>2&3)); }
+  }
   ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); }
 static bool unseen; // while HarmonyOS starts it is told to draw, slowly, though no surface is there: without the beat its start stands still at the first picture
 static void beat(u64 t,void*c){ AChoreographer_postFrameCallback64(c,beat,c); u64 d=t-beat_at; if(d>4000000&&d<45000000)__atomic_store_n(&beat_len,d,__ATOMIC_RELAXED); __atomic_store_n(&beat_at,t,__ATOMIC_RELAXED); static u32 turn; u32 per=(u32)((1000000000+beat_len/2)/beat_len),slow=visible?(u32)pace:30,every=slow&&per>slow?per/slow:1; if((visible||unseen)&&++turn%every==0)tell(D_VSYNC,t); }
@@ -136,10 +146,20 @@ J void Java_moe_n4tsu_ash_Main_unseen(void*,void*,bool on){ unseen=on; }
 J long Java_moe_n4tsu_ash_Main_frames(void*,void*){ return (long)frames; }
 J long Java_moe_n4tsu_ash_Main_pulse(void*,void*){ return (long)__atomic_load_n(&pulse,__ATOMIC_RELAXED); }
 J void Java_moe_n4tsu_ash_Main_surface(void*env,void*,void*surface,int w,int h,int hz,int dpi,int panelW,int panelH,int rotation){
-  sl.lock(); visible=false; if(root){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_reparent(t,root,nullptr); ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); for(int i=0;i<D_MAXL;i++){ if(sc[i])ASurfaceControl_release(sc[i]); sc[i]=nullptr; if(onsc[i])buf_drop(onsc[i],1,false); onsc[i]=0; shown[i]=false; over[i]=0; } ASurfaceControl_release(root); root=nullptr; }
-  if(surface&&w>0&&h>0&&panelW>0&&panelH>0){
-    Win*n=ANativeWindow_fromSurface(env,surface);
-    if(n){ root=ASurfaceControl_createFromWindow(n,"msh"); if(root)for(auto&s:sc)s=ASurfaceControl_create(root,"msh layer"); ANativeWindow_release(n); }
+  sl.lock();
+  Win*n=(surface&&w>0&&h>0&&panelW>0&&panelH>0)?ANativeWindow_fromSurface(env,surface):nullptr;
+  if(n&&n==cur_win&&root){
+    ANativeWindow_release(n);
+    if(!W){ W=panelW; H=panelH; HZ=hz; DPI=dpi; }
+    viewport.fit(W,H,w,h,rotation); pace=hz; visible=true; refit();
+    LOG("surface refit %dx%d %d Hz, panel %dx%d rotation %d",w,h,hz,W,H,rotation);
+    sl.unlock(); return;
+  }
+  visible=false; if(root){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_reparent(t,root,nullptr); ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); for(int i=0;i<D_MAXL;i++){ if(sc[i])ASurfaceControl_release(sc[i]); sc[i]=nullptr; if(onsc[i])buf_drop(onsc[i],1,false); onsc[i]=0; shown[i]=false; over[i]=0; } ASurfaceControl_release(root); root=nullptr; }
+  if(cur_win){ ANativeWindow_release(cur_win); cur_win=nullptr; }
+  if(n){
+    root=ASurfaceControl_createFromWindow(n,"msh"); if(root)for(auto&s:sc)s=ASurfaceControl_create(root,"msh layer");
+    if(root)cur_win=n; else ANativeWindow_release(n);
     if(!W){ W=panelW; H=panelH; HZ=hz; DPI=dpi; }
     viewport.fit(W,H,w,h,rotation); pace=hz; visible=root!=nullptr; if(root)again();
     LOG("surface %dx%d %d Hz, panel %dx%d rotation %d",w,h,hz,W,H,rotation);
