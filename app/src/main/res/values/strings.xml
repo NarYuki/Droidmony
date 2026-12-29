@@ -620,6 +620,7 @@
     <string name="license_openharmony_drivers_interface">How HarmonyOS calls its drivers, with the headers of the audio driver</string>
     <string name="license_openharmony_hdf_core">The frame of the drivers and the tool that writes their calls</string>
     <string name="license_openharmony_c_utils_hilog">Headers</string>
+    <string name="license_openharmony_multimodalinput">The settings for how fast the pointer moves. Changed for Droidmony</string>
     <string name="license_bounds_checking_function">Headers</string>
     <string name="license_llvm_libc_compiler_rt">The C++ library and what the compiler adds</string>
     <string name="license_libstdc">The C++ library Mesa is built with</string>

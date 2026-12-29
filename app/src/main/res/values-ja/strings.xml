@@ -573,6 +573,7 @@
     <string name="license_openharmony_drivers_interface">HarmonyOSがドライバを呼び出す方法の定義です。音声ドライバのヘッダーも使っています。</string>
     <string name="license_openharmony_hdf_core">HarmonyOSのドライバの土台です。ドライバを呼び出すコードの生成ツールも使っています。</string>
     <string name="license_openharmony_c_utils_hilog">HarmonyOS用の部品をビルドするときに、ヘッダーを使っています。</string>
+    <string name="license_openharmony_multimodalinput">マウスやタッチパッドの動きの速さを決める設定です。Droidmony用に変更して使っています。</string>
     <string name="license_bounds_checking_function">HarmonyOS用の部品をビルドするときに、ヘッダーを使っています。</string>
     <string name="license_llvm_libc_compiler_rt">C++の標準ライブラリと、コンパイラが使う補助ライブラリです。</string>
     <string name="license_libstdc">Mesaのビルドに使っているC++の標準ライブラリです。</string>

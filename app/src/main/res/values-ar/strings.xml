@@ -562,6 +562,7 @@
     <string name="license_openharmony_drivers_interface">كيفية استدعاء HarmonyOS لتعريفاته، مع ترويسات تعريف الصوت</string>
     <string name="license_openharmony_hdf_core">إطار التعريفات والأداة التي تكتب استدعاءاتها</string>
     <string name="license_openharmony_c_utils_hilog">ترويسات</string>
+    <string name="license_openharmony_multimodalinput">إعدادات سرعة حركة المؤشر، معدّلة لصالح Droidmony</string>
     <string name="license_bounds_checking_function">ترويسات</string>
     <string name="license_llvm_libc_compiler_rt">مكتبة ++C وما يضيفه المصرّف</string>
     <string name="license_libstdc">مكتبة ++C التي بُنيت عليها Mesa</string>

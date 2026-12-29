@@ -10,6 +10,7 @@ OpenHarmony Drivers Peripheral||Apache-2.0|Huawei Device Co., Ltd.|https://githu
 OpenHarmony Drivers Interface||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_interface|apache-2.0.txt|@license_openharmony_drivers_interface
 OpenHarmony HDF Core||BSD-3-Clause, Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_hdf_core|bsd-3-hdf.txt|@license_openharmony_hdf_core
 OpenHarmony C Utils, HiLog, User Auth Framework||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony|apache-2.0.txt|@license_openharmony_c_utils_hilog
+OpenHarmony Multimodal Input||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/multimodalinput_input|apache-2.0.txt|@license_openharmony_multimodalinput
 Bounds Checking Function||MulanPSL-2.0|Huawei Technologies Co., Ltd.|https://github.com/openharmony/third_party_bounds_checking_function|mulanpsl-2.0.txt|@license_bounds_checking_function
 LLVM libc++, compiler-rt|15.0.7, NDK r29|Apache-2.0 WITH LLVM-exception|LLVM Project contributors|https://llvm.org|apache-2.0-llvm.txt|@license_llvm_libc_compiler_rt
 libstdc++||GPL-3.0 WITH GCC-exception-3.1|Free Software Foundation, Inc.|https://gcc.gnu.org/onlinedocs/libstdc++/|gpl-3.0-gcc-exception.txt|@license_libstdc
