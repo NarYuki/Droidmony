@@ -1,6 +1,6 @@
 # Which Mali GPUs can run it
 
-**The Immortalis-G925 works: tested by [adamk324](https://github.com/adamk324) on their own Xiaomi 15T Pro.** It is the only Mali phone tried so far (state 2026-12-28). The others below are expectations, not promises. If you try one, please report it, whether it works or not.
+**[adamk324](https://github.com/adamk324) tested the Immortalis-G925 on a Xiaomi 15T Pro.** A Pixel 9 Pro with a Mali-G715 has also reached the setup guide. If you try another phone, please report how far it gets.
 
 ![HarmonyOS 7 on the Xiaomi 15T Pro: setup guide, home screen, editing it, a panel over it, settings](mali-g925.jpg)
 
@@ -13,6 +13,9 @@ To find your GPU: Android's settings name the chip under "About phone", and Droi
 | GPU | Phone | What works | Not tried yet |
 |---|---|---|---|
 | **Immortalis-G925 MC12** | **Xiaomi 15T Pro**, Dimensity 9400+, 12 GB, Android 17, kernel 6.6 | Start, setup guide, lock screen, home screen, settings, sound of the start | Browser, camera, films, a long run |
+| **Mali-G715 MC7** | **Pixel 9 Pro**, Tensor G4, Android 17, kernel 6.1, kbase 1.38 | Start and pages of the setup guide (Pura 70 Pro+ 7.0.0.107 SP8) | Home screen, apps, a long run |
+
+On this Pixel, PanVK times out on the second command stream when three share a queue group. Droidmony asks PanVK for a group per stream on Tensor G4. This also turns off incremental rendering, so a scene that fills the tiler heap may still fail. See [panvk-kbase-android #46](https://github.com/zenithblue-oss/panvk-kbase-android/issues/46).
 
 ## May work, by phone
 

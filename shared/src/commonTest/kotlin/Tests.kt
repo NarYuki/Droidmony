@@ -6,6 +6,15 @@ import kotlin.test.*
 
 class Tests {
 
+    @Test fun graphics() {
+        assertEquals(mapOf("PANVK_KBASE_TILER_IR" to "0"), Graphics.environment("Tensor G4", true) { error("not an Adreno") })
+        assertTrue(Graphics.environment("Tensor G4", false) { -1 }.isEmpty())
+        assertTrue(Graphics.environment("Tensor G3", true) { -1 }.isEmpty())
+        assertTrue(Graphics.environment("unknown", false) { -1 }.isEmpty())
+        assertTrue(Graphics.environment("SM8550", false) { 0 }.isEmpty())
+        assertEquals(mapOf("FD_DEV_FEATURES" to "enable_tp_ubwc_flag_hint=1"), Graphics.environment("SM8550", false) { 1 })
+    }
+
     @Test fun glow() {
         val g = Glow(); fun panel(n: Int) = n * Glow.FULL / 255
         assertEquals(143, g.android(143 / 255f, 0)); assertEquals(1, Glow().android(0f, 0)); assertEquals(255, Glow().android(1f, 0))
