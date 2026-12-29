@@ -116,7 +116,9 @@ static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r; switch(nr){
   case 27:{ P(1); return sc(27,x[0],(u64)p1.p,x[2]); }
   case 33:{ P(1); i64 r=sc(33,x[0],(u64)p1.p,x[2],x[3]); const u64 k=(x[2]>>12)&15; if((r!=-13&&r!=-1)||(k!=1&&k!=12))return r; i64 f=sc(N_openat,x[0],(u64)p1.p,0301|02000000,0600); if(f>=0)sc(N_close,f); return f<0?f:0; }
   case 53:{ Path p1; if(int e=tr((const char*)x[1],p1,true))return e; u64 m=profile_mode((i64)x[0],p1.p,(const char*)x[1],x[2],true); return sc(53,x[0],(u64)p1.p,m); } case 34: case 35:{ P(1); u64 m=nr==34?profile_mode((i64)x[0],p1.p,(const char*)x[1],x[2],false):x[2]; i64 r=sc(nr,x[0],(u64)p1.p,m); return pre(p1.p,root)&&pre(p1.p+rootlen,"/dev/")?group(nr,p1.p,m,r):r; } case 48:{ P(1); return sc(48,x[0],(u64)p1.p,x[2]); }
-  case 439:{ P(1); return sc(nr,x[0],(u64)p1.p,x[2],x[3]); }
+  // Android refuses faccessat2 to apps; without it HarmonyOS' C library says EINVAL to AT_SYMLINK_NOFOLLOW, and the installer then leaves the old files of an app in place
+  case 439:{ P(1); i64 r=sc(nr,x[0],(u64)p1.p,x[2],x[3]); if(r!=-ENOSYS||(x[2]&~7ul)||(x[3]&~0x1300ul))return r; if(x[3]&0x1000&&p1.p&&!p1.p[0])return r;
+    if(x[3]&0x100){ u8 sb[128]; if(i64 e=sc(79,x[0],(u64)p1.p,(u64)sb,0x100))return e; if(!x[2]||(((St*)sb)->mode&0170000)==0120000)return 0; } return sc(48,x[0],(u64)p1.p,x[2]); }
   case 85:{ u64 c=x[0]; if(c==8||c>11)c=0; else if(c==9)c=7; if(x[0]>9)say("msh: clock %d\n",x[0]); return sc(85,c,x[1]); } // clocks that wake the phone from sleep: Android gives them only to the system, so they run without waking
   case 88: case 291:{ P(1); i64 r=sc(nr,x[0],(u64)p1.p,x[2],x[3],x[4]); if(nr==291&&!r)((u64*)x[4])[7]|=0x100000; return r; } // the file system says it can seal files (see dev_ioctl)
   case 54:{ P(1); return sc(N_faccessat,x[0],(u64)p1.p,0); } case 55: return 0; case 52:{ u64 m=x[1]; if((m&0700)!=0700){ u8 sb[128]; if(!sc(N_fstat,x[0],(u64)sb)&&(((St*)sb)->mode&0170000)==0040000&&fd_is_profile(x[0]))m|=0700; } return sc(52,x[0],m); }
