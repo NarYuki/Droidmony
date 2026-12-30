@@ -298,10 +298,25 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   public void onBackPressed() { key(158); }  // older Androids; the newer ones ask the callback set in onCreate
   /** HarmonyOS' own description of the screen belongs to the phone the ROM was made for: size of things (a phone is 360 units wide) and the place of the camera hole come from this one. */
   void screen() throws IOException { File f = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml"), o = new File(base, "display_manager_config.xml"); if (!f.exists()) return; if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath());
-    android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(), k = null; int w = Math.min(b.width(), b.height()); DisplayCutout c = getDisplay().getCutout(); if (!pc && c != null && b.width() < b.height() && !c.getBoundingRectTop().isEmpty()) k = c.getBoundingRectTop();
+    android.view.WindowMetrics wm = getWindowManager().getMaximumWindowMetrics(); android.graphics.Rect b = wm.getBounds(); int w = Math.min(b.width(), b.height()), h = Math.max(b.width(), b.height());
+    droidmony.Cutout cutout = null;
+    if (!pc) {
+      DisplayCutout c = wm.getWindowInsets().getDisplayCutout(); if (c == null && getDisplay() != null) c = getDisplay().getCutout();
+      droidmony.Cutout top = null, path = null;
+      if (c != null) {
+        int rot = getDisplay() != null ? rotation() : 0;
+        android.graphics.Rect t = rot == 1 ? c.getBoundingRectLeft() : rot == 2 ? c.getBoundingRectBottom() : rot == 3 ? c.getBoundingRectRight() : c.getBoundingRectTop();
+        if (!t.isEmpty()) top = Panel.Companion.unrotateCutout(new droidmony.Cutout(t.left, t.top, t.width(), t.height()), w, h, rot);
+        android.graphics.Path p = c.getCutoutPath();
+        if (p != null) { android.graphics.RectF rf = new android.graphics.RectF(); p.computeBounds(rf, true);
+          int l = Math.round(rf.left), tp = Math.round(rf.top), pw = Math.round(rf.right) - l, ph = Math.round(rf.bottom) - tp;
+          if (pw > 0 && ph > 0) path = Panel.Companion.unrotateCutout(new droidmony.Cutout(l, tp, pw, ph), w, h, rot); }
+      }
+      cutout = Panel.Companion.cutout(conf.get(droidmony.Settings.CUTOUT), w, top, path);
+    }
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);
     String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + (pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Math.max(80, Math.min(640, Math.round(w * 160f / 360)))) + "</dpi>");
-    s = s.replaceFirst("<cutoutArea>[^<]*<", "<cutoutArea>" + (k == null ? "0 0 0 0" : k.left + " " + k.top + " " + k.width() + " " + k.height()) + "<"); s = s.replaceFirst("<defaultDisplayCutoutPath>[^<]*<", "<defaultDisplayCutoutPath>" + (k == null ? "" : "M" + k.left + " " + k.top + " L" + k.right + " " + k.top + " v " + k.height() + " h -" + k.width() + " Z") + "<"); java.nio.file.Files.write(f.toPath(), s.getBytes());
+    s = Panel.Companion.applyCutout(s, cutout); java.nio.file.Files.write(f.toPath(), s.getBytes());
     // the mouse: HarmonyOS makes its steps longer on a finer and on a larger screen; with this number one step is one dot
     f = new File(root, "system/etc/multimodalinput/pointer_motion_acceleration_config.json"); if (f.exists()) put(f, Store.read(f).replaceAll("\"standard_ppi\": [0-9.]+", String.format(Locale.ROOT, "\"standard_ppi\": %.4f", droidmony.Mouse.INSTANCE.standard(panelW, panelH, pc ? ppi : dm.densityDpi))));
     hibernate();

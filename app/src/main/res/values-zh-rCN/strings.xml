@@ -228,6 +228,25 @@
     <string name="harmonyos_was_not_started_its">HarmonyOS没有启动。应用和数据仍完整保留。\n\n点按“重试”，将重新开始更新。</string>
     <string name="making_containers">创建容器</string>
 
+    <string name="download_and_save_package">下载并保存安装包</string>
+    <string name="local_firmware_packages">本地固件安装包</string>
+    <string name="local_firmware_packages_note">管理已缓存的固件包与未完成的续传文件</string>
+    <string name="firmware_cache_folder_note">保存在 %1$s，卸载重装后仍可保留</string>
+    <string name="keep_firmware_zip">保留固件安装包</string>
+    <string name="keep_firmware_zip_note">中断后支持字节级断点续传，并可供日后新建容器直接复用</string>
+    <string name="add_firmware_folder">添加扫描文件夹</string>
+    <string name="add_firmware_folder_note">授权读取已有文件夹（如 Download/Droidmony）</string>
+    <string name="no_local_firmware">暂无已保存的固件包</string>
+    <string name="no_local_firmware_note">可在下载时开启“保留固件安装包”，或添加包含 update_full_base.zip 的文件夹。</string>
+    <string name="saved_firmware_list">已保存的安装包</string>
+    <string name="incomplete_downloads">未完成的下载（可续传）</string>
+    <string name="resume_progress_line">已下载 %1$s / %2$s</string>
+    <string name="discard_partial_download">清除未完成的下载</string>
+    <string name="cached_firmware_found">已找到本地缓存 %1$s，将直接解包无需重新下载。</string>
+    <string name="resume_available_notice">已下载 %1$s / %2$s，将从中断处继续下载。</string>
+    <string name="using_cached_package">使用本机缓存</string>
+    <string name="switch_to_stream_install">改用流式安装（可节省 %1$s）</string>
+
     <!-- ==== Page of a container ==== -->
 
     <string name="n_1_to_40_characters">1～40个字符</string>
@@ -484,6 +503,10 @@
     <string name="widest">最大</string>
     <string name="full_screen">全屏</string>
     <string name="also_beside_the_camera">摄像头开孔周围也用于显示</string>
+    <string name="camera_cutout">屏幕挖孔</string>
+    <string name="cutout_auto">跟随手机</string>
+    <string name="cutout_center">居中挖孔</string>
+    <string name="cutout_none">无</string>
     <string name="glass">玻璃效果</string>
     <string name="full">完整</string>
     <string name="less">适中</string>
@@ -649,5 +672,21 @@
     <string name="that_did_not_work">恢复出厂设置失败：%1$s</string>
     <string name="deleting_recovery">正在清除…</string>
     <string name="droidmony_recovery">Droidmony 恢复模式</string>
-
+    <string name="inspecting_packages">正在检查安装包…</string>
+    <string name="package_signed">已签名</string>
+    <string name="package_unsigned">未签名（将在本机签名）</string>
+    <string name="declared_permissions">声明的权限（%1$s）</string>
+    <string name="no_permissions_requested">未请求额外权限</string>
+    <string name="grant_acl_permissions">授予包内声明的 ACL 权限</string>
+    <string name="grant_acl_permissions_note">关闭后，本机签名时仅授予普通权限。</string>
+    <string name="too_many_entries_in_app">.app 包内模块过多</string>
+    <string name="send_from_browser">从电脑发送（局域网）</string>
+    <string name="send_from_browser_note">在同一 Wi-Fi 或热点下通过浏览器上传 .hap、.hsp 或 .app</string>
+    <string name="drop_hap_or_choose">将 .hap / .hsp / .app 拖放到此处，或点击选择文件</string>
+    <string name="open_address_in_browser">在浏览器打开（点击复制网址）</string>
+    <string name="lan_closes_in">%1$s 后自动关闭</string>
+    <string name="no_lan_address">未检测到局域网或热点 IPv4。请连接 Wi-Fi、开启热点，或使用 adb forward 访问 127.0.0.1。</string>
+    <string name="uploading_package">正在接收 %1$s…</string>
+    <string name="received_packages">已接收（%1$s）</string>
+    <string name="lan_url_copied">已复制网址到剪贴板</string>
 </resources>

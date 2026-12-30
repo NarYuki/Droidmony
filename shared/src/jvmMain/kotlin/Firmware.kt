@@ -13,13 +13,14 @@ import java.util.zip.Inflater
 class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long)
 
 /** Where a package comes from: a file, or a server. Both can be read from any place. */
-interface Source { val size: Long; fun open(at: Long): InputStream }
+interface Source : Closeable { val size: Long; fun open(at: Long): InputStream; override fun close() {} }
 
-class FileSource(private val channel: FileChannel) : Source {
+class FileSource(private val channel: FileChannel, private val closer: Closeable? = null) : Source {
     override val size = channel.size()
     override fun open(at: Long) = object : InputStream() { var p = at
         override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255 }
         override fun read(b: ByteArray, o: Int, n: Int): Int { if (n == 0) return 0; val k = channel.read(ByteBuffer.wrap(b, o, n), p); if (k > 0) p += k; return k } }
+    override fun close() { try { channel.close() } finally { closer?.close() } }
 }
 
 /**
@@ -28,6 +29,7 @@ class FileSource(private val channel: FileChannel) : Source {
  */
 class NetSource(address: String, private val stop: () -> Boolean = { false }, private val waiting: (Boolean) -> Unit = {}, private val patience: Long = 300_000, private val lines: Int = LINES, private val dial: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }) : Source {
     private val url = URL(clean(address)); @Volatile private var tag = ""
+    val etag: String get() = tag
     override val size: Long
     init { val c = connect(0, 0); try { val r = c.getHeaderField("Content-Range") ?: throw IOException("the server does not send parts of a file"); size = r.substringAfterLast('/').toLongOrNull() ?: throw IOException(r); tag = c.getHeaderField("ETag") ?: "" } finally { c.disconnect() } }
     private fun connect(from: Long, to: Long): HttpURLConnection { val c = dial(url); c.connectTimeout = 15000; c.readTimeout = 20000; c.instanceFollowRedirects = false; c.setRequestProperty("Range", "bytes=$from-$to"); c.setRequestProperty("Accept-Encoding", "identity")
@@ -81,6 +83,123 @@ object Firmware {
         Offer("pura70-7.0.0.107", "Pura 70 Pro+", "7.0.0.107 SP8", "phone", "HBN-AL00;HBN-AL10;HBN-AL80", "$HOST/6e/v3/v8JuxUb2TBejup8P2vgrrQ/full/update_full_base.zip", 7050120690),
         Offer("matebook-7.0.0.105", "MateBook Pro", "7.0.0.105 SP10", "pc", "HAD-W24", "$HOST/b3/v3/1T3Rl5lJSrmu4ysms3HOZw/full/update_full_base.zip", 11960779168),
     )
+    const val MIN_PACKAGE_BYTES = 512L shl 20
+    private const val CHECKPOINT_BYTES = 8L shl 20
+
+    interface DownloadSink : Closeable {
+        val channel: FileChannel
+        val uriText: String get() = ""
+        /** Opens a readable source for verification; write-only sinks (such as MediaStore) override this. */
+        fun openRead(): Source = object : Source {
+            override val size get() = channel.size()
+            override fun open(at: Long) = FileSource(channel).open(at)
+        }
+        fun commit()
+        fun abort()
+    }
+
+    class FileSink(private val part: File, private val dest: File) : DownloadSink {
+        init { part.parentFile?.mkdirs(); dest.parentFile?.mkdirs() }
+        private val raf = RandomAccessFile(part, "rw")
+        override val channel: FileChannel = raf.channel
+        override val uriText: String = part.path
+        override fun commit() {
+            close()
+            try { java.nio.file.Files.move(part.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE) }
+            catch (_: java.nio.file.AtomicMoveNotSupportedException) { java.nio.file.Files.move(part.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+        }
+        override fun abort() { close(); part.delete() }
+        override fun close() { try { raf.close() } catch (_: IOException) {} }
+    }
+
+    fun cacheName(offer: Offer?, pack: Pack?, url: String): String {
+        val known = offer?.id ?: pack?.offer?.id
+        val raw = known ?: run {
+            val clean = url.trim()
+            if (clean.isNotEmpty()) {
+                val h = MessageDigest.getInstance("SHA-256").digest(clean.toByteArray()).take(4).joinToString("") { "%02x".format(it) }
+                val leaf = clean.substringBefore('?').substringAfterLast('/').removeSuffix(".zip").filter { it.isLetterOrDigit() || it in "._-" }
+                if (leaf.isNotEmpty() && !leaf.equals("update_full_base", true)) "${h}_$leaf" else h
+            } else {
+                pack?.let { "${it.model.substringBefore(';')}-${it.version}" }.orEmpty()
+            }
+        }
+        val safe = raw.filter { it.isLetterOrDigit() || it in "._-" }.ifEmpty { "firmware" }
+        return "Droidmony_${safe}_update_full_base.zip"
+    }
+
+    private fun writeMeta(metaFile: File, url: String, size: Long, etag: String, written: Long, uri: String) {
+        metaFile.parentFile?.mkdirs()
+        val s = Settings()
+        s["url"] = url; s["size"] = "$size"; s["etag"] = etag; s["written"] = "$written"
+        if (uri.isNotEmpty()) s["uri"] = uri
+        val tmp = File(metaFile.path + ".new")
+        try {
+            tmp.writeText(s.toString())
+            java.nio.file.Files.move(tmp.toPath(), metaFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally { tmp.delete() }
+    }
+
+    /** Downloads `source` into `sink` with 8 MiB fsync checkpoints in `metaFile` for byte-exact resume, then verifies `look()`. */
+    fun download(
+        source: Source,
+        sink: DownloadSink,
+        metaFile: File,
+        url: String,
+        etag: String,
+        stop: () -> Boolean = { false },
+        progress: (Long, Long) -> Unit = { _, _ -> },
+    ): Pack {
+        val ch = sink.channel
+        val prev = if (metaFile.isFile) Settings(metaFile.readText()) else Settings()
+        val prevWritten = prev["written"].toLongOrNull() ?: 0L
+        val same = prev["url"] == url &&
+            prev["size"].toLongOrNull() == source.size &&
+            (etag.isEmpty() || prev["etag"].isEmpty() || prev["etag"] == etag)
+        var at = if (same && prevWritten > 0L) minOf(prevWritten, ch.size(), source.size) else 0L
+        if (at == 0L) ch.truncate(0L) else if (ch.size() > at) ch.truncate(at)
+        writeMeta(metaFile, url, source.size, etag, at, sink.uriText)
+
+        if (at < source.size) {
+            val buf = ByteArray(1 shl 18)
+            var sinceFlush = 0L
+            try {
+                source.open(at).use { inp ->
+                    while (at < source.size) {
+                        if (stop()) throw InterruptedIOException("stopped")
+                        val n = inp.read(buf, 0, minOf(buf.size.toLong(), source.size - at).toInt())
+                        if (n < 0) throw EOFException("the connection ended early")
+                        val bb = ByteBuffer.wrap(buf, 0, n)
+                        while (bb.hasRemaining()) at += ch.write(bb, at)
+                        sinceFlush += n
+                        progress(at, source.size)
+                        if (sinceFlush >= CHECKPOINT_BYTES) {
+                            ch.force(false)
+                            writeMeta(metaFile, url, source.size, etag, at, sink.uriText)
+                            sinceFlush = 0L
+                        }
+                    }
+                }
+            } finally {
+                try {
+                    ch.force(false)
+                    if (at in 1 until source.size) writeMeta(metaFile, url, source.size, etag, at, sink.uriText)
+                } catch (_: IOException) {}
+            }
+        }
+        ch.force(true)
+        val pack = try {
+            sink.openRead().use { look(it) }
+        } catch (e: IOException) {
+            metaFile.delete()
+            sink.abort()
+            throw e
+        }
+        sink.commit()
+        metaFile.delete()
+        return pack
+    }
+
     /** Room it takes while it is made, and afterwards: measured with the two above (GB as Android counts). */
     fun room(kind: String): Pair<Long, Long> = if (kind == "pc") 21_500_000_000 to 12_500_000_000 else 13_000_000_000 to 11_500_000_000
 
