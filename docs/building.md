@@ -10,7 +10,7 @@ Once:
 
 1. `sh tools/sysroot.sh` puts the headers for HarmonyOS' side into `build/sysroot`.
 2. `MESA=GIT_CHECKOUT sh drivers/mesa/mesa.sh` builds Turnip and OpenGL ES (`build/vulkan.tu.so`, `build/gles`). The commit is named in the script.
-3. `sh drivers/mali/mali.sh` fetches Mesa and the patches for Arm's kernel driver at the commits named in it, and builds PanVK (`build/vulkan.mali.so`). On Linux only; the packages it needs are in `.github/actions/parts/action.yml`.
+3. `sh drivers/mali/mali.sh` fetches Mesa and the patches for Arm's kernel driver at the commits named in it, and builds PanVK (`build/vulkan.mali.so`). On Linux only; the packages it needs are in `.github/actions/parts/action.yml`. For Kirin 990 / Mali-G76 (HarmonyOS 4.2), `sh drivers/mali/kirin.sh` instead fetches Mesa 27 and the soulexit PanVK patches at fixed commits and builds the same output; it needs clang 20 matching the sysroot headers (see [Kirin 990 notes](kirin990.md), including a Docker invocation for macOS). Inside a container that should ignore a workstation's `local.env`, set `DROIDMONY_IGNORE_LOCAL_ENV=1`.
 4. `sh chip/build.sh` fetches OpenHarmony's sources and builds the security chip (`build/chip`). The commits are in `chip/sources.txt`; `REF=master` takes the newest instead. No firmware is needed: the names of HarmonyOS' functions in `chip/names.txt` are enough for the linker.
 
 Then:
