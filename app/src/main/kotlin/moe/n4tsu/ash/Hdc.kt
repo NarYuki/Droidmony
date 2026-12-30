@@ -88,6 +88,13 @@ object Hdc {
         return HdcConfig.parseNetAddress(Store.read(File(Store.folder(c, id), "run/net"))) ?: "127.0.0.1"
     }
 
+    /** Applies the configured state on boot; when disabled, clears a stale `enable` state if present. */
+    @JvmStatic fun sync(c: Context, id: String, on: Boolean, port: Int = DEFAULT_PORT): Answer {
+        if (on) return apply(c, id, true, port)
+        val st = read(c, id) ?: return Answer(Outcome.OK, "unreadable")
+        return if (st.mode == "enable" || st.running) apply(c, id, false, port) else Answer(Outcome.OK, "already off")
+    }
+
     /** Turns hdcd TCP mode on or off inside a running container. */
     @JvmStatic fun apply(c: Context, id: String, on: Boolean, port: Int = DEFAULT_PORT): Answer {
         val safePort = if (port in MIN_PORT..MAX_PORT) port else DEFAULT_PORT
