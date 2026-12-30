@@ -51,5 +51,10 @@ static bool mixer_ioctl(u64 fd,u32 cmd,u64 arg,i64&r){ if(((cmd>>8)&255)!=0x55||
     case 0xc1105511:{ u32 k=which(); if(k>=GAINS){ r=-ENOENT; return true; } memset(w,0,272); name(w,k); w[16]=2; w[17]=3; w[18]=1; w[19]=~0u; ((i64*)w)[11]=255; ((i64*)w)[12]=1; return true; } // a number that can be read and written, 0 to 255
     case 0xc4c85512: case 0xc4c85513:{ u32 k=which(); if(k>=GAINS){ r=-ENOENT; return true; } name(w,k); r=sc(cmd&1?68:N_pread,fd,arg+72,8,k*8); r=r==8?cmd&1:-EINVAL; return true; } } r=-ENOTTY; return true; }
 bool dev_yes(u64 fd){ return is_memfd_named(fd,"/memfd:code_sign"); }
-bool dev_ioctl(u64 fd,u32 cmd,u64 arg,i64&r){ if(mixer_ioctl(fd,cmd,arg,r))return true; if(qos_ioctl(cmd,arg,r))return true; if(input_ioctl(fd,cmd,arg,r))return true; if(cmd==0x40806685||cmd==0x408066c8){ seal(fd); r=0; return true; } if(cmd==0x80086601){ u64 v=0; sc(29,fd,cmd,(u64)&v); u8 c; if(sc(10,fd,(u64)"user.msh.sealed",(u64)&c,1)==1)v|=0x100000; *(u32*)arg=(u32)v; r=0; return true; } if(cmd==0xc0046686){ r=-61; return true; }
+bool skip_dma_buf_names;
+bool dev_ioctl(u64 fd,u32 cmd,u64 arg,i64&r){
+  // Some 4.19 backports (OnePlus 6, 2f73795de38e) take name_lock twice in
+  // dma_buf_set_name. Ignore both sizes of this optional label, never SYNC.
+  if(skip_dma_buf_names&&(cmd==0x40046201||cmd==0x40086201)){ r=0; return true; }
+  if(mixer_ioctl(fd,cmd,arg,r))return true; if(qos_ioctl(cmd,arg,r))return true; if(input_ioctl(fd,cmd,arg,r))return true; if(cmd==0x40806685||cmd==0x408066c8){ seal(fd); r=0; return true; } if(cmd==0x80086601){ u64 v=0; sc(29,fd,cmd,(u64)&v); u8 c; if(sc(10,fd,(u64)"user.msh.sealed",(u64)&c,1)==1)v|=0x100000; *(u32*)arg=(u32)v; r=0; return true; } if(cmd==0xc0046686){ r=-61; return true; }
   if(binder_ioctl(fd,cmd,arg,r))return true; if(((cmd>>8)&255)!=0x77)return false; switch(cmd&255){ case 5: r=(arg&2)?0:sc(25,fd,1033,0x10); return true; case 1: case 7: case 8: r=0; return true; case 3: r=sc(N_ftruncate,fd,arg); return true; case 4:{ u32 st[32]; r=sc(N_fstat,fd,(u64)st); if(!r)r=*(i64*)&st[12]; return true; } case 6:{ i64 k=sc(25,fd,1034,0); r=k>0&&(k&0x10)?5:7; return true; } } return false; }
