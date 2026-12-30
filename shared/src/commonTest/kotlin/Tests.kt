@@ -109,6 +109,29 @@ class Tests {
         assertEquals("const.product.name=My Phone\nconst.product.marketname=My Phone\nconst.product.model=ABC-1\n", Identity.first("", Settings("device.name=My Phone\ndevice.model=ABC-1\n"))) }
     @Test fun folds() { val f = "const.window.foldscreen.type"; val o = "const.window.phyrotation.offset"; val x7 = "$f=1,2,0,0\n$o=0;270\n"; assertTrue(Identity.folds(x7)); for (t in listOf("", "$f=\n", "$f=0,0,0,0\n", "#$f=1,2,0,0\n")) assertFalse(Identity.folds(t))
         val l = Identity.first(x7, Settings()).lines(); assertTrue("$f=" in l); assertTrue("$o=0" in l); assertEquals("", Identity.first("$f=0,0,0,0\n", Settings())); assertTrue("$f=2" in Identity.first(x7, Settings(), listOf(f to "2")).lines()) }
+    @Test fun fold() {
+        val type = "const.window.foldscreen.type"; val x7 = "$type=1,2,0,0\nconst.window.phyrotation.offset=0;270\nconst.display.foldscreen.crease_region=1024,0,162,2416\n"
+        val xml = "<dpi>500</dpi><defaultDeviceRotationOffset>270</defaultDeviceRotationOffset><defaultDisplayCutoutPath>M1 2</defaultDisplayCutoutPath>\n<subDisplayCutoutPath>M3 4</subDisplayCutoutPath><physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_MAIN\">1080:2444</physicalDisplayResolution><physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_FULL\">2416:2210</physicalDisplayResolution>"
+        // a phone that does not fold: its own screen is the outer one, and the inner one has the real one's room
+        val f = Fold.of(x7, xml, 1440, 3200, false)!!; assertEquals(listOf(1440, 3200, 640, 1), listOf(f.outerW, f.outerH, f.dpi, f.mount)); assertEquals(2210 * 160 / 500.0, f.innerW * 160.0 / f.dpi, 1.0); assertEquals(2416.0 / 2210, f.innerH.toDouble() / f.innerW, .002); assertEquals(f.innerW, f.panelH); assertEquals(f.innerH, f.panelW)
+        val d = f.display(xml, "", "M9 9"); for (s in listOf("<dpi>640<", "<defaultDisplayCutoutPath><", "<subDisplayCutoutPath>M9 9<", "MAIN\">1440:3200<", "FULL\">${f.panelW}:${f.panelH}<", "Offset>270<")) assertTrue(s in d, s)
+        val l = Json.parse(f.launcher("{\"defaultLayout\":{\"screenWidth\":1080,\"screenHeight\":2444},\"expand\":{\"screenWidth\": 1105,\"screenHeight\":2416},\"expandLand\":{\"screenWidth\":1208,\"screenHeight\":2210,\"spaceOfRow\":30},\"expandLandCompact\":{\"spaceOfRow\":30}}")) as Map<*, *>
+        fun size(k: String): String { val m = l[k] as Map<*, *>; return listOf("screenWidth", "screenHeight", "spaceOfRow").joinToString(" ") { m[it].toString() } }
+        assertEquals("1440 3200 null", size("defaultLayout")); assertEquals("${f.innerW / 2} ${f.innerH} null", size("expand")); assertEquals("${f.innerH / 2} ${f.innerW} 30", size("expandLand"))
+        val p = Identity.first(x7, Settings(), emptyList(), f); assertEquals("const.display.foldscreen.crease_region=${1024 * f.innerW / 2210},0,${162 * f.innerW / 2210},${f.innerH}\n", p)
+        // phones that fold: what is open is known, the other one from the last time, else from the firmware
+        val o = Fold.of(x7, xml, 1968, 2184, true)!!; assertEquals(listOf(1968, 2184), listOf(o.innerW, o.innerH)); assertEquals(1968 * 360 / 707, o.outerW, "outer") ; assertEquals(2444.0 / 1080, o.outerH.toDouble() / o.outerW, .003)
+        val b = Fold.of(x7, xml, 1968, 2184, true, 1080, 2520)!!; assertEquals(listOf(1080, 2520, 480), listOf(b.outerW, b.outerH, b.dpi)); val c = Fold.of(x7, xml, 1080, 2520, false, 1968, 2184)!!; assertEquals(listOf(b.innerW, b.innerH, b.dpi), listOf(c.innerW, c.innerH, c.dpi))
+        assertTrue(Fold.large(1968, 2184, 420)); assertTrue(Fold.large(2184, 1968, 420)); for ((w, h, n) in listOf(Triple(1440, 3200, 560), Triple(1080, 2520, 420), Triple(948, 1048, 420))) assertFalse(Fold.large(w, h, n))
+        for (t in listOf("", "$type=\n", "$type=0,0,0,0\n", "$type=4,2,0,0\nconst.window.phyrotation.offset=0;270\n", "$type=1,2,0,0\n")) assertNull(Fold.of(t, xml, 1440, 3200, false)); assertNull(Fold.of(x7, "<dpi>500</dpi>", 1440, 3200, false))
+    }
+    @Test fun shake() {
+        fun count(ms: Int, f: (Int) -> Triple<Double, Double, Double>): Int { val s = Shake(); return (0 until ms step 20).count { val (x, y, z) = f(it); s.see(it.toLong(), x.toFloat(), y.toFloat(), z.toFloat()) } }
+        fun wave(at: Int, hz: Double, high: Double) = high * kotlin.math.sin(at / 1000.0 * hz * 2 * kotlin.math.PI)
+        assertEquals(1, count(1500) { Triple(if (it < 1000) wave(it, 4.0, 25.0) else 0.0, 0.0, 9.8) }) // shaken once
+        assertEquals(0, count(5000) { Triple(wave(it, 2.0, 5.0), 9.8 + wave(it, 2.0, 6.0), 0.0) }) // walking
+        assertEquals(0, count(3000) { Triple(if (it in 1000..1040) 40.0 else 0.0, 0.0, 9.8) }); assertEquals(0, count(3000) { if (it < 1500) Triple(0.0, 9.8, 0.0) else Triple(9.8, 0.0, 0.0) }) // a knock; turned on its side
+    }
     @Test fun tablet() { val t = Settings("kind=tablet\n"); assertTrue(t.lies); assertFalse(t.pc); assertTrue(Settings("kind=pc\n").lies); assertFalse(Settings().lies)
         t[Settings.NET] = "mobile"; assertEquals(Link.CABLE, Link.mode(t, 2)) }
     @Test fun variant() { val all = mapOf("B-AL80" to "const.product.name=HUAWEI X+\n", "B-AL00" to "a=b\n", "B-AL10" to "const.product.name=HUAWEI X+\n"); fun of(t: String) = Identity.variant(all, Settings(t))

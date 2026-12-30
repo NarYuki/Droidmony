@@ -11,7 +11,7 @@ import droidmony.Stage
 class Running : Service() {
     /** For the pages (process :home): 1 how large HarmonyOS' screen is, 2 their surface, on which it is then shown, 3 no longer. */
     override fun onBind(i: Intent?): IBinder = object : Binder() { override fun onTransact(code: Int, d: Parcel, r: Parcel?, flags: Int): Boolean { if (getCallingUid() != android.os.Process.myUid()) return false
-        when (code) { 1 -> r?.run { writeInt(Main.panelW); writeInt(Main.panelH) }; 2 -> { val s = android.view.Surface.CREATOR.createFromParcel(d); val ok = Main.mini(s); s.release(); r?.writeInt(if (ok) 1 else 0) }; 3 -> { Main.mini(null); r?.writeInt(0) }; else -> return super.onTransact(code, d, r, flags) }; return true } }
+        when (code) { 1 -> r?.run { writeInt(Main.upW()); writeInt(Main.upH()) }; 2 -> { val s = android.view.Surface.CREATOR.createFromParcel(d); val ok = Main.mini(s); s.release(); r?.writeInt(if (ok) 1 else 0) }; 3 -> { Main.mini(null); r?.writeInt(0) }; else -> return super.onTransact(code, d, r, flags) }; return true } }
     override fun onStartCommand(i: Intent?, f: Int, number: Int): Int {
         val id = i?.getStringExtra("device") ?: run { stopSelf(); return START_NOT_STICKY }; val say = Store.say(this); val d = Store.all(this).firstOrNull { it.id == id }
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("running", say(R.string.running_container), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })

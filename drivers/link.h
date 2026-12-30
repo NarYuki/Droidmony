@@ -39,9 +39,10 @@ static bool up(){ if(X.s>=0)return true; Xl.lock(); if(X.s<0)X.s=d_connect(); Xl
 static bool nb_from(const BufferHandle*h,NB*n){ struct stat st; if(!h||h->fd<0||fstat(h->fd,&st))return false; *n=NB{1,(u64)st.st_ino,(u64)h->size,(u32)h->width,(u32)h->height,(u32)h->stride,(u32)h->format,h->usage}; return true; }
 // ---- fences ----
 struct KtCreate { u64 seqno; u32 id,pad; }; struct KtVal { u64 seqno; u32 tl,pad; }; struct KtSignal { u64 p; u32 count,size; }; struct KtGet { u64 seqno; u32 tl; int fd; };
-static bool fences(){ if(X.tl)return true; Xl.lock(); if(!X.tl){ if(X.kgsl<0)X.kgsl=open("/dev/kgsl-3d0",O_RDWR|O_CLOEXEC); KtCreate c={0,0,0}; if(X.kgsl>=0&&!ioctl(X.kgsl,_IOWR(9,0x58,KtCreate),&c))X.tl=c.id; if(!X.tl&&X.kgsl<0&&kb_start(X.mali))X.tl=~0u; } Xl.unlock(); return X.tl; }
-static int seq_fd(u64 seq){ if(__atomic_load_n(&X.done,__ATOMIC_ACQUIRE)>=seq||!fences())return -1; if(X.mali.fd>=0){ Xl.lock(); int f=kb_fence(X.mali,seq); Xl.unlock(); return f; } KtGet g={seq,X.tl,-1}; if(ioctl(X.kgsl,_IOWR(9,0x5C,KtGet),&g))return -1; return g.fd; }
-static void seq_done(u64 seq){ Xl.lock(); bool on=seq>X.done; if(on)__atomic_store_n(&X.done,seq,__ATOMIC_RELEASE); if(on&&X.mali.fd>=0)kb_done(X.mali,seq); Xl.unlock(); if(on&&X.kgsl>=0&&X.tl){ KtVal v={seq,X.tl,0}; KtSignal s={(u64)&v,1,sizeof v}; ioctl(X.kgsl,_IOW(9,0x5B,KtSignal),&s); } }
+// One timeline for each screen: a number that is done means that all before it are, which holds for the pictures of one screen only.
+static bool fences(Ctx&c=X){ if(c.tl)return true; Xl.lock(); if(!c.tl){ if(c.kgsl<0)c.kgsl=open("/dev/kgsl-3d0",O_RDWR|O_CLOEXEC); KtCreate k={0,0,0}; if(c.kgsl>=0&&!ioctl(c.kgsl,_IOWR(9,0x58,KtCreate),&k))c.tl=k.id; if(!c.tl&&c.kgsl<0&&kb_start(c.mali))c.tl=~0u; } Xl.unlock(); return c.tl; }
+static int seq_fd(Ctx&c,u64 seq){ if(__atomic_load_n(&c.done,__ATOMIC_ACQUIRE)>=seq||!fences(c))return -1; if(c.mali.fd>=0){ Xl.lock(); int f=kb_fence(c.mali,seq); Xl.unlock(); return f; } KtGet g={seq,c.tl,-1}; if(ioctl(c.kgsl,_IOWR(9,0x5C,KtGet),&g))return -1; return g.fd; }
+static void seq_done(Ctx&c,u64 seq){ Xl.lock(); bool on=seq>c.done; if(on)__atomic_store_n(&c.done,seq,__ATOMIC_RELEASE); if(on&&c.mali.fd>=0)kb_done(c.mali,seq); Xl.unlock(); if(on&&c.kgsl>=0&&c.tl){ KtVal v={seq,c.tl,0}; KtSignal s={(u64)&v,1,sizeof v}; ioctl(c.kgsl,_IOW(9,0x5B,KtSignal),&s); } }
 // ---- buffers ----
 struct HeapAlloc { u64 len; u32 fd,fd_flags; u64 heap_flags; };
 static int heap_alloc(u64 n){ static int h=-1; if(h<0)h=open("/dev/dma_heap/system",O_RDONLY|O_CLOEXEC); HeapAlloc a={(n+4095)&~4095ull,0,O_RDWR|O_CLOEXEC,0}; if(h<0||ioctl(h,_IOWR('H',0,HeapAlloc),&a))return -1; return (int)a.fd; }

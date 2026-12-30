@@ -40,13 +40,6 @@ class UpgradeTest {
         for (body in listOf(nop + cntw, nop + nop)) { val sve = body.contentEquals(nop + cntw); val c = firmware("names-$sve"); c.put("root/$p", "").writeBytes(body); Firmware.adjust(c, "phone", old); born(c, "old")
             for (again in listOf(false, true)) { if (again) assertTrue(Upgrade.run(Upgrade.Box(c, "phone", conf("names")), null, "1.1", "new", 1, mine = new)); assertEquals(!sve, File(c, "root/$p").exists()); assertContentEquals(body, File(c, if (sve) "original/$p" else "root/$p").readBytes()) } } }
 
-    /** The camera app's list keeps only the folded phone's entries; the firmware's text is put aside. One without entries for the unfolded phone is not touched. DROIDMONY_CAMERAS can name a real list, the result goes beside it. */
-    @Test fun cameraProfiles() { val p = "sys_prod/etc/camera/CameraProfiles.json"; fun list(vararg n: Int) = "{\"version\":\"v2\",\"cameraCapability\":[{\"cameraType\":1,\"cameraTypeData\":[" + n.joinToString(",") { "{\"foldState\":$it,\"foldStateData\":[{\"zoom\":3.5,\"n\":$it}]}" } + "]}],\"metadata\":{\"a\":0.96}}"
-        assertEquals(Json.parse(list(2)), Json.parse(Firmware.folded(list(1, 2)))); for (same in listOf(list(2), list(1), list(), "no list", "{}")) assertEquals(same, Firmware.folded(same))
-        for ((n, text) in listOf(list(1, 2), list(2)).withIndex()) { val c = firmware("cameras-$n"); c.put("root/$p", text); Firmware.adjust(c, "phone", old); born(c, "old")
-            for (again in listOf(false, true)) { if (again) assertTrue(Upgrade.run(Upgrade.Box(c, "phone", conf("cameras")), null, "1.1", "new", 1, mine = new)); assertEquals(Json.parse(list(2)), Json.parse(c.text("root/$p")!!)); assertEquals(if (n == 0) text else null, c.text("original/$p")) } }
-        System.getenv("DROIDMONY_CAMERAS")?.let { File("$it.folded").writeText(Firmware.folded(File(it).readText())) } }
-
     @Test fun rotationPlugin() {
         val sdk = "system/lib64/platformsdk"; val agent = "$sdk/libmotion_agent.z.so"; val driver = "$sdk/libmsh_rotation.z.so"
         val manager = "$sdk/libscreen_session_manager.z.so"; val original = "before\u0000/$agent\u0000after"

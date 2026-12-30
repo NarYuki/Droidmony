@@ -12,7 +12,7 @@ import java.util.*;
 /** Starts HarmonyOS' init in the runtime (libmsh.so, an ordinary program in the app's library folder) and shows its screen (libscreen.so). */
 public class Main extends Activity implements SurfaceHolder.Callback, View.OnTouchListener {
   static { System.loadLibrary("screen"); System.loadLibrary("cam"); }
-  static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count);
+  static native int listen(long magic); static native void screen(int which, int w, int h, int hz, int dpi); static native void surface(int which, Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senFold(long ts, int hall, float angle); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count);
   static android.content.Context appCtx;
   static int torch(int cam, float level) {
     try {
@@ -115,9 +115,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       android.graphics.Rect bounds = getWindowManager().getMaximumWindowMetrics().getBounds();
       if (panelW == 0) { panelW = Math.min(bounds.width(), bounds.height()); panelH = Math.max(bounds.width(), bounds.height()); }
       Display.Mode mode = getDisplay().getMode(); natural = mode.getPhysicalWidth() > mode.getPhysicalHeight() ? 1 : 0;
-      posture(rotation());
+      folding(); if (fold != null) f.setBackgroundColor(0xff000000);
+      posture(pose());
       if (getDisplay().getDisplayId() == Display.DEFAULT_DISPLAY) orientation = new OrientationEventListener(this) {
-        public void onOrientationChanged(int degrees) { int r = Panel.Companion.posture(degrees); if (r >= 0) posture((r + natural) % 4); }
+        public void onOrientationChanged(int degrees) { int r = Panel.Companion.posture(degrees); if (r >= 0 && !lying()) posture((r + natural) % 4); }
       };
     } else posture(3); // a tablet's HarmonyOS counts from the upright picture: this is the one that lies on its side, as the window does
     // the name of the Wi-Fi network is a location matter for Android: asked for once, and without it the network has a made-up name
@@ -134,10 +135,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   /** The last picture, small, for the list of containers: made when HarmonyOS' screen is left, goes to sleep or is switched off, never in between. */
   SurfaceView view; protected void onResume() { super.onResume(); pip(); }
   protected void onPause() { super.onPause(); keep(false); }
-  void keep(boolean asleep) { if (width == 0 || frames() == 0 || rec != null && rec.official) return; long q = hold(asleep); if (q == 0) return; int ww = panelW, hh = panelH; double k = Math.min(1, 720.0 / Math.max(ww, hh)); int w = (int) (ww * k), n = (int) (hh * k);
+  void keep(boolean asleep) { if (width == 0 || frames() == 0 || rec != null && rec.official) return; long q = hold(asleep); if (q == 0) return; int ww = panelW, hh = panelH, turn = mount(); double k = Math.min(1, 720.0 / Math.max(ww, hh)); int w = (int) (ww * k), n = (int) (hh * k);
     new Thread(() -> { int[] p = new int[w * n]; shot(q, p, w, n); long sum = 0; for (int i = 0; i < p.length; i += 7) sum += (p[i] >> 16 & 255) + (p[i] >> 8 & 255) + (p[i] & 255); if (sum / (p.length / 7 + 1) < 6) return; /* black: the one before says more */
       if (asleep) { /* HarmonyOS darkens its screen before it goes off: made as light again as it was */ int[] c = new int[256]; for (int v : p) c[Math.max(v >> 16 & 255, Math.max(v >> 8 & 255, v & 255))]++; int top = 255, many = 0; while (top > 24 && (many += c[top]) < p.length / 100) top--; if (top < 200) for (int i = 0; i < p.length; i++) { int v = p[i]; p[i] = 0xff000000 | Math.min(255, (v >> 16 & 255) * 235 / top) << 16 | Math.min(255, (v >> 8 & 255) * 235 / top) << 8 | Math.min(255, (v & 255) * 235 / top); } }
-      synchronized (Main.class) { File f = Store.picture(this, id), x = new File(f.getPath() + ".new"); try (OutputStream o = new FileOutputStream(x)) { android.graphics.Bitmap.createBitmap(p, w, n, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, o); } catch (IOException e) { return; } x.renameTo(f); } }).start(); }
+      synchronized (Main.class) { File f = Store.picture(this, id), x = new File(f.getPath() + ".new"); try (OutputStream o = new FileOutputStream(x)) { android.graphics.Bitmap m = android.graphics.Bitmap.createBitmap(p, w, n, android.graphics.Bitmap.Config.ARGB_8888); if (turn != 0) { android.graphics.Matrix q90 = new android.graphics.Matrix(); q90.postRotate(-90 * turn); m = android.graphics.Bitmap.createBitmap(m, 0, 0, w, n, q90, false); } m.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, o); } catch (IOException e) { return; } x.renameTo(f); } }).start(); }
   // HarmonyOS' screen in small in Droidmony's pages: HarmonyOS draws into the page's own surface while this one is not seen, so nothing is copied. While this one is seen there is no other.
   // One brightness for both (shared Glow): Android's goes to HarmonyOS through dev/msh/brightness, HarmonyOS' slider changes this window only.
   static final droidmony.Glow both = new droidmony.Glow(); static volatile float glow = -1; static boolean glows;
@@ -158,7 +159,41 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     try { put(new File(dir, "rotation"), Integer.toString(r)); pose = r; }
     catch (IOException e) { android.util.Log.w("msh", "rotation", e); }
   }
-  int rotation() { return pc ? 0 : (getDisplay().getRotation() + natural) % 4; }
+  /** How the phone is held, and how the panel stands in the window: the inner one of a phone that folds is built in on its side. */
+  int pose() { return lying() ? 0 : (getDisplay().getRotation() + natural) % 4; }
+  int rotation() { return pc ? 0 : (pose() + mount()) % 4; }
+  // ---- a phone that folds ---- HarmonyOS for one has two screens (shared Fold). Android phones that fold show the one that is open. On all others it is the outer one; shaking the phone unfolds HarmonyOS, which then lies in the middle of the phone on its side.
+  static droidmony.Fold fold; static boolean inner, big; /* big: Android's own phone is unfolded */ final droidmony.Shake shake = new droidmony.Shake();
+  static int which() { return fold != null && !inner ? 1 : 0; }
+  static int mount() { return fold != null && inner ? fold.getMount() : 0; }
+  static int upW() { return mount() % 2 == 0 ? panelW : panelH; }
+  static int upH() { return mount() % 2 == 0 ? panelH : panelW; }
+  static boolean lying() { return fold != null && inner && !big; }
+  boolean large() { android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(); return droidmony.Fold.Companion.large(b.width(), b.height(), android.util.DisplayMetrics.DENSITY_DEVICE_STABLE); }
+  static void face(boolean in) { inner = in; panelW = in ? fold.getPanelW() : fold.getOuterW(); panelH = in ? fold.getPanelH() : fold.getOuterH(); }
+  /** Which screens there are, once for each start of the app. The size of the Android screen that is not open is known from the last time it was. */
+  void folding() {
+    if (fold == null) { big = large(); android.content.SharedPreferences p = getSharedPreferences("fold", 0); seen(p); String o = big ? "outer" : "inner"; int hz = Math.round(getDisplay().getMode().getRefreshRate()), dpi = getResources().getDisplayMetrics().densityDpi;
+      File x = new File(base, "display_manager_config.xml"); if (!x.exists()) x = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml");
+      fold = droidmony.Fold.Companion.of(Store.firmware(base, conf), Store.read(x), panelW, panelH, big, p.getInt(o + "W", 0), p.getInt(o + "H", 0)); if (fold == null) return;
+      face(big); screen(1, fold.getOuterW(), fold.getOuterH(), hz, dpi); screen(0, fold.getPanelW(), fold.getPanelH(), hz, dpi); }
+    else if (lying()) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+  }
+  void seen(android.content.SharedPreferences p) { if (!big && !getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle")) return; android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(); String o = big ? "inner" : "outer"; p.edit().putInt(o + "W", Math.min(b.width(), b.height())).putInt(o + "H", Math.max(b.width(), b.height())).apply(); }
+  /** Android's phone was folded or unfolded: HarmonyOS follows. */
+  void follows() { if (fold == null || large() == big) return; big = !big; seen(getSharedPreferences("fold", 0)); Display.Mode m = getDisplay().getMode(); natural = m.getPhysicalWidth() > m.getPhysicalHeight() ? 1 : 0; unfold(big); }
+  void unfold(boolean in) { if (fold == null || in == inner) return; android.util.Log.i("msh", in ? "unfolded" : "folded"); forgetFingers(); synchronized (turnOf) { face(in); }
+    setRequestedOrientation(lying() ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); posture(pose()); hinge(); pip(); }
+  final android.hardware.SensorEventListener shaken = new android.hardware.SensorEventListener() {
+    public void onSensorChanged(android.hardware.SensorEvent e) { if (!shake.see(e.timestamp / 1000000, e.values[0], e.values[1], e.values[2]) || inPip || big || frames() == 0 || asleep() != 0 || rec != null && rec.official) return; getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); unfold(!inner); if (now == Main.this && seen && whose == 1 && view.getHolder().getSurface().isValid()) surfaceChanged(view.getHolder(), 0, width, height); }
+    public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
+  };
+  void shaking(boolean on) { android.hardware.SensorManager m = getSystemService(android.hardware.SensorManager.class); if (m == null || fold == null) return; android.hardware.Sensor s = m.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER); if (on && s != null) m.registerListener(shaken, s, android.hardware.SensorManager.SENSOR_DELAY_GAME, h); else m.unregisterListener(shaken); }
+  // What HarmonyOS reads of the hinge: a magnet that says open or shut (type 17), and the angle (267). It asks more than once while it starts and hears only what comes after, so each time is answered for a while.
+  static boolean magnet, angles; static float angle; static int more;
+  static void hinge() { Handler s = senHandler; if (s == null) return; s.post(() -> { more = 12; s.removeCallbacks(bend); bend.run(); }); }
+  static final Runnable bend = new Runnable() { public void run() { float to = inner ? 180 : 0; boolean moves = angle != to; if (moves) angle = to > angle ? Math.min(to, angle + 20) : Math.max(to, angle - 20); long t = SystemClock.elapsedRealtimeNanos(); if (magnet) senFold(t, angle > 20 ? 1 : 0, 0); if (angles) senFold(t, -1, angle); if (angle != to || more-- > 0) senHandler.postDelayed(this, angle != to ? 30 : 250); } };
+  static boolean hinge(int op, int type) { if (op == 5) { magnet = angles = false; return false; } if (type != 17 && type != 267) return false; if (op == 2 || op == 3) { if (type == 17) magnet = op == 2; else angles = op == 2; if (op == 2) hinge(); } return true; }
   // A half turn does not resize the surface.
   final DisplayManager.DisplayListener displays = new DisplayManager.DisplayListener() {
     public void onDisplayAdded(int id) { }
@@ -174,32 +209,32 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   };
   protected void onStart() { super.onStart(); way(); follow(); sky(); pip(); getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("screen_brightness"), false, sky); synchronized (turnOf) { now = this; seen = true; }
     getSystemService(DisplayManager.class).registerDisplayListener(displays, h);
-    if (orientation != null && orientation.canDetectOrientation()) orientation.enable();
+    if (orientation != null && orientation.canDetectOrientation()) orientation.enable(); shaking(true);
   }
   protected void onStop() {
     getContentResolver().unregisterContentObserver(sky);
-    if (orientation != null) orientation.disable();
+    if (orientation != null) orientation.disable(); shaking(false);
     getSystemService(DisplayManager.class).unregisterDisplayListener(displays);
     super.onStop(); synchronized (turnOf) { seen = false; }
   }
-  static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(s, panelW, panelH, 30, dots, panelW, panelH, 0); whose = 2; return true; } }
+  static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(which(), null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(which(), s, upW(), upH(), 30, dots, panelW, panelH, mount()); whose = 2; return true; } }
   public void surfaceCreated(SurfaceHolder h) { }
   public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
     if (w <= 0 || h <= 0 || pc && w < h) return;
-    int r = rotation();
+    follows(); int r = rotation();
     if (pc) lies(getDisplay().getRotation() * 90);
-    else if (pose < 0 || panel != null && panel.getRotation() != r) posture(r);
+    else if (pose < 0 || panel != null && panel.getRotation() != r) posture(pose());
     synchronized (turnOf) {
       if (pc && panelW == 0) { panelW = w; panelH = h; }
       width = w; height = h; panel = new Panel(panelW, panelH, w, h, r); mknown = false;
       android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
       dots = pc ? Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi) : dm.densityDpi; whose = 1;
-      surface(holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);
+      surface(which(), holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);
     }
     sized.countDown();
     this.h.post(this::pip);
   }
-  public void surfaceDestroyed(SurfaceHolder h) { synchronized (turnOf) { if (whose == 1) { surface(null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } } }
+  public void surfaceDestroyed(SurfaceHolder h) { synchronized (turnOf) { if (whose == 1) { surface(which(), null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } } }
   volatile boolean refused; // the container could not be started and says why: back leaves
   Report report;
   /** The same start again, after one that was refused. */
@@ -226,7 +261,9 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static FileDescriptor touch, keys; static int down;
   /** HarmonyOS reads the fingers from a pipe that it takes for the kernel's touch screen (runtime/dev.cc answers its questions about it). These files describe it as the kernel would. */
   void touchscreen() throws Exception { File in = new File(root, "dev/input"), sys = new File(root, "sys"), cl = new File(sys, "class/input"), ch = new File(sys, "dev/char"); wipe(in); wipe(new File(sys, "dev")); wipe(new File(sys, "devices/virtual/input")); wipe(cl); for (File f : new File[]{in, ch, cl}) f.mkdirs();
-    touch = device(0, "msh touch screen", "PROP=2\nEV=b\nKEY=400 0 0 0 0 0\nABS=260800000000003\n"); put(new File(sys, "devices/virtual/input/input0/size"), panelW + " " + panelH); keys = device(1, "msh keys", "PROP=0\nEV=3\nKEY=40000000 1e000000000000 0\n"); board = mouse = null; devices(); }
+    touch = device(0, "msh touch screen", "PROP=2\nEV=b\nKEY=400 0 0 0 0 0\nABS=260800000000003\n"); put(new File(sys, "devices/virtual/input/input0/size"), touchW() + " " + touchH()); keys = device(1, "msh keys", "PROP=0\nEV=3\nKEY=40000000 1e000000000000 0\n"); board = mouse = null; devices(); }
+  static int touchW() { return fold == null ? panelW : fold.getOuterW(); }
+  static int touchH() { return fold == null ? panelH : fold.getOuterH(); }
   FileDescriptor device(int n, String name, String what) throws Exception { File dev = new File(root, "sys/devices/virtual/input/input" + n), ev = new File(dev, "event" + n); ev.mkdirs(); put(new File(dev, "name"), name + "\n"); put(new File(dev, "uevent"), "PRODUCT=6/1/1/1\nNAME=\"" + name + "\"\nPHYS=\"msh/input" + n + "\"\n" + what); put(new File(ev, "uevent"), "MAJOR=13\nMINOR=" + (64 + n) + "\nDEVNAME=input/event" + n + "\n"); put(new File(ev, "dev"), "13:" + (64 + n) + "\n");
     Os.symlink("../../../../../class/input", dev + "/subsystem"); Os.symlink("../../../../../../class/input", ev + "/subsystem"); Os.symlink("../../devices/virtual/input/input" + n, root + "/sys/class/input/input" + n); Os.symlink("../../devices/virtual/input/input" + n + "/event" + n, root + "/sys/class/input/event" + n); Os.symlink("../../devices/virtual/input/input" + n + "/event" + n, root + "/sys/dev/char/13:" + (64 + n));
     String p = root + "/dev/input/event" + n; Os.mkfifo(p, 0600); Os.chmod(p, 01660 | n); return Os.open(p, OsConstants.O_RDWR | OsConstants.O_NONBLOCK, 0); }
@@ -291,19 +328,22 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static void send(java.nio.ByteBuffer o, long t) { ev(o, t, 0, 0, 0); try { Os.write(touch, o.array(), 0, o.position()); } catch (Exception x) { } }
   public boolean onTouch(View v, MotionEvent e) { if (touch == null || panel == null) return true; if (v == view && e.getActionMasked() == MotionEvent.ACTION_DOWN && !panel.contains(e.getX(), e.getY())) return false; if (e.isFromSource(InputDevice.SOURCE_MOUSE) && (rec == null || !rec.official)) return mouse(e); return fingers(v, e); }
   boolean fingers(View v, MotionEvent e) { if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) { forgetFingers(); return true; } /* Android has taken them for a gesture of its own */ if (leaving > 0) { h.removeCallbacks(leave); leaving = 11; leave(); } int a = e.getActionMasked(), n = e.getPointerCount(), ai = e.getActionIndex(); if (a == MotionEvent.ACTION_DOWN) v.requestUnbufferedDispatch(e); java.nio.ByteBuffer o = java.nio.ByteBuffer.allocate(24 * 64).order(java.nio.ByteOrder.LITTLE_ENDIAN); long t = Build.VERSION.SDK_INT >= 34 ? e.getEventTimeNanos() : e.getEventTime() * 1000000; int before = down;
-    for (int i = 0; i < n; i++) { int s = e.getPointerId(i); if (s > 9) continue; boolean up = a == MotionEvent.ACTION_UP || (a == MotionEvent.ACTION_POINTER_UP && i == ai), first = (down >> s & 1) == 0; if (up && first) continue; ev(o, t, 3, 0x2f, s); if (up) { ev(o, t, 3, 0x39, -1); down &= ~(1 << s); continue; } if (first) { ev(o, t, 3, 0x39, ++track & 0xffff); down |= 1 << s; } float px = e.getX(i), py = e.getY(i); int x = v == view ? panel.x(px, py) : Math.max(0, Math.round(px)), y = v == view ? panel.y(px, py) : Math.max(0, Math.round(py)); place(o, t, x, y, i == 0); if (first) { fromX[s] = x; fromY[s] = y; } atX[s] = x; atY[s] = y; }
+    for (int i = 0; i < n; i++) { int s = e.getPointerId(i); if (s > 9) continue; boolean up = a == MotionEvent.ACTION_UP || (a == MotionEvent.ACTION_POINTER_UP && i == ai), first = (down >> s & 1) == 0; if (up && first) continue; ev(o, t, 3, 0x2f, s); if (up) { ev(o, t, 3, 0x39, -1); down &= ~(1 << s); continue; } if (first) { ev(o, t, 3, 0x39, ++track & 0xffff); down |= 1 << s; } float px = e.getX(i), py = e.getY(i); int x = v == view ? panel.x(px, py) : Math.max(0, Math.round(px)), y = v == view ? panel.y(px, py) : Math.max(0, Math.round(py)); if (fold != null && inner && v == view) { x = x * touchW() / panelW; y = y * touchH() / panelH; } place(o, t, x, y, i == 0); if (first) { fromX[s] = x; fromY[s] = y; } atX[s] = x; atY[s] = y; }
     if ((before == 0) != (down == 0)) ev(o, t, 1, 0x14a, down == 0 ? 0 : 1); send(o, t); return true; }
   static int track; static void ev(java.nio.ByteBuffer o, long t, int type, int code, int v) { o.putLong(t / 1000000000).putLong(t % 1000000000 / 1000).putShort((short) type).putShort((short) code).putInt(v); }
   public void onBackPressed() { key(158); }  // older Androids; the newer ones ask the callback set in onCreate
+  static String hole(android.graphics.Rect k) { return "M" + k.left + " " + k.top + " L" + k.right + " " + k.top + " v " + k.height() + " h -" + k.width() + " Z"; }
   /** HarmonyOS' own description of the screen belongs to the phone the ROM was made for: size of things (a phone is 360 units wide) and the place of the camera hole come from this one. */
   void screen() throws IOException { File f = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml"), o = new File(base, "display_manager_config.xml"); if (!f.exists()) return; if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath());
     android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(), k = null; int w = Math.min(b.width(), b.height()); DisplayCutout c = getDisplay().getCutout(); if (!pc && c != null && b.width() < b.height() && !c.getBoundingRectTop().isEmpty()) k = c.getBoundingRectTop();
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);
     String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + (pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Math.max(80, Math.min(640, Math.round(w * 160f / 360)))) + "</dpi>");
-    if (droidmony.Identity.INSTANCE.folds(Store.firmware(base, conf))) s = s.replaceFirst("<defaultDeviceRotationOffset>\\d+<", "<defaultDeviceRotationOffset>0<"); // it is that of the inner screen, which is not used here
-    s = s.replaceFirst("<cutoutArea>[^<]*<", "<cutoutArea>" + (k == null ? "0 0 0 0" : k.left + " " + k.top + " " + k.width() + " " + k.height()) + "<"); s = s.replaceFirst("<defaultDisplayCutoutPath>[^<]*<", "<defaultDisplayCutoutPath>" + (k == null ? "" : "M" + k.left + " " + k.top + " L" + k.right + " " + k.top + " v " + k.height() + " h -" + k.width() + " Z") + "<"); java.nio.file.Files.write(f.toPath(), s.getBytes());
+    if (fold != null) { String hole = k == null ? "" : hole(k); s = fold.display(s, big ? hole : "", big ? "" : hole); }
+    else { if (droidmony.Identity.INSTANCE.folds(Store.firmware(base, conf))) s = s.replaceFirst("<defaultDeviceRotationOffset>\\d+<", "<defaultDeviceRotationOffset>0<"); // it is that of the inner screen, which is not used here
+    s = s.replaceFirst("<cutoutArea>[^<]*<", "<cutoutArea>" + (k == null ? "0 0 0 0" : k.left + " " + k.top + " " + k.width() + " " + k.height()) + "<"); s = s.replaceFirst("<defaultDisplayCutoutPath>[^<]*<", "<defaultDisplayCutoutPath>" + (k == null ? "" : hole(k)) + "<"); } java.nio.file.Files.write(f.toPath(), s.getBytes());
+    f = new File(root, "sys_prod/etc/SceneBoard/launcher_layout_rules.json"); o = new File(base, "launcher_layout_rules.json"); if (fold != null && f.exists()) { if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath()); put(f, fold.launcher(Store.read(o))); }
     // the mouse: HarmonyOS makes its steps longer on a finer and on a larger screen; with this number one step is one dot
-    f = new File(root, "system/etc/multimodalinput/pointer_motion_acceleration_config.json"); if (f.exists()) put(f, Store.read(f).replaceAll("\"standard_ppi\": [0-9.]+", String.format(Locale.ROOT, "\"standard_ppi\": %.4f", droidmony.Mouse.INSTANCE.standard(panelW, panelH, pc ? ppi : dm.densityDpi))));
+    f = new File(root, "system/etc/multimodalinput/pointer_motion_acceleration_config.json"); if (f.exists()) put(f, Store.read(f).replaceAll("\"standard_ppi\": [0-9.]+", String.format(Locale.ROOT, "\"standard_ppi\": %.4f", droidmony.Mouse.INSTANCE.standard(touchW(), touchH(), pc ? ppi : dm.densityDpi))));
     hibernate();
     // no HDR: HarmonyOS then draws everything else darker and expects the panel to shine brighter in return, which an Android app cannot order that way
     // the sound of the boot picture: without these lines it is off, or played at 0 of 15. HarmonyOS reads no parameters from vendor, so they go where it does look
@@ -323,7 +363,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void identity() throws IOException { File f = new File(root, "sys_prod/etc/param/hw_defaults.para"), o = new File(base, "hw_defaults.para"); if (f.exists()) { String own = Store.read(o); if (own.isEmpty()) java.nio.file.Files.copy(f.toPath(), o.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); else if (!own.equals(Store.read(f))) put(f, own); }
     // the build number has a part for each package that belongs to a phone; those for the country and the preinstalled apps are not in the firmware's file, and HarmonyOS writes an error in their place if it is told they are there
     f = new File(root, "sys_prod/etc/xml/compose_package_content.xml"); String x = Store.read(f); if (x.contains(">yes<") && !new File(root, "preload/etc/param/meta.para").exists()) put(f, x.replace(">yes<", ">no<"));
-    f = new File(root, ".fake/proc/dsmm/dsl"); f.getParentFile().mkdirs(); put(f, droidmony.Identity.INSTANCE.first(Store.firmware(base, conf), conf, droidmony.Params.INSTANCE.parse(Store.read(Store.parameters(this, id)))));
+    f = new File(root, ".fake/proc/dsmm/dsl"); f.getParentFile().mkdirs(); put(f, droidmony.Identity.INSTANCE.first(Store.firmware(base, conf), conf, droidmony.Params.INSTANCE.parse(Store.read(Store.parameters(this, id))), fold));
     f = new File(root, ".fake/proc/cmdline"); if (f.exists()) put(f, droidmony.Identity.INSTANCE.cmdline(Store.read(f), conf, zoneName(), Store.variant(root, conf), new File(root, "cust/hw/cn").isDirectory() ? "hw/cn" : "")); zone(); }
   String name() { String n = conf.get(droidmony.Settings.NAME); return n.isEmpty() ? "HarmonyOS" : n; }
   String zoneName() { String z = conf.get("zone"); return z.isEmpty() ? java.util.TimeZone.getDefault().getID() : z; }
@@ -492,7 +532,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     android.hardware.SensorManager sm = getApplicationContext().getSystemService(android.hardware.SensorManager.class);
     if (sm == null) return;
     senMgr = sm;
-    int max = SEN_MAP.length;
+    int max = SEN_MAP.length + 2;
     int[] types = new int[max], minUs = new int[max], maxUs = new int[max];
     float[] ranges = new float[max], res = new float[max], powers = new float[max];
     int n = 0;
@@ -511,6 +551,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
         n++;
       }
     }
+    if (fold != null) for (int k : new int[]{17, 267}) { types[n] = k; ranges[n] = k == 17 ? 1 : 180; res[n] = 1; powers[n] = 0; minUs[n] = 10000; maxUs[n] = 200000; n++; }
     senCatalog(types, ranges, res, powers, minUs, maxUs, n);
     synchronized (Main.class) { if (senOn) return; senOn = true; }
     senThread = new HandlerThread("msh-sensor");
@@ -521,6 +562,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       while (true) {
         if (senNext(cmd) < 3) continue;
         int op = cmd[0], type = cmd[1], us = cmd[2];
+        if (hinge(op, type)) continue;
         synchronized (senActive) {
           if (op == 2) senRegister(type, senPeriod.getOrDefault(type, 20000));
           else if (op == 3) {

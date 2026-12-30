@@ -189,20 +189,12 @@ object Firmware {
         fun amend(p: String, change: (ByteArray) -> ByteArray) { val f = way(p) ?: return; if (!f.isFile) return; if (sure) away(p, true); val o = File(aside, p); val b = change((if (o.isFile) o else f).readBytes()); put(f, f.canExecute()) { it.write(b) } }
         val musl = "system/lib/ld-musl-aarch64.so.1"; File(aside, musl).let { o -> if (!o.isFile) { val f = File(root, musl); o.parentFile.mkdirs(); val b = pristine(f.readBytes()); put(o, true) { it.write(b) } } }
         val (l, s) = library(File(aside, musl).readBytes(), numbers["entry"]!!.trim().removePrefix("0x").toLong(16), Regex("X\\((\\d+)\\)").findAll(numbers["calls"]!!).map { it.groupValues[1].toInt() }.toSet()); put(File(root, "$musl.stubs"), false) { it.write(s) }; put(File(root, musl), true) { it.write(l) }
-        // a phone that folds has only its outer screen here: with the unfolded one's entries the camera app ends at its start
-        val profiles = "sys_prod/etc/camera/CameraProfiles.json"; if (File(aside, profiles).isFile || way(profiles)?.let { it.isFile && it.readText().let { s -> folded(s) != s } } == true) amend(profiles) { folded(String(it)).toByteArray() }
         amend("vendor/etc/audio/audio_policy_config.xml") { sound(String(it)).toByteArray() }
         amend("system/etc/init/resource_schedule_service.cfg") { bare(String(it)).toByteArray() }
         // the numbers of the driver hosts: in the firmware's file, which one of ours covers; a container without its original has them in the list made then
         if (kind == "pc") { val theirs = File(aside, "chip_prod/etc/init/hdf_devhost.cfg").let { if (it.isFile) it.readText() else before }; val f = way(hosts); if (theirs != null && f != null && f.isFile) { val b = hosts(theirs, f.readText()).toByteArray(); put(f, false) { it.write(b) } } }
         save(now)
     }
-
-    /** The camera app's list of sizes without the entries for the unfolded phone (state 1), where a camera has some for the folded one (2) as well. */
-    @Suppress("UNCHECKED_CAST") internal fun folded(s: String): String { val d = try { Json.parse(s) as Map<String, Any?> } catch (e: Exception) { return s }; val all = d["cameraCapability"] as? List<Map<String, Any?>> ?: return s
-        fun state(x: Any?) = (x as? Map<String, Any?>)?.get("foldState")?.toString()
-        val left = all.map { c -> val l = c["cameraTypeData"] as? List<Any?>; if (l == null || l.none { state(it) == "2" } || l.none { state(it) == "1" }) c else LinkedHashMap(c).also { it["cameraTypeData"] = l.filter { x -> state(x) != "1" } } }
-        return if (left == all) s else Json.write(LinkedHashMap(d).also { it["cameraCapability"] = left }) }
 
     /** Whether a program or library uses SVE: such code asks for the length of the registers first (CNTW). */
     internal fun sve(b: ByteArray): Boolean { for (i in 0..b.size - 4 step 4) if (b[i + 3].toInt() == 0x04 && b[i + 2].toInt() and 0xff == 0xa0 && b[i + 1].toInt() and 0xff == 0xe3 && b[i].toInt() and 0xe0 == 0xe0) return true; return false }
