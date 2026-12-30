@@ -22,7 +22,8 @@ extern "C" JNIEXPORT void JNICALL Java_moe_n4tsu_ash_Main_pipelineCache(JNIEnv*e
     cacheDir=fd;
     pthread_mutex_unlock(&cacheLock);
 }
-static int rendererCache(int socket){
+static int workerCache(int socket,bool& isRenderer){
+    isRenderer=false;
     struct ucred peer{};
     socklen_t size=sizeof peer;
     if(getsockopt(socket,SOL_SOCKET,SO_PEERCRED,&peer,&size)||size!=sizeof peer||
@@ -30,10 +31,11 @@ static int rendererCache(int socket){
     char file[64],name[32]{};
     snprintf(file,sizeof file,"/proc/%d/comm",peer.pid);
     int fd=open(file,O_RDONLY|O_CLOEXEC);
-    if(fd<0)return -1;
-    auto n=read(fd,name,sizeof name-1);
-    close(fd);
-    if(n<=0||strcmp(name,"render_service\n"))return -1;
+    if(fd>=0){
+        auto n=read(fd,name,sizeof name-1);
+        close(fd);
+        isRenderer=(n>0&&!strcmp(name,"render_service\n"));
+    }
     pthread_mutex_lock(&cacheLock);
     int dir=cacheDir>=0?fcntl(cacheDir,F_DUPFD_CLOEXEC,5):-1;
     pthread_mutex_unlock(&cacheLock);
@@ -53,14 +55,15 @@ extern "C" __attribute__((visibility("default"))) void pixel_spawn(int s,uint64_
     if(posix_spawn_file_actions_init(&actions))return;
     int source=fcntl(s,F_DUPFD_CLOEXEC,5);
     int r=source<0?errno:posix_spawn_file_actions_adddup2(&actions,source,3);
-    int cache=rendererCache(s);
+    bool isRenderer=false;
+    int cache=workerCache(s,isRenderer);
     if(!r&&cache>=0&&posix_spawn_file_actions_adddup2(&actions,cache,4)){
         close(cache);cache=-1;
     }
     pid_t child=0;
     char arg1[]="--fd",arg2[]="3",path[]="PATH=/system/bin";
-    char arg3[]="--cache";
-    char*args[]={exe,arg1,arg2,cache>=0?arg3:nullptr,nullptr};
+    char arg3[]="--cache",roleRenderer[]="renderer",roleApp[]="app";
+    char*args[]={exe,arg1,arg2,cache>=0?arg3:nullptr,cache>=0?(isRenderer?roleRenderer:roleApp):nullptr,nullptr};
     char*env[]={path,nullptr};
     if(!r)r=posix_spawn(&child,exe,&actions,nullptr,args,env);
     posix_spawn_file_actions_destroy(&actions);

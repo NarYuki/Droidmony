@@ -4,10 +4,12 @@
 #include <android/log.h>
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
+#include <pthread.h>
 #include <stdio.h>
 #include <time.h>
 #include <sys/prctl.h>
@@ -20,6 +22,17 @@
 static CompositorCache cache;
 static bool extension(const char*,bool);
 
+struct ReadGuard {
+    pthread_rwlock_t* l;
+    explicit ReadGuard(pthread_rwlock_t& m):l(&m){pthread_rwlock_rdlock(l);}
+    ~ReadGuard(){pthread_rwlock_unlock(l);}
+};
+struct WriteGuard {
+    pthread_rwlock_t* l;
+    explicit WriteGuard(pthread_rwlock_t& m):l(&m){pthread_rwlock_wrlock(l);}
+    ~WriteGuard(){pthread_rwlock_unlock(l);}
+};
+
 struct Object {
     uint64_t value;
     Kind kind;
@@ -27,15 +40,48 @@ struct Object {
     VkDevice device;
     uint64_t pool;
 };
-static std::mutex objectLock;
+static pthread_rwlock_t objectLock=PTHREAD_RWLOCK_INITIALIZER;
 static std::atomic<uint64_t> dispatchGeneration{1};
 static HandleTable<Object> objects;
 static void dropChildren(Kind kind,uint64_t pool,VkDevice d,VkInstance i){
-    std::lock_guard guard(objectLock);
+    WriteGuard guard(objectLock);
     objects.drop([&](const Object& o){
         return o.instance==i && (!d||o.device==d) &&
                (kind==K_Unknown || (o.kind==kind&&o.pool==pool));
     });
+}
+static Kind objectKind(VkObjectType t){
+    switch(t){
+        case VK_OBJECT_TYPE_INSTANCE:return K_Instance;
+        case VK_OBJECT_TYPE_PHYSICAL_DEVICE:return K_PhysicalDevice;
+        case VK_OBJECT_TYPE_DEVICE:return K_Device;
+        case VK_OBJECT_TYPE_QUEUE:return K_Queue;
+        case VK_OBJECT_TYPE_SEMAPHORE:return K_Semaphore;
+        case VK_OBJECT_TYPE_COMMAND_BUFFER:return K_CommandBuffer;
+        case VK_OBJECT_TYPE_FENCE:return K_Fence;
+        case VK_OBJECT_TYPE_DEVICE_MEMORY:return K_DeviceMemory;
+        case VK_OBJECT_TYPE_BUFFER:return K_Buffer;
+        case VK_OBJECT_TYPE_IMAGE:return K_Image;
+        case VK_OBJECT_TYPE_EVENT:return K_Event;
+        case VK_OBJECT_TYPE_QUERY_POOL:return K_QueryPool;
+        case VK_OBJECT_TYPE_BUFFER_VIEW:return K_BufferView;
+        case VK_OBJECT_TYPE_IMAGE_VIEW:return K_ImageView;
+        case VK_OBJECT_TYPE_SHADER_MODULE:return K_ShaderModule;
+        case VK_OBJECT_TYPE_PIPELINE_CACHE:return K_PipelineCache;
+        case VK_OBJECT_TYPE_PIPELINE_LAYOUT:return K_PipelineLayout;
+        case VK_OBJECT_TYPE_RENDER_PASS:return K_RenderPass;
+        case VK_OBJECT_TYPE_PIPELINE:return K_Pipeline;
+        case VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT:return K_DescriptorSetLayout;
+        case VK_OBJECT_TYPE_SAMPLER:return K_Sampler;
+        case VK_OBJECT_TYPE_DESCRIPTOR_POOL:return K_DescriptorPool;
+        case VK_OBJECT_TYPE_DESCRIPTOR_SET:return K_DescriptorSet;
+        case VK_OBJECT_TYPE_FRAMEBUFFER:return K_Framebuffer;
+        case VK_OBJECT_TYPE_COMMAND_POOL:return K_CommandPool;
+        case VK_OBJECT_TYPE_SAMPLER_YCBCR_CONVERSION:return K_SamplerYcbcrConversion;
+        case VK_OBJECT_TYPE_DESCRIPTOR_UPDATE_TEMPLATE:return K_DescriptorUpdateTemplate;
+        case VK_OBJECT_TYPE_PRIVATE_DATA_SLOT:return K_PrivateDataSlot;
+        default:return K_Unknown;
+    }
 }
 
 struct Pages {
@@ -60,28 +106,40 @@ struct Pages {
 static constexpr unsigned cached=4, coherent=5, nativeCached=2;
 struct Allocation {
     VkDevice device=VK_NULL_HANDLE;
-    uint64_t size=0,offset=0,length=0;
+    uint64_t size=0,alignedSize=0,offset=0,length=0,pagePad=0,gpuMapOffset=0;
     uint32_t type=0;
     bool gpuWrite=false;
+    bool emulateCoherent=false;
+    bool hostMapped=false;
+    bool guestMapped=false;
+    bool inActiveAuto=false;
     void*gpu=nullptr;
+    void*hostPtr=nullptr;
     std::unique_ptr<Pages> pages;
     bool direct() const {return type==cached||type==coherent;}
-    bool automatic() const {return type==coherent||type==0;}
+    bool automatic() const {return type==coherent||type==0||emulateCoherent;}
     void copy(bool upload,VkDeviceSize start=0,VkDeviceSize bytes=VK_WHOLE_SIZE){
         if(direct()||!gpu||!pages||start>=offset+length)return;
         auto end=bytes>size-start?size:start+bytes;
         auto from=std::max(start,offset),to=std::min(end,offset+length);
         if(from>=to)return;
-        auto*a=(uint8_t*)pages->cpu+(from-offset);
-        auto*b=(uint8_t*)gpu+(from-offset);
+        auto*a=(uint8_t*)pages->cpu+pagePad+(from-offset);
+        auto*b=(uint8_t*)gpu+(from-gpuMapOffset);
         if(upload)memcpy(b,a,to-from);else memcpy(a,b,to-from);
     }
 };
 struct BufferInfo {
     VkDevice device=VK_NULL_HANDLE;
     bool gpuWrite=false;
+    bool external=false;
 };
-static bool bufferGpuWritable(VkBufferUsageFlags u){
+struct DeviceInfo {
+    VkDeviceSize nonCoherentAtomSize=64;
+    VkDeviceSize minMemoryMapAlignment=64;
+    std::vector<VkDeviceMemory> activeAuto;
+};
+static bool bufferGpuWritable(const VkBufferCreateInfo* info){
+    if(!info)return true;
     constexpr VkBufferUsageFlags writeBits=
         VK_BUFFER_USAGE_TRANSFER_DST_BIT|
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|
@@ -90,32 +148,100 @@ static bool bufferGpuWritable(VkBufferUsageFlags u){
         VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_COUNTER_BUFFER_BIT_EXT|
         VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR|
         VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-    return (u&writeBits)!=0;
+    for(auto* q=(const VkBaseInStructure*)info->pNext;q;q=q->pNext){
+        if(q->sType==VK_STRUCTURE_TYPE_BUFFER_USAGE_FLAGS_2_CREATE_INFO_KHR){
+            auto* u2=(const VkBufferUsageFlags2CreateInfoKHR*)q;
+            constexpr uint64_t knownReadOnly=
+                VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT_KHR|
+                VK_BUFFER_USAGE_2_UNIFORM_TEXEL_BUFFER_BIT_KHR|
+                VK_BUFFER_USAGE_2_UNIFORM_BUFFER_BIT_KHR|
+                VK_BUFFER_USAGE_2_INDEX_BUFFER_BIT_KHR|
+                VK_BUFFER_USAGE_2_VERTEX_BUFFER_BIT_KHR|
+                VK_BUFFER_USAGE_2_INDIRECT_BUFFER_BIT_KHR|
+                VK_BUFFER_USAGE_2_CONDITIONAL_RENDERING_BIT_EXT;
+            return (u2->usage & ~knownReadOnly)!=0;
+        }
+    }
+    return (info->usage&writeBits)!=0;
+}
+static VkMappedMemoryRange alignMappedRange(VkDeviceMemory mem,VkDeviceSize off,VkDeviceSize len,
+                                            VkDeviceSize allocSize,VkDeviceSize atom){
+    VkMappedMemoryRange r{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+    r.memory=mem;
+    if(!atom)atom=1;
+    VkDeviceSize end=(len==VK_WHOLE_SIZE||len>allocSize-off)?allocSize:(off+len);
+    VkDeviceSize begin=off-(off%atom);
+    VkDeviceSize rem=end%atom;
+    if(rem){
+        VkDeviceSize pad=atom-rem;
+        end=(pad>allocSize-end)?allocSize:(end+pad);
+    }
+    r.offset=begin;
+    r.size=(end>=allocSize)?VK_WHOLE_SIZE:(end-begin);
+    return r;
 }
 static std::mutex memoryLock;
+static std::condition_variable syncCv;
+static uint32_t syncInFlight=0;
+static std::atomic<uint32_t> activeAutoCount{0};
+static std::atomic<uint32_t> activeIndirectCount{0};
 static std::unordered_map<VkDeviceMemory,Allocation> allocations;
 static std::unordered_map<VkBuffer,BufferInfo> buffers;
+static std::unordered_map<VkDevice,DeviceInfo> deviceInfos;
 static std::unordered_map<VkDevice,PFN_vkGetMemoryHostPointerPropertiesEXT> hostPtrProcs;
+
+static VkDeviceSize deviceAtomLocked(VkDevice d){
+    auto it=deviceInfos.find(d);
+    return it!=deviceInfos.end()?it->second.nonCoherentAtomSize:64;
+}
+static void addActiveAutoLocked(VkDevice d,VkDeviceMemory mem,Allocation& a){
+    if(a.inActiveAuto)return;
+    deviceInfos[d].activeAuto.push_back(mem);
+    a.inActiveAuto=true;
+    activeAutoCount.fetch_add(1,std::memory_order_release);
+}
+static void removeActiveAutoLocked(VkDevice d,VkDeviceMemory mem,Allocation& a){
+    if(!a.inActiveAuto)return;
+    auto it=deviceInfos.find(d);
+    if(it!=deviceInfos.end()){
+        auto& v=it->second.activeAuto;
+        for(size_t i=0;i<v.size();++i)if(v[i]==mem){
+            v[i]=v.back();v.pop_back();break;
+        }
+    }
+    a.inActiveAuto=false;
+    activeAutoCount.fetch_sub(1,std::memory_order_release);
+}
+
 // Reuse recently freed page-aligned host memfds within the same process to avoid
 // repeated memfd_create/ftruncate/mmap/munmap + zero-page-fault churn on transient
-// staging buffers (e.g. render_service frosted-glass and transition frames).
-static constexpr size_t kPagePoolMaxItems = 16;
-static constexpr uint64_t kPagePoolMaxEach = 2ull << 20;
-static constexpr uint64_t kPagePoolMaxBytes = 8ull << 20;
+// staging buffers (bounded best-fit within 25% or 64 KiB waste).
+static constexpr size_t kPagePoolMaxItems = 48;
+static constexpr uint64_t kPagePoolMaxEach = 4ull << 20;
+static constexpr uint64_t kPagePoolMaxBytes = 24ull << 20;
 static std::vector<std::unique_ptr<Pages>> pagePool;
 static uint64_t pagePoolBytes = 0;
 
 static std::unique_ptr<Pages> acquirePages(uint64_t size){
     {
         std::lock_guard guard(memoryLock);
+        uint64_t maxCap=std::max<uint64_t>(size+(uint64_t(64)<<10),size+(size>>2));
+        size_t best=pagePool.size();
         for(size_t i=0;i<pagePool.size();++i){
-            if(pagePool[i]->size==size){
-                auto p=std::move(pagePool[i]);
-                pagePool[i]=std::move(pagePool.back());
-                pagePool.pop_back();
-                pagePoolBytes-=size;
-                return p;
+            uint64_t ps=pagePool[i]->size;
+            if(ps>=size && ps<=maxCap){
+                if(best==pagePool.size()||ps<pagePool[best]->size){
+                    best=i;
+                    if(ps==size)break;
+                }
             }
+        }
+        if(best<pagePool.size()){
+            auto p=std::move(pagePool[best]);
+            pagePool[best]=std::move(pagePool.back());
+            pagePool.pop_back();
+            pagePoolBytes-=p->size;
+            return p;
         }
     }
     auto p=std::make_unique<Pages>();
@@ -139,7 +265,7 @@ static uint64_t nanos(){
 }
 struct Metrics {
     uint64_t start=nanos(),cpu=0,sync=0,bytes=0,traffic=0;
-    unsigned fast=0,packets=0,commands=0,submits=0,copies=0;
+    unsigned fast=0,packets=0,commands=0,submits=0,copies=0,fastBatches=0;
     struct Op {unsigned count;uint64_t total;};
     Op ops[OP_Count]{};
     unsigned singles[OP_Count]{};
@@ -170,10 +296,10 @@ struct Metrics {
                     ops[best].count,(unsigned long long)(ops[best].total/1000));
                 ops[best]={};
             }
-            LOG("perf %llums pkt=%u KB=%llu cmds=%u submits=%u hostUs=%llu syncUs=%llu ranges=%u MB=%llu quick=%u%s",
+            LOG("perf %llums pkt=%u KB=%llu cmds=%u submits=%u hostUs=%llu syncUs=%llu ranges=%u MB=%llu quick=%u fb=%u%s",
                 (unsigned long long)((now-start)/1000000),packets,(unsigned long long)(traffic>>10),commands,submits,
                 (unsigned long long)(cpu/1000),(unsigned long long)(sync/1000),copies,
-                (unsigned long long)(bytes>>20),fast,list);
+                (unsigned long long)(bytes>>20),fast,fastBatches,list);
         }
         *this=Metrics{};
     }
@@ -209,14 +335,16 @@ struct Wire:Cursor {
             if(out && pendingFlushes[out-1].memory==r.memory && !pendingFlushes[out-1].pNext && !r.pNext){
                 auto& prev=pendingFlushes[out-1];
                 if(prev.size==VK_WHOLE_SIZE)continue;
-                uint64_t prevEnd=prev.offset+prev.size;
-                if(r.size==VK_WHOLE_SIZE){
-                    if(r.offset<=prevEnd+4096){prev.size=VK_WHOLE_SIZE;continue;}
-                }else{
-                    uint64_t rEnd=r.offset+r.size;
-                    if(r.offset<=prevEnd+4096){
-                        if(rEnd>prevEnd)prev.size=rEnd-prev.offset;
-                        continue;
+                if(prev.size<=UINT64_MAX-prev.offset){
+                    uint64_t prevEnd=prev.offset+prev.size;
+                    // Merge only overlapping or strictly adjacent ranges (never bridge unrequested gaps).
+                    if(r.offset<=prevEnd){
+                        if(r.size==VK_WHOLE_SIZE){prev.size=VK_WHOLE_SIZE;continue;}
+                        if(r.size<=UINT64_MAX-r.offset){
+                            uint64_t rEnd=r.offset+r.size;
+                            if(rEnd>prevEnd)prev.size=rEnd-prev.offset;
+                            continue;
+                        }
                     }
                 }
             }
@@ -237,15 +365,23 @@ struct Wire:Cursor {
     int*outFile=nullptr;
     uint64_t transfer=0;
     bool absolute=false;
+    bool cacheHeld=false;
     VkExternalMemoryBufferCreateInfo hostBuffer{};
     VkImportMemoryHostPointerInfoEXT imported{};
     Allocation created;
+    std::unique_ptr<Pages> freedPages;
     uint64_t packets=0,calls=0,submits=0;
     void begin(unsigned cmd){
         op=cmd;
         instance=nullptr;device=nullptr;physical=nullptr;parent=0;
         outputs.clear();pointers.clear();handles.clear();removed.clear();enabled.clear();
-        consumeMask=0;outFile=nullptr;depth=0;
+        consumeMask=0;outFile=nullptr;depth=0;cacheHeld=false;
+        ++calls;
+    }
+    void beginFast(unsigned cmd){
+        op=cmd;
+        instance=nullptr;device=nullptr;physical=nullptr;parent=0;
+        depth=0;
         ++calls;
     }
     void* block(void*field,size_t count,size_t stride,bool output){
@@ -278,7 +414,7 @@ struct Wire:Cursor {
     }
     template<class T> void handle(T& h,Kind k,bool){
         if(!h||!ok)return;
-        // decode() protects all lookups in the argument tree.
+        // Caller holds objectLock rdlock across all lookups in the argument tree.
         auto id=(uint64_t)h;
         auto*it=objects.get(id);
         if(!it||it->kind!=k){
@@ -383,7 +519,7 @@ struct Wire:Cursor {
             return;
         }
         if(!handles.empty()||!removed.empty()){
-            std::lock_guard guard(objectLock);
+            WriteGuard guard(objectLock);
             for(auto id:removed)objects.erase(id);
             for(auto h:handles){
                 size_t n=h.bound?std::min<size_t>(*h.bound,h.count):h.count;
@@ -394,84 +530,318 @@ struct Wire:Cursor {
         for(auto&p:pointers)assign(p.field,p.old);
         for(auto&out:outputs)memcpy(shared+out.offset,base+out.offset,out.size);
     }
-    VkResult map(VkDevice d,VkDeviceMemory mem,VkDeviceSize off,VkDeviceSize size,VkMemoryMapFlags flags){
-        std::lock_guard guard(memoryLock);
-        auto it=allocations.find(mem);
-        if(it==allocations.end())return VK_ERROR_MEMORY_MAP_FAILED;
-        auto&a=it->second;
-        if(a.device!=d||a.gpu||off>=a.size)return VK_ERROR_MEMORY_MAP_FAILED;
-        if(size==VK_WHOLE_SIZE)size=a.size-off;
-        if(!size||size>a.size-off)return VK_ERROR_MEMORY_MAP_FAILED;
-        if(!a.direct()){
-            a.pages=std::make_unique<Pages>();
-            if(!a.pages->make(size))return VK_ERROR_OUT_OF_HOST_MEMORY;
+    VkResult map(VkDevice d,VkDeviceMemory mem,VkDeviceSize off,VkDeviceSize size,
+                 VkMemoryMapFlags flags,const void* pNext){
+        bool guestHasMapping=shared&&(exchangeAt(shared).map.flags&MapResult::Persistent)!=0;
+        if(shared)exchangeAt(shared).map={};
+        bool canPersist=false,alreadyHostMapped=false,reattachFd=false,isDirect=false,isCoherent=false,needInv=false;
+        VkDeviceSize logicalSize=0,alignedSize=0,atom=64;
+        uint32_t memType=0;
+        int dupFd=-1;
+        {
+            std::unique_lock guard(memoryLock);
+            auto it=allocations.find(mem);
+            if(it==allocations.end())return VK_ERROR_MEMORY_MAP_FAILED;
+            auto&a=it->second;
+            if(a.device!=d||a.guestMapped||off>=a.size)return VK_ERROR_MEMORY_MAP_FAILED;
+            if(size==VK_WHOLE_SIZE)size=a.size-off;
+            if(!size||size>a.size-off)return VK_ERROR_MEMORY_MAP_FAILED;
+            atom=deviceAtomLocked(d);
+            isDirect=a.direct();
+            isCoherent=(a.type==coherent);
+            logicalSize=a.size;
+            alignedSize=a.alignedSize?a.alignedSize:a.size;
+            memType=a.type;
+            canPersist=isDirect&&!flags&&!pNext;
+            alreadyHostMapped=canPersist&&a.hostMapped;
+            if(alreadyHostMapped){
+                if(!guestHasMapping){
+                    // Previous guest mmap failed or guest lacks cached mapping: resend fd.
+                    dupFd=fcntl(a.pages->fd,F_DUPFD_CLOEXEC,3);
+                    if(dupFd<0)return VK_ERROR_TOO_MANY_OBJECTS;
+                    reattachFd=true;
+                }
+                a.offset=off;a.length=size;a.guestMapped=true;a.gpu=a.hostPtr;
+                if(isCoherent)addActiveAutoLocked(d,mem,a);
+                needInv=isCoherent&&(a.gpuWrite||reattachFd);
+                if(needInv)++syncInFlight;
+            }else if(canPersist){
+                dupFd=fcntl(a.pages->fd,F_DUPFD_CLOEXEC,3);
+                if(dupFd<0)return VK_ERROR_TOO_MANY_OBJECTS;
+                // Reserve mapping in progress while releasing memoryLock for driver call.
+                a.guestMapped=true;
+                ++syncInFlight;
+            }else{
+                // Non-direct or non-zero flags/pNext: standard per-map path.
+                if(isDirect&&a.hostMapped){
+                    syncCv.wait(guard,[]{return syncInFlight==0;});
+                    it=allocations.find(mem);
+                    if(it==allocations.end()||it->second.device!=d||it->second.guestMapped)
+                        return VK_ERROR_MEMORY_MAP_FAILED;
+                    auto&a2=it->second;
+                    if(a2.hostMapped){
+                        a2.hostMapped=false;a2.hostPtr=nullptr;a2.gpu=nullptr;
+                        vkUnmapMemory(d,mem);
+                    }
+                }
+                auto&aCur=allocations.at(mem);
+                uint64_t pad=isDirect?0u:(off&4095ull);
+                if(!isDirect){
+                    aCur.pages=std::make_unique<Pages>();
+                    if(size>(2ull<<30)-pad||!aCur.pages->make(size+pad))return VK_ERROR_OUT_OF_HOST_MEMORY;
+                }
+                int f=fcntl(aCur.pages->fd,F_DUPFD_CLOEXEC,3);
+                if(f<0){if(!isDirect)aCur.pages.reset();return VK_ERROR_TOO_MANY_OBJECTS;}
+                VkDeviceSize mapOff=off,mapLen=size;
+                if(aCur.emulateCoherent){
+                    // Ensure native vkMapMemory covers the full atom-aligned range
+                    // used by flush/invalidate (VUID-VkMappedMemoryRange-memory-00684).
+                    auto mr=alignMappedRange(mem,off,size,aCur.size,atom);
+                    mapOff=mr.offset;
+                    mapLen=(mr.size==VK_WHOLE_SIZE)?(aCur.size-mr.offset):mr.size;
+                }
+                void*p=nullptr;
+                VkResult r=VK_SUCCESS;
+                if(pNext){
+                    auto fn2=(PFN_vkMapMemory2KHR)vkGetDeviceProcAddr(d,"vkMapMemory2");
+                    if(!fn2)fn2=(PFN_vkMapMemory2KHR)vkGetDeviceProcAddr(d,"vkMapMemory2KHR");
+                    if(!fn2){close(f);if(!isDirect)aCur.pages.reset();return VK_ERROR_EXTENSION_NOT_PRESENT;}
+                    VkMemoryMapInfoKHR mi{VK_STRUCTURE_TYPE_MEMORY_MAP_INFO_KHR,pNext,flags,mem,mapOff,mapLen};
+                    r=fn2(d,&mi,&p);
+                }else{
+                    r=vkMapMemory(d,mem,mapOff,mapLen,flags,&p);
+                }
+                if(r||!reply.put(f)){
+                    close(f);
+                    if(!r)vkUnmapMemory(d,mem);
+                    if(!isDirect)aCur.pages.reset();
+                    return r?r:VK_ERROR_MEMORY_MAP_FAILED;
+                }
+                aCur.offset=off;aCur.length=size;aCur.pagePad=pad;aCur.gpuMapOffset=mapOff;aCur.gpu=p;aCur.guestMapped=true;
+                if(!isDirect)activeIndirectCount.fetch_add(1,std::memory_order_release);
+                if(aCur.automatic())addActiveAutoLocked(d,mem,aCur);
+                if(isCoherent){
+                    auto range=alignMappedRange(mem,off,size,alignedSize,atom);
+                    vkInvalidateMappedMemoryRanges(d,1,&range);
+                }else{
+                    if(aCur.emulateCoherent){
+                        auto range=alignMappedRange(mem,off,size,aCur.size,atom);
+                        vkInvalidateMappedMemoryRanges(d,1,&range);
+                    }
+                    aCur.copy(false);
+                }
+                transfer=size;absolute=isDirect;
+                return VK_SUCCESS;
+            }
         }
-        int f=fcntl(a.pages->fd,F_DUPFD_CLOEXEC,3);
-        if(f<0)return VK_ERROR_TOO_MANY_OBJECTS;
+        if(alreadyHostMapped){
+            if(reattachFd&&!reply.put(dupFd)){
+                close(dupFd);
+                std::lock_guard guard(memoryLock);
+                auto it=allocations.find(mem);
+                if(it!=allocations.end()){
+                    removeActiveAutoLocked(d,mem,it->second);
+                    it->second.guestMapped=false;
+                }
+                if(needInv&&--syncInFlight==0)syncCv.notify_all();
+                return VK_ERROR_MEMORY_MAP_FAILED;
+            }
+            if(needInv){
+                auto range=alignMappedRange(mem,off,size,alignedSize,atom);
+                vkInvalidateMappedMemoryRanges(d,1,&range);
+                std::lock_guard guard(memoryLock);
+                if(--syncInFlight==0)syncCv.notify_all();
+            }
+            if(shared){
+                exchangeAt(shared).map={logicalSize,alignedSize,memType,
+                    MapResult::Persistent|(isCoherent?MapResult::Coherent:0u)};
+            }
+            transfer=reattachFd?alignedSize:0;absolute=true;
+            return VK_SUCCESS;
+        }
+        // First map of a persistent direct() allocation: map full alignedSize once.
         void*p=nullptr;
-        auto r=vkMapMemory(d,mem,off,size,flags,&p);
-        if(r||!reply.put(f)){
-            close(f);
+        auto r=vkMapMemory(d,mem,0,alignedSize,0,&p);
+        if(r||!reply.put(dupFd)){
+            close(dupFd);
             if(!r)vkUnmapMemory(d,mem);
+            std::lock_guard guard(memoryLock);
+            auto it=allocations.find(mem);
+            if(it!=allocations.end())it->second.guestMapped=false;
+            if(--syncInFlight==0)syncCv.notify_all();
             return r?r:VK_ERROR_MEMORY_MAP_FAILED;
         }
-        a.offset=off;a.length=size;a.gpu=p;
-        // A readback can be mapped *after* its completion semaphore. It
-        // was not visible to sync() at wait time. Invalidate before exposing
-        // the first byte to the guest, including untouched padding pages.
-        if(a.type==coherent){
-            VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
-            range.memory=mem;range.offset=off;range.size=size;
+        if(isCoherent){
+            // First map may be a readback mapped after completion wait; invalidate.
+            auto range=alignMappedRange(mem,off,size,alignedSize,atom);
             vkInvalidateMappedMemoryRanges(d,1,&range);
-        }else a.copy(false);
-        transfer=size;absolute=a.direct();
+        }
+        {
+            std::lock_guard guard(memoryLock);
+            auto it=allocations.find(mem);
+            if(it!=allocations.end()){
+                auto&a=it->second;
+                a.hostMapped=true;a.hostPtr=p;a.gpu=p;
+                a.offset=off;a.length=size;a.guestMapped=true;
+                if(isCoherent)addActiveAutoLocked(d,mem,a);
+            }
+            if(--syncInFlight==0)syncCv.notify_all();
+        }
+        if(shared){
+            exchangeAt(shared).map={logicalSize,alignedSize,memType,
+                MapResult::Persistent|(isCoherent?MapResult::Coherent:0u)};
+        }
+        transfer=alignedSize;absolute=true;
         return VK_SUCCESS;
     }
-    void unmap(VkDeviceMemory mem){
+    VkResult unmapCommon(VkDevice d,VkDeviceMemory mem,VkMemoryUnmapFlagsKHR flags,const void* pNext,bool isV2){
+        bool persistent=false,needFlush=false,callNativeUnmap=false;
+        VkMappedMemoryRange flRange{};
+        {
+            std::unique_lock guard(memoryLock);
+            auto it=allocations.find(mem);
+            if(it==allocations.end())return VK_SUCCESS;
+            auto&a=it->second;
+            if(a.device!=d)return VK_SUCCESS;
+            removeActiveAutoLocked(d,mem,a);
+            VkDeviceSize atom=deviceAtomLocked(d);
+            VkDeviceSize alignedSize=a.alignedSize?a.alignedSize:a.size;
+            if(a.direct()&&a.hostMapped&&!flags&&!pNext){
+                persistent=true;
+                needFlush=(a.type==coherent&&a.guestMapped);
+                if(needFlush){
+                    flRange=alignMappedRange(mem,a.offset,a.length,alignedSize,atom);
+                    ++syncInFlight;
+                }
+                a.guestMapped=false;
+            }else{
+                syncCv.wait(guard,[]{return syncInFlight==0;});
+                it=allocations.find(mem);
+                if(it==allocations.end()||it->second.device!=d)return VK_SUCCESS;
+                auto&a2=it->second;
+                alignedSize=a2.alignedSize?a2.alignedSize:a2.size;
+                if(a2.type==coherent&&a2.gpu){
+                    auto range=alignMappedRange(mem,a2.offset,a2.length,alignedSize,atom);
+                    vkFlushMappedMemoryRanges(a2.device,1,&range);
+                }else if(a2.automatic()){
+                    a2.copy(true);
+                    if(a2.emulateCoherent&&a2.gpu){
+                        auto range=alignMappedRange(mem,a2.offset,a2.length,a2.size,atom);
+                        vkFlushMappedMemoryRanges(a2.device,1,&range);
+                    }
+                }
+                callNativeUnmap=(a2.hostMapped||a2.gpu!=nullptr);
+                if(!a2.direct()&&a2.guestMapped)activeIndirectCount.fetch_sub(1,std::memory_order_release);
+                a2.gpu=nullptr;a2.hostPtr=nullptr;a2.hostMapped=false;a2.guestMapped=false;a2.pagePad=0;
+                if(!a2.direct())a2.pages.reset();
+            }
+        }
+        if(persistent){
+            if(needFlush){
+                vkFlushMappedMemoryRanges(d,1,&flRange);
+                std::lock_guard guard(memoryLock);
+                if(--syncInFlight==0)syncCv.notify_all();
+            }
+            return VK_SUCCESS;
+        }
+        if(!callNativeUnmap)return VK_SUCCESS;
+        if(isV2){
+            auto fn2=(PFN_vkUnmapMemory2KHR)vkGetDeviceProcAddr(d,"vkUnmapMemory2");
+            if(!fn2)fn2=(PFN_vkUnmapMemory2KHR)vkGetDeviceProcAddr(d,"vkUnmapMemory2KHR");
+            if(fn2){
+                VkMemoryUnmapInfoKHR ui{VK_STRUCTURE_TYPE_MEMORY_UNMAP_INFO_KHR,pNext,flags,mem};
+                return fn2(d,&ui);
+            }
+        }
+        vkUnmapMemory(d,mem);
+        return VK_SUCCESS;
+    }
+    void unmap(VkDevice d,VkDeviceMemory mem,VkMemoryUnmapFlagsKHR flags,const void* pNext){
+        unmapCommon(d,mem,flags,pNext,false);
+    }
+    VkResult unmap2(VkDevice d,const VkMemoryUnmapInfoKHR* info){
+        return unmapCommon(d,info->memory,info->flags,info->pNext,true);
+    }
+    void normalizeRanges(VkDevice d,uint32_t n,VkMappedMemoryRange*p){
+        if(!n||!p)return;
         std::lock_guard guard(memoryLock);
-        auto it=allocations.find(mem);
-        if(it==allocations.end())return;
-        auto&a=it->second;
-        if(a.type==coherent&&a.gpu){
-            VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
-            range.memory=mem;range.offset=a.offset;range.size=a.length;
-            vkFlushMappedMemoryRanges(a.device,1,&range);
-        }else if(a.automatic())a.copy(true);
-        a.gpu=nullptr;
-        if(!a.direct())a.pages.reset();
+        VkDeviceSize atom=deviceAtomLocked(d);
+        for(unsigned j=0;j<n;j++){
+            auto it=allocations.find(p[j].memory);
+            if(it==allocations.end()||!it->second.direct())continue;
+            auto&a=it->second;
+            VkDeviceSize alignedSize=a.alignedSize?a.alignedSize:a.size;
+            VkDeviceSize off=p[j].offset;
+            if(off>=alignedSize)continue;
+            VkDeviceSize sz=p[j].size;
+            // Logical allocation tail (e.g. 100 bytes inside 4096 alignedSize) must be
+            // aligned up to nonCoherentAtomSize on the host allocation (VUID-01390).
+            if(sz==VK_WHOLE_SIZE){
+                VkDeviceSize lim=(a.guestMapped&&off>=a.offset&&off<a.offset+a.length)
+                    ?(a.offset+a.length):a.size;
+                sz=(off<lim)?(lim-off):0;
+            }
+            auto nr=alignMappedRange(p[j].memory,off,sz,alignedSize,atom);
+            p[j].offset=nr.offset;
+            p[j].size=nr.size;
+        }
     }
     void ranges(bool upload,uint32_t n,const VkMappedMemoryRange*p){
+        if(!activeIndirectCount.load(std::memory_order_acquire))return;
         std::lock_guard guard(memoryLock);
         for(unsigned j=0;j<n;j++){
             auto it=allocations.find(p[j].memory);
-            if(it!=allocations.end())it->second.copy(upload,p[j].offset,p[j].size);
+            if(it!=allocations.end()&&!it->second.direct())it->second.copy(upload,p[j].offset,p[j].size);
         }
     }
     // A coherent buffer requested by the caller uses type 2 internally.
     // Maintain its cache at queue boundaries. Explicitly flushed buffers
     // use the exact ranges requested by the original Vulkan client.
     void sync(bool upload){
+        if(!activeAutoCount.load(std::memory_order_acquire))return;
 #if PIXEL_VK_STATS
         auto begin=nanos();
 #endif
         syncRanges.clear();
-        std::lock_guard guard(memoryLock);
-        for(auto&[mem,a]:allocations){
-            if(device!=a.device || !a.gpu || !a.automatic())continue;
-            if(!upload && a.direct() && !a.gpuWrite)continue;
-
+        bool entered=false;
+        {
+            std::lock_guard guard(memoryLock);
+            auto dit=deviceInfos.find(device);
+            if(dit==deviceInfos.end()||dit->second.activeAuto.empty())return;
+            auto atom=dit->second.nonCoherentAtomSize;
+            for(auto mem:dit->second.activeAuto){
+                auto it=allocations.find(mem);
+                if(it==allocations.end())continue;
+                auto&a=it->second;
+                if(!a.guestMapped||!a.automatic())continue;
+                if(!upload && a.direct() && !a.gpuWrite)continue;
 #if PIXEL_VK_STATS
-            ++metrics.copies;metrics.bytes+=a.length;
+                ++metrics.copies;metrics.bytes+=a.length;
 #endif
-            if(a.direct()){
-                VkMappedMemoryRange r{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
-                r.memory=mem;r.offset=a.offset;r.size=a.length;
-                syncRanges.push_back(r);
-            } else a.copy(upload);
+                if(a.direct()){
+                    VkDeviceSize alignedSize=a.alignedSize?a.alignedSize:a.size;
+                    syncRanges.push_back(alignMappedRange(mem,a.offset,a.length,alignedSize,atom));
+                }else{
+                    if(!upload&&a.emulateCoherent){
+                        auto range=alignMappedRange(mem,a.offset,a.length,a.size,atom);
+                        vkInvalidateMappedMemoryRanges(device,1,&range);
+                    }
+                    a.copy(upload);
+                    if(upload&&a.emulateCoherent){
+                        syncRanges.push_back(alignMappedRange(mem,a.offset,a.length,a.size,atom));
+                    }
+                }
+            }
+            if(!syncRanges.empty()){
+                ++syncInFlight;
+                entered=true;
+            }
         }
-        if(!syncRanges.empty()){
+        if(entered){
             if(upload)vkFlushMappedMemoryRanges(device,(uint32_t)syncRanges.size(),syncRanges.data());
             else vkInvalidateMappedMemoryRanges(device,(uint32_t)syncRanges.size(),syncRanges.data());
+            std::lock_guard guard(memoryLock);
+            if(--syncInFlight==0)syncCv.notify_all();
         }
 #if PIXEL_VK_STATS
         metrics.sync+=nanos()-begin;
@@ -483,7 +853,7 @@ struct Wire:Cursor {
 // Validate every handle in a single argument tree against the same
 // table state. Release the lock before any driver call or GPU wait.
 template<class T> static bool decode(Wire& w,T& args){
-    std::lock_guard guard(objectLock);
+    ReadGuard guard(objectLock);
     walk(w,args,false);
     return w.ok;
 }
@@ -509,8 +879,9 @@ static void before(Wire&w,ACreateDevice&a){
     VkPhysicalDeviceExternalMemoryHostPropertiesEXT hp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT};
     VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,&hp};
     vkGetPhysicalDeviceProperties2(a.physicalDevice,&p2);
-    LOG("physical device %s %u types host alignment %llu",p2.properties.deviceName,
-        p.memoryTypeCount,(unsigned long long)hp.minImportedHostPointerAlignment);
+    LOG("physical device %s %u types host alignment %llu atom %llu",p2.properties.deviceName,
+        p.memoryTypeCount,(unsigned long long)hp.minImportedHostPointerAlignment,
+        (unsigned long long)p2.properties.limits.nonCoherentAtomSize);
     if(p.memoryTypeCount!=cached||!hp.minImportedHostPointerAlignment||hp.minImportedHostPointerAlignment>4096||
        p.memoryTypes[nativeCached].propertyFlags!=11||p.memoryTypes[0].propertyFlags!=7){
         w.ok=false;return;
@@ -528,17 +899,63 @@ static void before(Wire&w,ACreateDevice&a){
     c->ppEnabledExtensionNames=w.enabled.data();
 }
 static void after(Wire&,ACreateDevice&a,int64_t r){
-    if(!r&&a.pDevice&&*a.pDevice)cache.start(a.physicalDevice,*a.pDevice);
+    if(!r&&a.pDevice&&*a.pDevice){
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(a.physicalDevice,&props);
+        {
+            std::lock_guard guard(memoryLock);
+            auto& di=deviceInfos[*a.pDevice];
+            di.nonCoherentAtomSize=props.limits.nonCoherentAtomSize?props.limits.nonCoherentAtomSize:64;
+            di.minMemoryMapAlignment=props.limits.minMemoryMapAlignment?props.limits.minMemoryMapAlignment:64;
+        }
+        cache.start(a.physicalDevice,*a.pDevice);
+    }
 }
-static void before(Wire&,ADestroyDevice&a){cache.stop(a.device);}
+static void before(Wire&,ADestroyDevice&a){
+    cache.stop(a.device);
+    std::unique_lock guard(memoryLock);
+    syncCv.wait(guard,[]{return syncInFlight==0;});
+    auto dit=deviceInfos.find(a.device);
+    if(dit!=deviceInfos.end()){
+        if(!dit->second.activeAuto.empty())
+            activeAutoCount.fetch_sub((uint32_t)dit->second.activeAuto.size(),std::memory_order_release);
+        deviceInfos.erase(dit);
+    }
+    hostPtrProcs.erase(a.device);
+    for(auto it=allocations.begin();it!=allocations.end();){
+        if(it->second.device==a.device){
+            if(!it->second.direct()&&it->second.guestMapped)
+                activeIndirectCount.fetch_sub(1,std::memory_order_release);
+            it=allocations.erase(it);
+        }else ++it;
+    }
+    for(auto it=buffers.begin();it!=buffers.end();){
+        if(it->second.device==a.device)it=buffers.erase(it);else ++it;
+    }
+    pagePool.clear();
+    pagePoolBytes=0;
+}
 static void after(Wire&,ACreatePipelineCache&a,int64_t r){
     if(!r&&a.pPipelineCache&&a.pCreateInfo)cache.add(a.device,*a.pPipelineCache,*a.pCreateInfo);
 }
 static void before(Wire&,ADestroyPipelineCache&a){cache.remove(a.device,a.pipelineCache);}
-static void before(Wire&,ACreateGraphicsPipelines&a){cache.use(a.device,a.pipelineCache);}
-static void after(Wire&,ACreateGraphicsPipelines&a,int64_t r){if(!r)cache.compiled(a.device,a.pipelineCache);}
-static void before(Wire&,ACreateComputePipelines&a){cache.use(a.device,a.pipelineCache);}
-static void after(Wire&,ACreateComputePipelines&a,int64_t r){if(!r)cache.compiled(a.device,a.pipelineCache);}
+static void before(Wire&w,ACreateGraphicsPipelines&a){w.cacheHeld=cache.use(a.device,a.pipelineCache);}
+static void after(Wire&w,ACreateGraphicsPipelines&a,int64_t r){cache.finish(a.device,a.pipelineCache,!r,w.cacheHeld);w.cacheHeld=false;}
+static void before(Wire&w,ACreateComputePipelines&a){w.cacheHeld=cache.use(a.device,a.pipelineCache);}
+static void after(Wire&w,ACreateComputePipelines&a,int64_t r){cache.finish(a.device,a.pipelineCache,!r,w.cacheHeld);w.cacheHeld=false;}
+static void translatePrivateHandle(Wire&w,VkObjectType type,uint64_t& handle){
+    if(!handle)return;
+    Kind k=objectKind(type);
+    if(k==K_Unknown){w.ok=false;handle=0;return;}
+    ReadGuard guard(objectLock);
+    auto*it=objects.get(handle);
+    if(!it||it->kind!=k||it->instance!=w.instance||(it->device&&it->device!=w.device)){
+        w.ok=false;handle=0;return;
+    }
+    handle=it->value;
+}
+static void before(Wire&w,ASetPrivateData&a){translatePrivateHandle(w,a.objectType,a.objectHandle);}
+static void before(Wire&w,AGetPrivateData&a){translatePrivateHandle(w,a.objectType,a.objectHandle);}
 static void before(Wire&w,ACreateInstance&a){
     auto*c=const_cast<VkInstanceCreateInfo*>(a.pCreateInfo);
     for(unsigned j=0;j<c->enabledExtensionCount;j++){
@@ -554,6 +971,25 @@ static bool external(const VkBufferCreateInfo*p){
     for(auto*q=(const VkBaseInStructure*)p->pNext;q;q=q->pNext)
         if(q->sType==VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO)return true;
     return false;
+}
+enum AllocChainKind { AllocPlain, AllocDedicatedOnly, AllocExternal };
+static AllocChainKind classifyAllocChain(const VkMemoryAllocateInfo*c){
+    bool dedicated=false;
+    for(auto*q=(const VkBaseInStructure*)c->pNext;q;q=q->pNext){
+        switch((int)q->sType){
+            case VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO: {
+                auto*d=(const VkMemoryDedicatedAllocateInfo*)q;
+                if(d->image!=VK_NULL_HANDLE||d->buffer!=VK_NULL_HANDLE)dedicated=true;
+                break;
+            }
+            case VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR:
+            case VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO:
+            case VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT:
+                return AllocExternal;
+            default:break;
+        }
+    }
+    return dedicated?AllocDedicatedOnly:AllocPlain;
 }
 static void hostTypes(VkMemoryRequirements&r){
     if(r.memoryTypeBits&(1u<<nativeCached))
@@ -575,20 +1011,26 @@ static void after(Wire&w,ACreateBuffer&a,int64_t result){
     auto& out=exchangeAt(w.shared).requirements;
     out.kind=RequirementResult::None;
     if(result||!a.pBuffer||!*a.pBuffer||!a.pCreateInfo)return;
+    bool isExt=(a.pCreateInfo->pNext!=&w.hostBuffer);
     {
         std::lock_guard guard(memoryLock);
-        buffers[*a.pBuffer]={a.device,bufferGpuWritable(a.pCreateInfo->usage)};
+        buffers[*a.pBuffer]={a.device,bufferGpuWritable(a.pCreateInfo),isExt};
     }
-    if(a.pCreateInfo->flags||a.pCreateInfo->pNext!=&w.hostBuffer||w.hostBuffer.pNext)return;
+    if(isExt||a.pCreateInfo->flags||w.hostBuffer.pNext)return;
     VkMemoryRequirements m{};
     vkGetBufferMemoryRequirements(a.device,*a.pBuffer,&m);
     hostTypes(m);
     out={m.size,m.alignment,m.memoryTypeBits,RequirementResult::Buffer};
 }
-static void after(Wire&,ADestroyBuffer&a,int64_t){
+static void before(Wire&,ADestroyBuffer&a){
     if(!a.buffer)return;
     std::lock_guard guard(memoryLock);
     buffers.erase(a.buffer);
+}
+static bool isBufferExternal(VkBuffer b){
+    std::lock_guard guard(memoryLock);
+    auto it=buffers.find(b);
+    return it!=buffers.end()&&it->second.external;
 }
 static void markBufferMemory(VkBuffer b,VkDeviceMemory mem){
     if(!mem)return;
@@ -630,9 +1072,16 @@ static void after(Wire&w,ACreateImage&a,int64_t result){
     vkGetImageMemoryRequirements(a.device,*a.pImage,&m);
     out={m.size,m.alignment,m.memoryTypeBits,RequirementResult::Image};
 }
-static void after(Wire&,AGetDeviceBufferMemoryRequirements&a,int64_t){hostTypes(a.pMemoryRequirements->memoryRequirements);}
-static void after(Wire&,AGetBufferMemoryRequirements&a,int64_t){hostTypes(*a.pMemoryRequirements);}
-static void after(Wire&,AGetBufferMemoryRequirements2&a,int64_t){hostTypes(a.pMemoryRequirements->memoryRequirements);}
+static void after(Wire&w,AGetDeviceBufferMemoryRequirements&a,int64_t){
+    if(a.pInfo&&a.pInfo->pCreateInfo&&a.pInfo->pCreateInfo->pNext==&w.hostBuffer)
+        hostTypes(a.pMemoryRequirements->memoryRequirements);
+}
+static void after(Wire&,AGetBufferMemoryRequirements&a,int64_t){
+    if(!isBufferExternal(a.buffer))hostTypes(*a.pMemoryRequirements);
+}
+static void after(Wire&,AGetBufferMemoryRequirements2&a,int64_t){
+    if(a.pInfo&&!isBufferExternal(a.pInfo->buffer))hostTypes(a.pMemoryRequirements->memoryRequirements);
+}
 
 static void before(Wire&w,AAllocateMemory&a){
     auto*c=const_cast<VkMemoryAllocateInfo*>(a.pAllocateInfo);
@@ -640,10 +1089,22 @@ static void before(Wire&w,AAllocateMemory&a){
     v=Allocation{};v.size=c->allocationSize;v.type=c->memoryTypeIndex;v.device=w.device;
     v.gpuWrite=(v.type!=coherent);
     if(!v.direct())return;
+    auto chain=classifyAllocChain(c);
+    if(chain!=AllocPlain){
+        // VUID-02806: never combine host pointer import with dedicated or external chains.
+        // hostTypes() verified nativeCached (type 2) is supported; use it directly and
+        // emulate coherence when the guest chose virtual coherent (type 5).
+        v.emulateCoherent=(v.type==coherent);
+        c->memoryTypeIndex=nativeCached;
+        v.type=nativeCached;
+        v.gpuWrite=true;
+        return;
+    }
     uint64_t aligned=(v.size+4095)&~4095ull;
     if(!v.size||v.size>(2ull<<30)||!(v.pages=acquirePages(aligned))){
         w.ok=false;return;
     }
+    v.alignedSize=aligned;
     PFN_vkGetMemoryHostPointerPropertiesEXT f=nullptr;
     {
         std::lock_guard guard(memoryLock);
@@ -659,10 +1120,13 @@ static void before(Wire&w,AAllocateMemory&a){
     }
     VkMemoryHostPointerPropertiesEXT props{VK_STRUCTURE_TYPE_MEMORY_HOST_POINTER_PROPERTIES_EXT};
     if(!f||f(w.device,VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT,v.pages->cpu,&props)||
-       !(props.memoryTypeBits&(1u<<nativeCached))){w.ok=false;return;}
+       !(props.memoryTypeBits&(1u<<nativeCached))){
+        recyclePages(std::move(v.pages));
+        w.ok=false;return;
+    }
     w.imported={VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT,c->pNext,
                 VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT,v.pages->cpu};
-    c->allocationSize=v.pages->size;
+    c->allocationSize=aligned;
     c->memoryTypeIndex=nativeCached;
     c->pNext=&w.imported;
 }
@@ -675,23 +1139,36 @@ static void after(Wire&w,AAllocateMemory&a,int64_t r){
         w.created=Allocation{};
     }
 }
-static void after(Wire&,AFreeMemory&a,int64_t){
-    std::unique_ptr<Pages> oldPages;
-    bool direct=false;
+static void before(Wire&w,AFreeMemory&a){
+    w.freedPages.reset();
+    if(!a.memory)return;
+    bool needUnmap=false;
     {
-        std::lock_guard guard(memoryLock);
+        std::unique_lock guard(memoryLock);
+        syncCv.wait(guard,[]{return syncInFlight==0;});
         auto it=allocations.find(a.memory);
         if(it!=allocations.end()){
-            direct=it->second.direct()&&!it->second.gpu;
-            if(direct)oldPages=std::move(it->second.pages);
+            auto&alloc=it->second;
+            removeActiveAutoLocked(a.device,a.memory,alloc);
+            if(!alloc.direct()&&alloc.guestMapped)
+                activeIndirectCount.fetch_sub(1,std::memory_order_release);
+            needUnmap=alloc.hostMapped;
+            if(alloc.direct())w.freedPages=std::move(alloc.pages);
             allocations.erase(it);
         }
     }
-    if(direct&&oldPages)recyclePages(std::move(oldPages));
+    if(needUnmap)vkUnmapMemory(a.device,a.memory);
 }
-static void before(Wire&w,AUnmapMemory&a){w.unmap(a.memory);}
-static void before(Wire&w,AUnmapMemory2&a){w.unmap(a.pMemoryUnmapInfo->memory);}
-static void before(Wire&w,AFlushMappedMemoryRanges&a){w.ranges(true,a.memoryRangeCount,a.pMemoryRanges);}
+static void after(Wire&w,AFreeMemory&,int64_t){
+    if(w.freedPages)recyclePages(std::move(w.freedPages));
+}
+static void before(Wire&w,AFlushMappedMemoryRanges&a){
+    w.ranges(true,a.memoryRangeCount,a.pMemoryRanges);
+    w.normalizeRanges(a.device,a.memoryRangeCount,const_cast<VkMappedMemoryRange*>(a.pMemoryRanges));
+}
+static void before(Wire&w,AInvalidateMappedMemoryRanges&a){
+    w.normalizeRanges(a.device,a.memoryRangeCount,const_cast<VkMappedMemoryRange*>(a.pMemoryRanges));
+}
 static void after(Wire&w,AInvalidateMappedMemoryRanges&a,int64_t r){
     if(!r)w.ranges(false,a.memoryRangeCount,a.pMemoryRanges);
 }
@@ -722,16 +1199,6 @@ static void after(Wire&w,AResetDescriptorPool&a,int64_t r){
 static void after(Wire&w,ADestroyDevice&,int64_t){
     ++dispatchGeneration;
     dropChildren(K_Unknown,0,w.device,w.instance);
-    std::lock_guard guard(memoryLock);
-    hostPtrProcs.erase(w.device);
-    pagePool.clear();
-    pagePoolBytes=0;
-    for(auto it=allocations.begin();it!=allocations.end();){
-        if(it->second.device==w.device)it=allocations.erase(it);else ++it;
-    }
-    for(auto it=buffers.begin();it!=buffers.end();){
-        if(it->second.device==w.device)it=buffers.erase(it);else ++it;
-    }
 }
 static void after(Wire&w,ADestroyInstance&,int64_t){
     ++dispatchGeneration;
@@ -764,12 +1231,69 @@ static bool run(Wire&w,int socket){
     memcpy(w.base,w.shared,p.bytes);
     w.pos=0;w.taken=0;w.transfer=0;w.absolute=false;
     int64_t result=failed;
+    struct FastSlot { unsigned op; void* arg; VkInstance inst; VkDevice dev; };
+    FastSlot fastBatch[64];
     while(w.pos<p.bytes && w.ok){
         w.limit=p.bytes;
         size_t start=w.pos;
         auto*c=(Command*)w.take(sizeof(Command));
         if(!c||!c->op||c->op>=OP_Count||c->bytes<sizeof(Command)||c->bytes%8||c->bytes>p.bytes-start){
             w.ok=false;break;
+        }
+        // Batch-decode up to 64 contiguous void vkCmd* calls under ONE rdlock,
+        // then release objectLock before executing any Vulkan driver entry.
+        if(isFastCmd(c->op)){
+            if(!w.pendingFlushes.empty()){
+                int64_t fr=w.flushPending();
+                if(fr<0){result=fr;break;}
+            }
+            unsigned count=0;
+            {
+                ReadGuard guard(objectLock);
+                w.limit=start+c->bytes;
+                w.beginFast(c->op);
+                void* arg=decodeFastCmd(w,c->op);
+                if(!arg||w.pos!=w.limit){w.ok=false;result=failed;break;}
+                fastBatch[count++]={c->op,arg,w.instance,w.device};
+                while(count<64 && w.pos<p.bytes){
+                    w.limit=p.bytes;
+                    size_t nextStart=w.pos;
+                    auto*nc=(Command*)w.take(sizeof(Command));
+                    if(!nc||!nc->op||nc->op>=OP_Count||nc->bytes<sizeof(Command)||nc->bytes%8||nc->bytes>p.bytes-nextStart){
+                        w.ok=false;break;
+                    }
+                    if(!isFastCmd(nc->op)){
+                        w.pos=nextStart;
+                        break;
+                    }
+                    w.limit=nextStart+nc->bytes;
+                    w.beginFast(nc->op);
+                    void* narg=decodeFastCmd(w,nc->op);
+                    if(!narg||w.pos!=w.limit){w.ok=false;break;}
+                    fastBatch[count++]={nc->op,narg,w.instance,w.device};
+                }
+            }
+            if(!w.ok){result=failed;break;}
+#if PIXEL_VK_STATS
+            ++w.metrics.fastBatches;
+#endif
+            for(unsigned k=0;k<count;++k){
+                auto& s=fastBatch[k];
+                w.op=s.op;w.instance=s.inst;w.device=s.dev;
+#if PIXEL_VK_STATS
+                auto startOp=nanos();
+#endif
+                result=callFastCmd(w,s.op,s.arg);
+#if PIXEL_VK_STATS
+                auto& counter=w.metrics.ops[s.op];
+                ++counter.count;
+                counter.total+=nanos()-startOp;
+                ++w.metrics.commands;
+#endif
+                if(result<0)break;
+            }
+            if(result<0)break;
+            continue;
         }
         w.limit=start+c->bytes;w.begin(c->op);
 #if PIXEL_VK_STATS
@@ -781,6 +1305,8 @@ static bool run(Wire&w,int socket){
             else{
                 w.ranges(true,fp->memoryRangeCount,fp->pMemoryRanges);
                 if(fp->memoryRangeCount && fp->pMemoryRanges){
+                    w.normalizeRanges(fp->device,fp->memoryRangeCount,
+                                      const_cast<VkMappedMemoryRange*>(fp->pMemoryRanges));
                     result=(w.flushDevice && w.flushDevice!=fp->device)?w.flushPending():VK_SUCCESS;
                     if(result>=0){
                         w.flushDevice=fp->device;
@@ -847,18 +1373,30 @@ static void* serve(void*arg){
     return nullptr;
 }
 int main(int argc,char**argv){
-    if((argc!=3&&argc!=4)||strcmp(argv[1],"--fd")||strcmp(argv[2],"3"))return 2;
-    if(argc==4&&!strcmp(argv[3],"--cache")){
+    if(argc<3||argc>5||strcmp(argv[1],"--fd")||strcmp(argv[2],"3"))return 2;
+    bool isRenderer=false;
+    if(argc>=4){
+        if(strcmp(argv[3],"--cache"))return 2;
+        bool sharedBucket=false;
+        if(argc==5){
+            if(!strcmp(argv[4],"renderer"))isRenderer=true;
+            else if(!strcmp(argv[4],"app"))sharedBucket=true;
+            else return 2;
+        }else{
+            isRenderer=true;
+        }
         struct stat st{};
         if(!fstat(4,&st)&&S_ISDIR(st.st_mode)&&st.st_uid==getuid()){
             fcntl(4,F_SETFD,FD_CLOEXEC);
+            cache.configure(sharedBucket);
             cache.dir=4;
         }
     }
     prctl(PR_SET_NAME,"PixelVk",0,0,0);
     constexpr int ctrl=3;
     fcntl(ctrl,F_SETFD,FD_CLOEXEC);
-    if(!sendPacket(ctrl,{protocol,0,0,cache.dir>=0?1ull:0ull},{}))return 3;
+    uint64_t caps=(isRenderer?capRenderer:0ull)|capAppPool;
+    if(!sendPacket(ctrl,{protocol,0,0,caps},{}))return 3;
     Packet p{};
     Files files;
     while(receivePacket(ctrl,p,files)){
@@ -875,5 +1413,6 @@ int main(int argc,char**argv){
         files.count=0;pthread_detach(t);
     }
     files.release();
+    cache.flushOnExit();
     _exit(0);
 }

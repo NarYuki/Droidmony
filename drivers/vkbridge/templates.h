@@ -24,8 +24,11 @@ static VkResult front_vkCreateDescriptorUpdateTemplate(VkDevice,
     *out=(VkDescriptorUpdateTemplate)t;
     return VK_SUCCESS;
 }
-static void front_vkDestroyDescriptorUpdateTemplate(VkDevice,VkDescriptorUpdateTemplate t,
-                                                     const VkAllocationCallbacks*) { free(t); }
+static void front_vkDestroyDescriptorUpdateTemplate(VkDevice d,VkDescriptorUpdateTemplate t,
+                                                     const VkAllocationCallbacks*) {
+    clearLocalPrivHandle(getpid(),d,(uint64_t)t);
+    free(t);
+}
 template<class F> static void expand(VkDescriptorUpdateTemplate h,VkDescriptorSet set,const void* data,F send){
     auto*t=(LocalTemplate*)h;
     auto*w=(VkWriteDescriptorSet*)calloc(t->count,sizeof(VkWriteDescriptorSet));

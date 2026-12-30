@@ -41,6 +41,11 @@ struct Reader {
                     auto* data=(const uint8_t*)(&a+1);
                     for(unsigned k=0;k<65536;k++)assert(data[k]==uint8_t(k+r.uploads));
                     r.uploads++;
+                }else if(cmd->op==OP_BeginCommandBuffer){
+                    auto& a=*(const ABeginCommandBuffer*)args;
+                    assert(a.pBeginInfo);
+                    const auto* bi=(const VkCommandBufferBeginInfo*)(&a+1);
+                    assert(bi->pNext==nullptr);
                 }else if(cmd->op==OP_EndCommandBuffer){
                     r.finished++;
                     assert(at+cmd->bytes==pkt.bytes);
@@ -122,11 +127,18 @@ int main(int argc,char**){
     assert(!sendRaw(&w,OP_CmdDraw,more,true));
     AEndCommandBuffer end{cmd};
     assert(!sendRaw(&w,OP_EndCommandBuffer,end,false));
+    // Unknown pNext on streamed BeginCommandBuffer must stay filtered in queue->stream.
+    VkBaseInStructure unknown{(VkStructureType)0x7ffffff0,nullptr};
+    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,&unknown,0,nullptr};
+    ABeginCommandBuffer beginCmd{cmd,&bi};
+    assert(!sendRaw(&w,OP_BeginCommandBuffer,beginCmd,false));
+    assert(bi.pNext==&unknown);
+    assert(!sendRaw(&w,OP_EndCommandBuffer,end,false));
     assert(!q.used&&!w.dead&&w.pos==0&&w.limit==capacity);
     assert(!shutdown(w.socketFd,SHUT_RDWR));
     assert(!pthread_join(id,nullptr));
     close(r.socket);
-    assert(r.draws==2601&&r.scissors==85&&r.finished==1&&r.uploads==8&&r.transactions>=9);
+    assert(r.draws==2601&&r.scissors==85&&r.finished==2&&r.uploads==8&&r.transactions>=10);
     printf("Command recording: %u draws, %u clips, %u uploads, %u packets, thread handoff OK\n",
            r.draws,r.scissors,r.uploads,r.transactions);
     if(argc>2){

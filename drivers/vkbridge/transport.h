@@ -12,7 +12,8 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 
-static constexpr uint32_t protocol=0x56340203, capacity=16u<<20, maxFiles=8;
+static constexpr uint32_t protocol=0x56340204, capacity=16u<<20, maxFiles=8;
+static constexpr uint64_t capRenderer=1ull<<0, capAppPool=1ull<<1;
 struct alignas(8) Command { uint32_t op, bytes; };
 struct Packet { uint32_t version, bytes; int64_t result; uint64_t transfer; };
 struct Files {
@@ -125,7 +126,12 @@ struct RequirementResult {
     uint64_t size, alignment;
     uint32_t types, kind;
 };
-struct Exchange { Mailbox request,response; RequirementResult requirements; };
+struct MapResult {
+    enum : uint32_t { None=0, Persistent=1u<<0, Coherent=1u<<1 };
+    uint64_t logicalSize, alignedSize;
+    uint32_t memoryType, flags;
+};
+struct Exchange { Mailbox request,response; RequirementResult requirements; MapResult map; };
 static constexpr size_t wireBytes=capacity+4096;
 static_assert(sizeof(Exchange)<=wireBytes-capacity);
 static inline Exchange& exchangeAt(uint8_t* base){

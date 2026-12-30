@@ -56,9 +56,24 @@ int main(){
         if(i==3){disk.remove(d,cache);vkDestroyPipelineCache(d,cache,nullptr);}
         disk.snapshot();disk.stop(d);
     }
-    assert(!unlinkat(disk.dir,disk.file,0));close(disk.dir);
+    assert(!unlinkat(disk.dir,disk.file,0));
+    // Also exercise shared multi-worker app bucket + flock + stop flush.
+    disk.configure(true);
+    for(unsigned i=0;i<2;i++){
+        disk.start(gpu,d,false);
+        assert(bool(disk.restored)==bool(i));
+        VkPipelineCache cache{};
+        disk.use(d,cache);assert(cache);
+        VkPipeline p{};Q(vkCreateComputePipelines(d,cache,1,&cp,nullptr,&p));
+        disk.compiled(d,cache);
+        vkDestroyPipeline(d,p,nullptr);
+        disk.snapshot();disk.stop(d);
+    }
+    assert(!unlinkat(disk.dir,disk.file,0));
+    assert(!unlinkat(disk.dir,disk.lockName,0));
+    close(disk.dir);
     assert(!rmdir(path));
-    puts("Vulkan cache OK: cold, warm, corrupted, guest cache, truncated");
+    puts("Vulkan cache OK: cold, warm, corrupted, guest cache, truncated, shared app bucket");
     vkDestroyShaderModule(d,shader,nullptr);vkDestroyPipelineLayout(d,layout,nullptr);vkDestroyDescriptorSetLayout(d,sl,nullptr);
     vkDestroyDevice(d,nullptr);vkDestroyInstance(instance,nullptr);
 }

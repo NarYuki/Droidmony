@@ -116,9 +116,74 @@ static void nestedResults(){
     assert(actual.root==(void*)11&&actual.outer.next==(void*)12&&actual.inner.next==(void*)13);
     assert(actual.outer.number==40&&actual.inner.number==50&&actual.tail==3);
 }
+static void rangeAndBatchChecks(const Sample& sample){
+    // Verify VUID-00687/01390 nonCoherentAtomSize alignment.
+    auto r1=alignMappedRange((VkDeviceMemory)1,65,32,4096,64);
+    assert(r1.offset==64&&r1.size==64);
+    auto r2=alignMappedRange((VkDeviceMemory)1,4033,63,4096,64);
+    assert(r2.offset==4032&&r2.size==VK_WHOLE_SIZE);
+    auto r3=alignMappedRange((VkDeviceMemory)1,128,VK_WHOLE_SIZE,4096,64);
+    assert(r3.offset==128&&r3.size==VK_WHOLE_SIZE);
+    // Verify normalizeRanges on logical 100-byte direct allocation inside 4096 alignedSize
+    // and VK_WHOLE_SIZE clamped to current logical mapping [64, 128).
+    {
+        auto memSmall=(VkDeviceMemory)0x9001;
+        auto memPart=(VkDeviceMemory)0x9002;
+        {
+            std::lock_guard g(memoryLock);
+            deviceInfos[gpu].nonCoherentAtomSize=64;
+            Allocation a1{};a1.device=gpu;a1.size=100;a1.alignedSize=4096;a1.type=cached;
+            a1.guestMapped=true;a1.offset=0;a1.length=100;
+            allocations[memSmall]=std::move(a1);
+            Allocation a2{};a2.device=gpu;a2.size=4096;a2.alignedSize=4096;a2.type=cached;
+            a2.guestMapped=true;a2.offset=64;a2.length=64;
+            allocations[memPart]=std::move(a2);
+        }
+        Wire nw{};
+        VkMappedMemoryRange rr[2]{
+            {VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,nullptr,memSmall,0,100},
+            {VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,nullptr,memPart,64,VK_WHOLE_SIZE},
+        };
+        nw.normalizeRanges(gpu,2,rr);
+        assert(rr[0].offset==0&&rr[0].size==128);
+        assert(rr[1].offset==64&&rr[1].size==64);
+        std::lock_guard g(memoryLock);
+        allocations.erase(memSmall);allocations.erase(memPart);deviceInfos.erase(gpu);
+    }
+    // Verify fast-batch decode+call over 70 contiguous vkCmd* in run().
+    int fds[2];assert(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,fds));
+    auto* shared=(uint8_t*)mmap(nullptr,wireBytes,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    auto* priv=(uint8_t*)mmap(nullptr,capacity,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    assert(shared!=MAP_FAILED&&priv!=MAP_FAILED);
+    Wire w{};w.shared=shared;w.base=priv;
+    w.lastInstance=group;w.lastDevice=gpu;w.lastGeneration=dispatchGeneration.load();
+    w.procs[OP_CmdDraw]=(PFN_vkVoidFunction)draw;
+    w.procs[OP_CmdBindPipeline]=(PFN_vkVoidFunction)pipeline;
+    size_t pos=0;
+    ACmdDraw drawing{sample.cmd,3,1,17,0};
+    ACmdBindPipeline binding{sample.cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,sample.pipelineId};
+    for(int i=0;i<70;i++){
+        Command ch{OP_CmdDraw,uint32_t(sizeof(Command)+sizeof(ACmdDraw))};
+        memcpy(shared+pos,&ch,sizeof ch);pos+=sizeof ch;
+        memcpy(shared+pos,&drawing,sizeof drawing);pos+=sizeof drawing;
+        Command cb{OP_CmdBindPipeline,uint32_t(sizeof(Command)+sizeof(ACmdBindPipeline))};
+        memcpy(shared+pos,&cb,sizeof cb);pos+=sizeof cb;
+        memcpy(shared+pos,&binding,sizeof binding);pos+=sizeof binding;
+    }
+    memset(visits,0,sizeof visits);
+    auto& ex=exchangeAt(shared);
+    Files none{};
+    assert(ex.request.send(fds[0],{protocol,(uint32_t)pos,0,0},none));
+    assert(run(w,fds[1]));
+    Packet resp{};Files rf;
+    assert(ex.response.receive(fds[0],resp,rf)&&resp.result==0&&!rf.count);
+    assert(visits[0]==70&&visits[1]==70);
+    munmap(shared,wireBytes);munmap(priv,capacity);close(fds[0]);close(fds[1]);
+}
 int main(int argc,char**){
     nestedResults();
     Sample sample;
+    rangeAndBatchChecks(sample);
     sample.run(1000);
     pthread_t ids[3];
     for(auto& id:ids)assert(!pthread_create(&id,nullptr,threaded,&sample));

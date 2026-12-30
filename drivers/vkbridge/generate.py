@@ -252,6 +252,11 @@ def fallback(t):
 
 local_templates={c for c in rootcmds() if 'DescriptorUpdateTemplate' in c or
                  'DescriptorSetWithTemplate' in c}
+def is_fast_cmd(c):
+    if not c.startswith('vkCmd') or rettype(c)!='void' or c in local_templates:
+        return False
+    return all(not is_output(p) and not (typ(p)=='int' and name(p) in ('fd','pFd')) for p in params(c))
+
 def client():
     for c in rootcmds():
         t=rettype(c)
@@ -260,13 +265,21 @@ def client():
         batch=c.startswith('vkCmd') and t=='void'
         yield f'static VKAPI_ATTR {t} VKAPI_CALL front_{c}('+', '.join(formals(c))+'){'
         yield f'    {cls(c)} a{{'+', '.join(name(p) for p in params(c))+'};'
-        if c in ('vkMapMemory2','vkMapMemory'):
-            b='pMemoryMapInfo->' if c=='vkMapMemory2' else ''
-            yield f'    return mapShared({b}memory,{b}offset,{b}size,ppData,[&](){{return (VkResult)sendCall({op},a,false);}});'
+        if c=='vkMapMemory':
+            yield f'    return mapShared(device,memory,offset,size,flags,nullptr,ppData,[&](){{return (VkResult)sendCall({op},a,false);}});'
+        elif c=='vkMapMemory2':
+            yield '    if(!pMemoryMapInfo)return VK_ERROR_MEMORY_MAP_FAILED;'
+            yield f'    return mapShared(device,pMemoryMapInfo->memory,pMemoryMapInfo->offset,pMemoryMapInfo->size,pMemoryMapInfo->flags,pMemoryMapInfo->pNext,ppData,[&](){{return (VkResult)sendCall({op},a,false);}});'
+        elif c=='vkUnmapMemory':
+            yield f'    unmapShared(device,memory,0,nullptr,[&](){{return (VkResult)sendCall({op},a,false);}});'
+        elif c=='vkUnmapMemory2':
+            yield '    if(!pMemoryUnmapInfo)return VK_ERROR_MEMORY_MAP_FAILED;'
+            yield f'    return unmapShared(device,pMemoryUnmapInfo->memory,pMemoryUnmapInfo->flags,pMemoryUnmapInfo->pNext,[&](){{return (VkResult)sendCall({op},a,false);}});'
         else:
-            if c in ('vkUnmapMemory','vkFreeMemory','vkUnmapMemory2'):
-                mem='pMemoryUnmapInfo->memory' if c=='vkUnmapMemory2' else 'memory'
-                yield '    unmapShared('+mem+');'
+            if c=='vkFreeMemory':
+                yield '    freeShared(device,memory);'
+            elif c=='vkDestroyDevice':
+                yield '    freeDeviceShared(device);'
             if t=='void':yield f'    sendCall({op},a,{yes(batch)});'
             else:yield f'    return ({t})sendCall({op},a,{yes(batch)});'
         yield '}'
@@ -286,6 +299,40 @@ def host():
     yield '    static const char* inst[]={'+','.join(string_arg(e.get('name')) for e in extras if e.get('type')=='instance')+'};'
     yield '    if(device){for(auto s:devs)if(!strcmp(s,name))return true;}'
     yield '    else {for(auto s:inst)if(!strcmp(s,name))return true;}return false;'
+    yield '}'
+    yield 'static bool isFastCmd(unsigned op){'
+    yield '    switch(op){'
+    for c in rootcmds():
+        if is_fast_cmd(c):
+            yield f'    case {opname(c)}:'
+    yield '        return true;'
+    yield '    default:return false;}'
+    yield '}'
+    yield 'static void* decodeFastCmd(Wire&w,unsigned op){'
+    yield '    switch(op){'
+    for c in rootcmds():
+        if not is_fast_cmd(c):continue
+        yield f'    case {opname(c)}: {{'
+        yield f'        auto p=static_cast<{cls(c)}*>(w.take(sizeof({cls(c)})));if(!p)return nullptr;'
+        yield '        walk(w,*p,false);return w.ok?p:nullptr;'
+        yield '    }'
+    yield '    default:w.ok=false;return nullptr;}'
+    yield '}'
+    yield 'static int64_t callFastCmd(Wire&w,unsigned op,void*ptr){'
+    yield '    switch(op){'
+    for c in rootcmds():
+        if not is_fast_cmd(c):continue
+        args=params(c)
+        alias=suffix(c)
+        alt=string_arg(alias) if alias else 'nullptr'
+        call='fn('+','.join('a.'+name(p) for p in args)+')'
+        yield f'    case {opname(c)}: {{'
+        yield f'        auto&a=*static_cast<{cls(c)}*>(ptr);'
+        yield f'        auto fn=(PFN_{c})w.function("{c}",{alt});'
+        yield '        if(!fn)return w.missing(op);'
+        yield f'        {call};return 0;'
+        yield '    }'
+    yield '    default:w.ok=false;return failed;}'
     yield '}'
     yield 'static int64_t execute(Wire&w,unsigned op){'
     yield '    switch(op){'
@@ -310,8 +357,10 @@ def host():
             yield '        if(a.pPropertyCount)*a.pPropertyCount=0;'
         elif c=='vkEnumerateInstanceExtensionProperties':yield '        r=w.extensions(VK_NULL_HANDLE,a.pLayerName,a.pPropertyCount,a.pProperties);'
         elif c=='vkEnumerateDeviceExtensionProperties':yield '        r=w.extensions(a.physicalDevice,a.pLayerName,a.pPropertyCount,a.pProperties);'
-        elif c=='vkMapMemory':yield '        r=w.map(a.device,a.memory,a.offset,a.size,a.flags);'
-        elif c=='vkMapMemory2':yield '        r=w.map(a.device,a.pMemoryMapInfo->memory,a.pMemoryMapInfo->offset,a.pMemoryMapInfo->size,0);'
+        elif c=='vkMapMemory':yield '        r=w.map(a.device,a.memory,a.offset,a.size,a.flags,nullptr);'
+        elif c=='vkMapMemory2':yield '        r=a.pMemoryMapInfo?w.map(a.device,a.pMemoryMapInfo->memory,a.pMemoryMapInfo->offset,a.pMemoryMapInfo->size,a.pMemoryMapInfo->flags,a.pMemoryMapInfo->pNext):VK_ERROR_MEMORY_MAP_FAILED;'
+        elif c=='vkUnmapMemory':yield '        w.unmap(a.device,a.memory,0,nullptr);'
+        elif c=='vkUnmapMemory2':yield '        r=a.pMemoryUnmapInfo?w.unmap2(a.device,a.pMemoryUnmapInfo):VK_ERROR_MEMORY_MAP_FAILED;'
         else:
             yield '        if(!fn)return w.missing(op);'
             yield '        before(w,a);if(!w.ok)return failed;'
