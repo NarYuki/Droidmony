@@ -13,7 +13,7 @@ The method is the one iDroid (github.com/tiann/iDroid) made known for Android on
 | Devices, SELinux | `runtime/dev.cc` | ashmem on memfd; SELinux answers "on" and refuses nothing, labels are kept but not enforced |
 | Paths, users, sockets | `runtime/sys.cc` | "/" is a folder; every process has its own table of mounts, so an app of HarmonyOS sees its sandbox; uids are remembered, not real; socket files become names without files |
 | Network | `runtime/net.cc`, `app/src/main/java/moe/n4tsu/ash/Net.java` | netlink and interface calls are played by the runtime from what Android reports. The packets are ordinary sockets of the app |
-| Wi-Fi | `drivers/wifi/` | a chip and a `wpa_supplicant` of our own: one network is on the air, the one Android is on, and the login has been done already. HarmonyOS joins it by itself |
+| Wi-Fi | `drivers/wifi/` | a chip and a `wpa_supplicant` of our own: one network is on the air, the one Android is on, and the login has been done already. HarmonyOS joins it by itself. The interfaces for Wi-Fi Direct (`p2p0`, `chba0`) can be set up but find nobody |
 | SIM | `drivers/sim/ril.cc` | a modem library of our own: operator, strength and kind of network as Android reports them, the network's time zone; mobile data is `rmnet0` |
 | Screen, touch, sound, video | `drivers/`, `native/`, `protocol/` | HarmonyOS' allocator, composer, sound and codec drivers are ours and talk to the app: pictures are handed to Android's compositor without a copy, sound goes to AAudio, video is decoded by MediaCodec |
 | GPU | `drivers/vulkan/icd.cc`, `drivers/mesa/` | Mesa's Turnip on `/dev/kgsl-3d0`, behind a front that adds what HarmonyOS asks of a Vulkan driver |

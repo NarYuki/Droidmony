@@ -24,9 +24,12 @@ static const char*lock(int s){ return s==0?"NONE":s==4?"SAE":s==3?"WPA2/IEEE 802
 static bool is(const char*&c,const char*w){ size_t n=strlen(w); if(strncmp(c,w,n)||(c[n]&&c[n]!=' '))return false; c+=n; while(*c==' ')c++; return true; }
 static int id_of(const char*c){ int i=atoi(c); return i>=0&&i<64&&net[i].used?i:-1; }
 static void unquote(char*o,size_t n,const char*v){ size_t l=strlen(v); if(l>=2&&*v=='"'&&v[l-1]=='"'){ v++; l-=2; if(l>=n)l=n-1; memcpy(o,v,l); o[l]=0; return; } size_t k=0; for(;k+1<n&&v[2*k]&&v[2*k+1];k++){ unsigned x; if(sscanf(v+2*k,"%2x",&x)!=1)break; o[k]=(char)x; } o[k]=0; }
-static int answer(const char*c,char*o,size_t n){ Air a=now; if(!strncmp(c,"IFNAME=",7)){ if(strncmp(c+7,"wlan0 ",6))return snprintf(o,n,"FAIL\n"); c+=13; }
+// The interfaces beside wlan0, for connections from device to device: they can be set up, and nobody is ever in reach. When already the setting up fails, HarmonyOS 7.0.0.130 begins again at once, 25 times a second.
+static int other(const char*c,char*o,size_t n){ if(is(c,"STATUS"))return snprintf(o,n,"wpa_state=DISCONNECTED\np2p_device_address=02:6d:73:68:00:03\naddress=02:6d:73:68:00:03\n"); if(is(c,"LIST_NETWORKS"))return snprintf(o,n,"network id / ssid / bssid / flags\n");
+  static const char*const fine[]={"SET","P2P_SET","P2P_FLUSH","P2P_SERVICE_FLUSH","P2P_SERV_DISC_EXTERNAL","P2P_STOP_FIND","REMOVE_NETWORK","DRIVER"}; for(const char*w:fine)if(is(c,w))return snprintf(o,n,"OK\n"); return snprintf(o,n,"FAIL\n"); }
+static int answer(const char*c,char*o,size_t n){ Air a=now; if(!strncmp(c,"IFNAME=",7)){ if(strncmp(c+7,"wlan0 ",6)){ c=strchr(c,' '); return other(c?c+1:"",o,n); } c+=13; }
   if(is(c,"PING"))return snprintf(o,n,"PONG\n"); if(is(c,"TERMINATE")){ stop=true; return snprintf(o,n,"OK\n"); }
-  if(is(c,"INTERFACE_ADD")){ have=true; return snprintf(o,n,"OK\n"); } if(is(c,"INTERFACE_REMOVE")){ ask(-2); have=false; return snprintf(o,n,"OK\n"); }
+  if(is(c,"INTERFACE_ADD")){ have=true; return snprintf(o,n,"OK\n"); } if(is(c,"INTERFACE_REMOVE")){ if(!strncmp(c,IF,5)){ ask(-2); have=false; } return snprintf(o,n,"OK\n"); }
   if(is(c,"STATUS")){ if(cur<0)return snprintf(o,n,"wpa_state=DISCONNECTED\naddress=02:6d:73:68:00:02\n"); return snprintf(o,n,"bssid=%02x:%02x:%02x:%02x:%02x:%02x\nfreq=%d\nssid=%s\nid=%d\nmode=station\npairwise_cipher=CCMP\ngroup_cipher=CCMP\nkey_mgmt=%s\nwpa_state=COMPLETED\naddress=02:6d:73:68:00:02\n",a.bssid[0],a.bssid[1],a.bssid[2],a.bssid[3],a.bssid[4],a.bssid[5],a.freq,a.ssid,cur,lock(a.sec)); }
   if(is(c,"SIGNAL_POLL")){ a=air(); return snprintf(o,n,"RSSI=%d\nLINKSPEED=%d\nNOISE=-95\nFREQUENCY=%d\nWIDTH=80 MHz\n",a.rssi,a.speed,a.freq); }
   if(is(c,"ADD_NETWORK")){ for(int i=0;i<64;i++)if(!net[i].used){ net[i]={}; net[i].used=true; return snprintf(o,n,"%d\n",i); } return snprintf(o,n,"FAIL\n"); }
