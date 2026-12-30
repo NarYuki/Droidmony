@@ -159,6 +159,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     try { put(new File(dir, "rotation"), Integer.toString(r)); pose = r; }
     catch (IOException e) { android.util.Log.w("msh", "rotation", e); }
   }
+  // How many pictures a second the screen can show at this size. Not what it shows right now: Android slows it down and up again as it likes, and HarmonyOS is told only once
+  int fastest() { Display.Mode now = getDisplay().getMode(); float f = now.getRefreshRate(); for (Display.Mode m : getDisplay().getSupportedModes()) if (m.getPhysicalWidth() == now.getPhysicalWidth() && m.getPhysicalHeight() == now.getPhysicalHeight()) f = Math.max(f, m.getRefreshRate()); return Math.round(f); }
   int rotation() { return pc ? 0 : (getDisplay().getRotation() + natural) % 4; }
   // A half turn does not resize the surface.
   final DisplayManager.DisplayListener displays = new DisplayManager.DisplayListener() {
@@ -195,7 +197,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       width = w; height = h; panel = new Panel(panelW, panelH, w, h, r); mknown = false;
       android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
       dots = pc ? Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi) : dm.densityDpi; whose = 1;
-      surface(holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);
+      surface(holder.getSurface(), w, h, fastest(), dots, panelW, panelH, r);
     }
     sized.countDown();
     this.h.post(this::pip);
