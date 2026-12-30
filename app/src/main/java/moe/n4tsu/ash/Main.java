@@ -12,7 +12,7 @@ import java.util.*;
 /** Starts HarmonyOS' init in the runtime (libmsh.so, an ordinary program in the app's library folder) and shows its screen (libscreen.so). */
 public class Main extends Activity implements SurfaceHolder.Callback, View.OnTouchListener {
   static { System.loadLibrary("screen"); System.loadLibrary("cam"); }
-  static native int listen(long magic); static native void screen(int which, int w, int h, int hz, int dpi); static native void surface(int which, Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senFold(long ts, int hall, float angle); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count);
+  static native int listen(long magic); static native void screen(int which, int w, int h, int hz, int dpi); static native void surface(int which, Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees, boolean tablet); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senFold(long ts, int hall, float angle); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count);
   static android.content.Context appCtx;
   static int torch(int cam, float level) {
     try {
@@ -173,7 +173,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static int upH() { return mount() % 2 == 0 ? panelH : panelW; }
   static boolean lying() { return fold != null && inner && !big; }
   /** For the cameras: how the phone lies while HarmonyOS believes it stands (native/camera.cc). */
-  void lie() { if (pc || lying()) lies(getDisplay().getRotation() * 90); else if (fold != null) lies(folding ? -1 : -2); }
+  void lie() { if (pc || lying()) lies(getDisplay().getRotation() * 90, pc && !conf.getPc()); else if (fold != null) lies(folding ? -1 : -2, false); }
   boolean large() { android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(); return droidmony.Fold.Companion.large(b.width(), b.height(), android.util.DisplayMetrics.DENSITY_DEVICE_STABLE); }
   static void face(boolean in) { inner = in; panelW = in ? fold.getPanelW() : fold.getOuterW(); panelH = in ? fold.getPanelH() : fold.getOuterH(); }
   /** Which screens there are, once for each start of the app. The size of the Android screen that is not open is known from the last time it was. */
