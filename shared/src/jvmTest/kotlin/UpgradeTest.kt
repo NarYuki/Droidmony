@@ -43,7 +43,7 @@ class UpgradeTest {
             Firmware.adjust(c, kind, old)
             Firmware.overlay(c, kind, null, false, mine = withRotation)
             assertEquals("other sensors", c.text("root/$agent"))
-            assertEquals(if (kind == "phone") original.replace(agent, driver) else original, c.text("root/$manager"))
+            assertEquals(if (kind != "pc") original.replace(agent, driver) else original, c.text("root/$manager"))
             Firmware.overlay(c, kind, null, false, mine = old)
             assertEquals(original, c.text("root/$manager")); assertNull(c.text("root/$driver"))
         }
