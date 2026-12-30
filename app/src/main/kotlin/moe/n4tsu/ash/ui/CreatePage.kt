@@ -78,8 +78,11 @@ import kotlinx.coroutines.*
     val room = baseRoom?.let { (it.first + extraZipPeak) to (it.second + extraZipKept) }
     val streamWouldFit = way == "net" && keepZip && cachedHit == null && baseRoom != null && l.free > baseRoom.first && (room != null && l.free <= room.first)
 
+    val ramGb = remember { Limits.memoryGb(c) }
+    val ramOk = ramGb == 0 || ramGb >= Meter.MIN_RAM_GB
+    val ramGood = ramGb == 0 || ramGb >= Meter.GOOD_RAM_GB
     val enough = room == null || l.free == 0L || l.free > room.first
-    val ready = enough && when (way) { "net" -> net != null || NetSource.good(url); "file" -> file != null; else -> source != null && !(data && l.on(src)) }
+    val ready = ramOk && enough && when (way) { "net" -> net != null || NetSource.good(url); "file" -> file != null; else -> source != null && !(data && l.on(src)) }
     fun go() {
         val n = name.trim().ifEmpty { hint }
         if (way != "share") home?.ask(Manifest.permission.POST_NOTIFICATIONS)
@@ -102,7 +105,7 @@ import kotlinx.coroutines.*
             if (way == "net" && cachedHit == null && m.isActiveNetworkMetered) mobile = true else go()
         }
     }
-    Steps(step, steps.size, { back() }, if (step > 0) ({ before() }) else null, next = { h -> Onward(if (at != "check") t(R.string.next) else if (!enough) t(R.string.not_enough_space) else t(R.string.create), h, if (at == "check" && enough) (if (way == "net" && cachedHit == null) R.drawable.ic_download else R.drawable.ic_add) else null, next) { forward() } }) { i ->
+    Steps(step, steps.size, { back() }, if (step > 0) ({ before() }) else null, next = { h -> Onward(if (at != "check") t(R.string.next) else if (!ramOk) t(R.string.not_enough_memory) else if (!enough) t(R.string.not_enough_space) else t(R.string.create), h, if (at == "check" && ramOk && enough) (if (way == "net" && cachedHit == null) R.drawable.ic_download else R.drawable.ic_add) else null, next) { forward() } }) { i ->
         when (steps[i.coerceIn(steps.indices)]) {
             "way" -> Question(R.drawable.ic_layers, t(R.string.where_does_the_system_come), t(R.string.a_container_is_one_harmonyos)) { Group {
                 pick(R.drawable.ic_download, l.t(R.string.download_from_huawei), l.t(R.string.the_official_package_from_huaweis), way == "net") { way = "net" }
@@ -149,6 +152,8 @@ import kotlinx.coroutines.*
                     if (way == "share") info(R.drawable.ic_content_copy, l.t(R.string.copied), if (data) l.t(R.string.with_apps_and_data) else l.t(R.string.system_only))
                 }
                 if (room != null) Room(room, l.free, enough)
+                if (!ramOk) Notice(R.drawable.ic_error, t(R.string.memory_too_low), true)
+                else if (!ramGood) Notice(R.drawable.ic_warning, t(R.string.memory_tight), false)
                 if (streamWouldFit) FilledTonalButton({ keepZip = false }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) { Text(t(R.string.switch_to_stream_install, Meter.size(extraZipPeak))) }
             }
         }
