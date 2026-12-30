@@ -228,6 +228,25 @@
     <string name="harmonyos_was_not_started_its">HarmonyOS 並未啟動，應用程式與資料仍完整保留。\n\n輕觸「重試」即可重新開始更新。</string>
     <string name="making_containers">建立容器</string>
 
+    <string name="download_and_save_package">下載並儲存安裝包</string>
+    <string name="local_firmware_packages">本機韌體安裝包</string>
+    <string name="local_firmware_packages_note">管理已快取的韌體包與未完成的續傳檔案</string>
+    <string name="firmware_cache_folder_note">儲存在 %1$s，卸載重裝後仍可保留</string>
+    <string name="keep_firmware_zip">保留韌體安裝包</string>
+    <string name="keep_firmware_zip_note">中斷後支援位元組級斷點續傳，並可供日後新建容器直接複用</string>
+    <string name="add_firmware_folder">加入掃描資料夾</string>
+    <string name="add_firmware_folder_note">授權讀取既有資料夾（例如 Download/Droidmony）</string>
+    <string name="no_local_firmware">尚無已儲存的韌體包</string>
+    <string name="no_local_firmware_note">可在下載時開啟「保留韌體安裝包」，或加入包含 update_full_base.zip 的資料夾。</string>
+    <string name="saved_firmware_list">已儲存的安裝包</string>
+    <string name="incomplete_downloads">未完成的下載（可續傳）</string>
+    <string name="resume_progress_line">已下載 %1$s / %2$s</string>
+    <string name="discard_partial_download">清除未完成的下載</string>
+    <string name="cached_firmware_found">已找到本機快取 %1$s，將直接解包無需重新下載。</string>
+    <string name="resume_available_notice">已下載 %1$s / %2$s，將從中斷處繼續下載。</string>
+    <string name="using_cached_package">使用本機快取</string>
+    <string name="switch_to_stream_install">改用串流安裝（可節省 %1$s）</string>
+
     <!-- ==== Page of a container ==== -->
 
     <string name="n_1_to_40_characters">1～40 個字元</string>
@@ -462,6 +481,10 @@
     <string name="widest">最大</string>
     <string name="full_screen">全螢幕</string>
     <string name="also_beside_the_camera">鏡頭挖孔周圍也用於顯示</string>
+    <string name="camera_cutout">螢幕挖孔</string>
+    <string name="cutout_auto">跟隨手機</string>
+    <string name="cutout_center">居中挖孔</string>
+    <string name="cutout_none">無</string>
     <string name="glass">毛玻璃效果</string>
     <string name="full">完整</string>
     <string name="less">適中</string>
@@ -596,4 +619,21 @@
 
     <string name="pip_short">子母畫面</string>
     <string name="picture_in_picture">子母畫面</string>
+    <string name="inspecting_packages">正在檢查安裝包…</string>
+    <string name="package_signed">已簽章</string>
+    <string name="package_unsigned">未簽章（將在本機簽章）</string>
+    <string name="declared_permissions">宣告的權限（%1$s）</string>
+    <string name="no_permissions_requested">未要求額外權限</string>
+    <string name="grant_acl_permissions">授予套件宣告的 ACL 權限</string>
+    <string name="grant_acl_permissions_note">關閉後，本機簽章時僅授予一般權限。</string>
+    <string name="too_many_entries_in_app">.app 套件內模組過多</string>
+    <string name="send_from_browser">從電腦傳送（區域網路）</string>
+    <string name="send_from_browser_note">在同一 Wi-Fi 或熱點下透過瀏覽器上傳 .hap、.hsp 或 .app</string>
+    <string name="drop_hap_or_choose">將 .hap / .hsp / .app 拖放到此處，或點擊選擇檔案</string>
+    <string name="open_address_in_browser">在瀏覽器開啟（點擊複製網址）</string>
+    <string name="lan_closes_in">%1$s 後自動關閉</string>
+    <string name="no_lan_address">未偵測到區域網路或熱點 IPv4。請連接 Wi-Fi、開啟熱點，或使用 adb forward 連線 127.0.0.1。</string>
+    <string name="uploading_package">正在接收 %1$s…</string>
+    <string name="received_packages">已接收（%1$s）</string>
+    <string name="lan_url_copied">已複製網址到剪貼簿</string>
 </resources>

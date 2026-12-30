@@ -303,4 +303,57 @@ class Tests {
         )
         assertEquals("", WifiScan.parseCmdStatus("Wifi is enabled\nWifi is not connected\n"))
     }
+
+    @Test fun displayCutout() {
+        assertEquals("auto", Settings()[Settings.CUTOUT])
+
+        // auto: uses exact pathBounds (top > 0) when strictly inside boundingTop
+        val topRect = Cutout(577, 0, 66, 98)
+        val realHole = Cutout(577, 32, 66, 66)
+        assertEquals(realHole, Panel.cutout("auto", 1220, topRect, realHole))
+
+        // auto: rejects multi-cutout pathBounds spanning outside boundingTop, keeps boundingTop
+        val multiSpan = Cutout(577, 32, 66, 2600)
+        assertEquals(topRect, Panel.cutout("auto", 1220, topRect, multiSpan))
+
+        // auto: never fabricates a cutout when phone has none, a corner cutout, or a top-edge notch
+        assertNull(Panel.cutout("auto", 1220, null, null))
+        val corner = Cutout(24, 24, 60, 60)
+        assertEquals(corner, Panel.cutout("auto", 1080, Cutout(0, 0, 96, 96), corner))
+        assertEquals(topRect, Panel.cutout("auto", 1220, topRect, null))
+
+        // center: preserves an already centered floating hole, or recovers top = bottom - width for single punch-hole ROMs without getCutoutPath()
+        val realWideHole = Cutout(560, 28, 100, 64)
+        assertEquals(realWideHole, Panel.cutout("center", 1220, Cutout(560, 0, 100, 92), realWideHole))
+        assertEquals(Cutout(577, 32, 66, 66), Panel.cutout("center", 1220, topRect, null))
+        assertEquals(Cutout(568, 28, 84, 84), Panel.cutout("center", 1220, Cutout(568, 0, 84, 112), null))
+        // center: wide notch or missing cutout falls back to screen-scaled punch-hole
+        assertEquals(Cutout(577, 32, 66, 66), Panel.cutout("center", 1220, Cutout(460, 0, 300, 98), null))
+        assertEquals(Cutout(510, 29, 59, 59), Panel.cutout("center", 1080, null, null))
+        assertEquals(Cutout(681, 38, 78, 78), Panel.cutout("center", 1440, null, null))
+        // stays inside shallower physical bounding rect when width >= bottom or fallback applies
+        assertEquals(Cutout(577, 14, 66, 66), Panel.cutout("center", 1220, Cutout(555, 0, 110, 80), null))
+
+        // unrotateCutout maps rotated display cutouts back to portrait (rotation 0) coordinates
+        val cornerPortrait = Cutout(20, 30, 60, 70) // left=20, top=30, right=80, bottom=100 on 1220x2712
+        assertEquals(cornerPortrait, Panel.unrotateCutout(cornerPortrait, 1220, 2712, 0))
+        assertEquals(cornerPortrait, Panel.unrotateCutout(Cutout(30, 1140, 70, 60), 1220, 2712, 1))
+        assertEquals(cornerPortrait, Panel.unrotateCutout(Cutout(1140, 2612, 60, 70), 1220, 2712, 2))
+        assertEquals(cornerPortrait, Panel.unrotateCutout(Cutout(2612, 20, 70, 60), 1220, 2712, 3))
+
+        // none: clears cutout
+        assertNull(Panel.cutout("none", 1220, topRect, realHole))
+
+        // applyCutout handles normal tags, whitespace-padded tags, and self-closing tags
+        val xmlSpaced = "<config><cutoutArea >1 2 3 4</cutoutArea><defaultDisplayCutoutPath >M1 2 Z</defaultDisplayCutoutPath></config>"
+        assertEquals(
+            "<config><cutoutArea>577 32 66 66</cutoutArea><defaultDisplayCutoutPath>M577 32 L643 32 v 66 h -66 Z</defaultDisplayCutoutPath></config>",
+            Panel.applyCutout(xmlSpaced, Cutout(577, 32, 66, 66))
+        )
+        val xmlSelfClosing = "<config><cutoutArea/><defaultDisplayCutoutPath/></config>"
+        assertEquals(
+            "<config><cutoutArea>0 0 0 0</cutoutArea><defaultDisplayCutoutPath></defaultDisplayCutoutPath></config>",
+            Panel.applyCutout(xmlSelfClosing, null)
+        )
+    }
 }
