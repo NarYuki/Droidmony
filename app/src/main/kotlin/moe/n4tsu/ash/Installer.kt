@@ -161,7 +161,7 @@ object Installer {
                 for (f in dir.listFiles() ?: throw IOException("$dir")) { val p = if (path.isEmpty()) f.name else "$path/${f.name}"; if (link(f)) { Os.symlink(Os.readlink(f.path), File(root, p).path); continue }
                     when (Fleet.how(p, f.isDirectory)) { Fleet.How.SKIP -> {}; Fleet.How.DESCEND -> lay(p); Fleet.How.COPY -> copies += p; Fleet.How.LINK -> { Os.symlink(f.path, File(root, p).path); links++ } } } }
             lay(""); on(1f, "$links")
-            at(2); copies.forEachIndexed { i, p -> on(i / copies.size.toFloat(), p.substringAfterLast('/')); val f = File(source, "root/$p"); if (f.isDirectory) copy(f, File(root, p).parentFile!!) else { copy(f, File(root, p)) } }
+            at(2); copies.forEachIndexed { i, p -> on(i / copies.size.toFloat(), p.substringAfterLast('/')); val f = File(source, "root/$p"); reach(f); if (f.isDirectory) copy(f, File(root, p).parentFile!!) else { copy(f, File(root, p)) } }
             // the firmware's untouched files, kept beside the root folder, and the recovery program
             for (n in listOf("hw_defaults.para", "display_manager_config.xml")) File(source, n).let { if (it.exists()) { copy(it, File(part, n)); copy(it, File(root, if (n.endsWith(".para")) "sys_prod/etc/param/$n" else "sys_prod/etc/window/resources/$n")) } }
             File(source, "recovery").let { if (it.isDirectory) { on(null, "recovery"); copy(it, part); for (n in listOf("log", "tmp")) File(part, "recovery/$n").listFiles()?.forEach { x -> wipe(x) } } }
