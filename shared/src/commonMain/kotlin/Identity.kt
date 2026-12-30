@@ -54,8 +54,6 @@ object Identity {
         if (firmware.lineSequence().any { it.substringBefore('=').trim() == GLASS } && s[Settings.GLASS] in listOf("0", "1", "2")) want[GLASS] = s[Settings.GLASS]
         // a phone that folds is only its outer screen here: without a type HarmonyOS takes it for one that does not
         if (folds(firmware)) want += mapOf(FOLD to "", PANEL to "0", "const.window.device.rotate_policy" to "0", "const.fold.screen_rotation.offset" to "0")
-        // a tablet's panel is built in on its side, and HarmonyOS turns every picture for it. Android's window lies already
-        if (s[Settings.KIND] == "tablet") want[PANEL] = "0"
         for ((k, v) in own) if (k.startsWith("const.")) want[k] = v
         return want.entries.joinToString("") { "${it.key}=${it.value}\n" }
     }

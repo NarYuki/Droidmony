@@ -110,7 +110,6 @@ class Tests {
     @Test fun folds() { val f = "const.window.foldscreen.type"; val o = "const.window.phyrotation.offset"; val x7 = "$f=1,2,0,0\n$o=0;270\n"; assertTrue(Identity.folds(x7)); for (t in listOf("", "$f=\n", "$f=0,0,0,0\n", "#$f=1,2,0,0\n")) assertFalse(Identity.folds(t))
         val l = Identity.first(x7, Settings()).lines(); assertTrue("$f=" in l); assertTrue("$o=0" in l); assertEquals("", Identity.first("$f=0,0,0,0\n", Settings())); assertTrue("$f=2" in Identity.first(x7, Settings(), listOf(f to "2")).lines()) }
     @Test fun tablet() { val t = Settings("kind=tablet\n"); assertTrue(t.lies); assertFalse(t.pc); assertTrue(Settings("kind=pc\n").lies); assertFalse(Settings().lies)
-        val turned = "const.window.phyrotation.offset"; assertEquals("$turned=0\n", Identity.first("$turned=90\n", t)); assertEquals("$turned=180\n", Identity.first("", t, listOf(turned to "180"))); assertFalse(turned in Identity.first("$turned=90\n", Settings()))
         t[Settings.NET] = "mobile"; assertEquals(Link.CABLE, Link.mode(t, 2)) }
     @Test fun variant() { val all = mapOf("B-AL80" to "const.product.name=HUAWEI X+\n", "B-AL00" to "a=b\n", "B-AL10" to "const.product.name=HUAWEI X+\n"); fun of(t: String) = Identity.variant(all, Settings(t))
         assertEquals("B-AL10", of("firmware.model=X+\n")); assertEquals("B-AL00", of("firmware.model=X\n")); assertEquals("B-AL80", of("firmware.model=X+\ndevice.model=B-AL80\n")); assertEquals("B-AL10", of("firmware.model=X+\ndevice.model=Z\n")); assertEquals("", Identity.variant(emptyMap(), Settings())) }
