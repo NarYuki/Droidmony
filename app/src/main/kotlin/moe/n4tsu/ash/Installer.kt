@@ -195,6 +195,56 @@ object Installer {
     fun name(c: Context, u: Uri): String = try { c.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } catch (e: Exception) { null } ?: u.lastPathSegment ?: "app.hap"
     fun uriSize(c: Context, u: Uri): Long = try { c.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } } catch (_: Exception) { null } ?: 0L
 
+    /** Checks whether a content/file URI looks like a HarmonyOS package (.hap/.hsp/.app). Call off the main thread. */
+    fun isHarmonyPackage(c: Context, u: Uri): Boolean {
+        val n = name(c, u).lowercase()
+        if (n.endsWith(".hap") || n.endsWith(".hsp") || n.endsWith(".app")) return true
+        return try {
+            c.contentResolver.openInputStream(u)?.use { raw ->
+                ZipInputStream(raw.buffered()).use { z ->
+                    var seen = 0
+                    while (seen++ < 64) {
+                        val e = z.nextEntry ?: break
+                        val en = e.name.lowercase()
+                        if (en == "module.json" || en == "config.json" || en.endsWith(".hap") || en.endsWith(".hsp")) return true
+                    }
+                    false
+                }
+            } ?: false
+        } catch (_: Exception) { false }
+    }
+
+    /** HAP/HSP/APP files already inside HarmonyOS' own storage (e.g. downloaded inside the container). */
+    fun localPackages(c: Context, id: String): List<File> {
+        val root = Store.root(c, id)
+        val dirs = listOf(
+            File(root, "storage/Users/currentUser/Download"),
+            File(root, "storage/media/100/local/files/Docs/Download"),
+            File(root, "data/service/el2/100/hmdfs/account/files/Docs/Download"),
+            File(root, "data/local/tmp")
+        )
+        val seen = LinkedHashSet<String>()
+        val found = ArrayList<File>()
+        fun scan(d: File, depth: Int) {
+            if (depth < 0 || !d.isDirectory) return
+            val list = try { d.listFiles() } catch (_: Exception) { null } ?: return
+            for (f in list) {
+                if (f.name.startsWith("droidmony-") || f.name.startsWith(".")) continue
+                if (f.isFile) {
+                    val n = f.name.lowercase()
+                    if (n.endsWith(".hap") || n.endsWith(".hsp") || n.endsWith(".app")) {
+                        val key = try { f.canonicalPath } catch (_: IOException) { f.path }
+                        if (seen.add(key)) found += f
+                    }
+                } else if (f.isDirectory && depth > 0 && !link(f)) {
+                    scan(f, depth - 1)
+                }
+            }
+        }
+        dirs.forEach { scan(it, 1) }
+        return found.sortedByDescending { it.lastModified() }.take(20)
+    }
+
     private fun inspectChannel(ch: java.nio.channels.FileChannel, nm: String, scratch: File) =
         if (nm.endsWith(".app", true)) Signer.inspectApp(ch, scratch) else listOf(Signer.inspect(ch, nm))
 

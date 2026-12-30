@@ -30,6 +30,59 @@
     <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku" android:multiprocess="false" android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
     <activity android:name=".Home" android:process=":home" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:theme="@style/Page" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|layoutDirection|locale|fontScale">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="application/vnd.ohos.hap"/>
+        <data android:mimeType="application/x-hap"/>
+        <data android:mimeType="application/hap"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND_MULTIPLE"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="application/vnd.ohos.hap"/>
+        <data android:mimeType="application/x-hap"/>
+        <data android:mimeType="application/hap"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="content"/>
+        <data android:scheme="file"/>
+        <data android:mimeType="application/vnd.ohos.hap"/>
+        <data android:mimeType="application/x-hap"/>
+        <data android:mimeType="application/hap"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="content"/>
+        <data android:scheme="file"/>
+        <data android:host="*"/>
+        <data android:mimeType="*/*"/>
+        <data android:pathSuffix=".hap"/>
+        <data android:pathSuffix=".hsp"/>
+        <data android:pathSuffix=".app"/>
+        <data android:pathSuffix=".HAP"/>
+        <data android:pathSuffix=".HSP"/>
+        <data android:pathSuffix=".APP"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="content"/>
+        <data android:scheme="file"/>
+        <data android:host="*"/>
+        <data android:pathSuffix=".hap"/>
+        <data android:pathSuffix=".hsp"/>
+        <data android:pathSuffix=".app"/>
+        <data android:pathSuffix=".HAP"/>
+        <data android:pathSuffix=".HSP"/>
+        <data android:pathSuffix=".APP"/>
+      </intent-filter>
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
     </activity>
     <!-- HarmonyOS' screen: a window of its own beside Droidmony's pages -->

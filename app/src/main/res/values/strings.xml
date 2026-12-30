@@ -757,4 +757,7 @@
     <string name="uploading_package">Receiving %1$s…</string>
     <string name="received_packages">Received (%1$s)</string>
     <string name="lan_url_copied">Address copied to clipboard</string>
+    <string name="downloaded_in_harmonyos">Downloaded in HarmonyOS</string>
+    <string name="tap_to_install_local_hap">Tap to inspect and install</string>
+    <string name="install_shared_hap_waiting">Package ready to install. Start HarmonyOS first, then installation will prompt automatically.</string>
 </resources>

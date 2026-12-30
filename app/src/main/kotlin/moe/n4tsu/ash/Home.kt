@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -34,6 +35,33 @@ class Home : ComponentActivity() {
         if (i.getStringExtra("page") == "jobs") { i.removeExtra("page"); wanted = Installer.jobs.firstOrNull { it.big }?.let { "job/${it.number}" }; hit = true }
         if (i.getStringExtra("page") == "update") { i.removeExtra("page"); if (live.updates.isNotEmpty()) live.news = true else MainScope().launch { live.check(true) }; hit = true }
         i.getStringExtra("route")?.takeIf { Regex("device/[a-z0-9-]+(/[a-z]+)?").matches(it) }?.let { i.removeExtra("route"); wanted = it; hit = true }
+        val act = i.action
+        if (act == android.content.Intent.ACTION_VIEW || act == android.content.Intent.ACTION_SEND || act == android.content.Intent.ACTION_SEND_MULTIPLE) {
+            val uris = LinkedHashSet<android.net.Uri>()
+            i.data?.let { uris += it }
+            @Suppress("DEPRECATION")
+            when (act) {
+                android.content.Intent.ACTION_SEND -> i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris += it }
+                android.content.Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
+            }
+            i.clipData?.let { cd -> for (k in 0 until cd.itemCount) cd.getItemAt(k).uri?.let { uris += it } }
+            i.action = null; i.data = null; i.clipData = null; i.removeExtra(android.content.Intent.EXTRA_STREAM)
+            if (uris.isNotEmpty()) {
+                hit = true
+                val candidateUris = uris.toList()
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val pkgs = candidateUris.filter { Installer.isHarmonyPackage(this@Home, it) }
+                    if (pkgs.isEmpty()) return@launch
+                    val target = Store.running().keys.firstOrNull { droidmony.Fleet.valid(it) }
+                        ?: Store.last(this@Home).takeIf { Store.installed(this@Home, it) }
+                        ?: Store.all(this@Home).firstOrNull()?.id
+                    if (target != null) withContext(Dispatchers.Main) {
+                        live.pendingHaps = pkgs
+                        wanted = "device/$target/apps"
+                    }
+                }
+            }
+        }
         return hit
     }
     /** Sees the window's touches before the pages do; true: they are not for the pages (Practice.kt). */
