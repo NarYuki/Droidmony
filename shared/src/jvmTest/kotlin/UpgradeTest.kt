@@ -34,6 +34,27 @@ class UpgradeTest {
         val x = Record.read(c); assertEquals("1.1", x[Record.APP]); assertFalse(Upgrade.due(x, "new")); val e = Record.events(x).single(); assertEquals("1.0", e.from); assertEquals("1.1", e.to); assertEquals(7, e.at)
         assertTrue(Upgrade.run(box, null, "1.2", "old", 8, mine = old)); assertEquals("off", r.text("system/etc/init/a.cfg")); assertEquals("firmware b", r.text("system/etc/init/b.cfg")); assertNull(r.text("vendor/etc/more")); assertEquals(2, Record.events(Record.read(c)).size) }
 
+    @Test fun damagedFileList() {
+        val c = firmware("bad-list")
+        Firmware.adjust(c, "phone", old)
+        born(c, "old")
+        val list = File(c, "laid")
+        val good = list.readText()
+        val box = Upgrade.Box(c, "phone", conf("bad-list"))
+        for (invalid in listOf("\u0000".repeat(good.length), "\u0000\n$good", "vendor/../bad", "/bad")) {
+            list.writeText(invalid)
+            val e = assertFailsWith<IOException> { Upgrade.run(box, null, "1.1", "new", 7, mine = new) }
+            assertTrue(e.message!!.contains("laid"))
+            assertEquals(invalid, list.readText())
+            assertEquals("one", c.text("root/vendor/etc/fstab"))
+            assertNull(c.text("original/vendor/etc/fstab"))
+            assertEquals("mine", c.text("root/data/user"))
+        }
+        list.writeText(good)
+        assertTrue(Upgrade.run(box, null, "1.1", "new", 8, mine = new))
+        after(c)
+    }
+
     @Test fun rotationPlugin() {
         val sdk = "system/lib64/platformsdk"; val agent = "$sdk/libmotion_agent.z.so"; val driver = "$sdk/libmsh_rotation.z.so"
         val manager = "$sdk/libscreen_session_manager.z.so"; val original = "before\u0000/$agent\u0000after"

@@ -23,7 +23,7 @@ object Record {
 
     fun file(dir: File) = File(dir, FILE)
     fun read(dir: File) = Settings(try { file(dir).readText() } catch (e: IOException) { "" })
-    fun write(dir: File, r: Settings) { val n = File(dir, "$FILE.new"); n.writeText(r.toString()); Files.move(n.toPath(), file(dir).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
+    fun write(dir: File, r: Settings) { val n = File(dir, "$FILE.new"); n.outputStream().use { it.write(r.toString().toByteArray()); it.fd.sync() }; Files.move(n.toPath(), file(dir).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
     fun level(r: Settings) = r.number(LEVEL, 0)
     fun events(r: Settings): List<Event> = generateSequence(1) { it + 1 }.map { r["log.$it"] }.takeWhile { it.isNotEmpty() }.mapNotNull { val w = it.split('|'); if (w.size < 5) null else Event(w[0].toLongOrNull() ?: 0, w[1], w[2], w[3].toIntOrNull() ?: 0, w[4].toIntOrNull() ?: 0) }.toList()
     fun note(r: Settings, e: Event) { r["log.${events(r).size + 1}"] = "${e.at}|${e.from}|${e.to}|${e.old}|${e.new}" }
