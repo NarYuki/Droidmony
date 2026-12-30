@@ -13,7 +13,7 @@ enum { MAXL=12 }; struct Frame { NB nb; int fence; u64 seq; u32 n; PL l[MAXL]; i
 typedef void(*vblank_t)(u32,u64,void*); typedef void(*hot_t)(u32,bool,void*); typedef void(*mode_t_)(u32,u64,void*);
 struct Given { int fd; u64 seq,at; };
 struct Disp { u32 id=0; Ctx*c=nullptr; int SW=3120,SH=2080,HZ=60,DPI=264; pthread_mutex_t M=PTHREAD_MUTEX_INITIALIZER; pthread_cond_t CV=PTHREAD_COND_INITIALIZER; bool started=false;
-  Layer L[65]; NB fb; int fbfence=-1; bool hasfb=false,use_layer=false; u32 shown=0,nstack=0,stack[MAXL]; u32 power=0,light=255; Frame Qf[16]; u32 qh=0,qt=0; vblank_t vb=nullptr; void*vbd=nullptr; bool vson=false; u32 vseq=0; u64 frames=0,sig=0; Given given[256]; u32 gh=0,gt=0; };
+  Layer L[65]; NB fb; int fbfence=-1; bool hasfb=false,use_layer=false; u32 shown=0,nstack=0,stack[MAXL]; u32 power=0,light=255; Frame Qf[16]; u32 qh=0,qt=0; bool vson=false; u64 frames=0,sig=0; Given given[256]; u32 gh=0,gt=0; };
 // The window manager of a phone that folds knows its inner screen as 0 and its outer one as 5 (OpenHarmony: fold_screen_base_policy.cpp).
 enum { OUTER=5 }; static Ctx X1; static Disp Ds[2];
 // The service copies every fence it gets from here into its answer and leaves the original open: two a frame, so after 16384 frames the process had no
@@ -36,7 +36,9 @@ static void put(DMsg&m,const PL&p,int fence,int*fds,int&nf){ DLayer&d=m.l[m.n++]
 static void*show(void*of){ Disp&D=*(Disp*)of; pthread_mutex_lock(&D.M); for(;;){ while(D.qh==D.qt)pthread_cond_wait(&D.CV,&D.M); Frame f=D.Qf[D.qt&15]; pthread_mutex_unlock(&D.M); DMsg m; memset(&m,0,D_HEAD); m.type=D_SHOW; m.seq=f.seq; int fds[D_MAXL+1],nf=0;
   if(f.n)for(u32 i=0;i<f.n;i++){ put(m,f.l[i],f.fences[i],fds,nf); m.l[m.n-1].over=f.over[i]; } else { PL p; memset(&p,0,sizeof p); p.nb=f.nb; p.dst[2]=D.SW; p.dst[3]=D.SH; p.crop[2]=(int)f.nb.w; p.crop[3]=(int)f.nb.h; p.alpha=255; p.flags=2; put(m,p,f.fence,fds,nf); m.l[0].over=f.over[0]; }
   if(!d_send(D.c->s,m,D_HEAD+m.n*sizeof(DLayer),fds,nf))seq_done(*D.c,f.seq); for(int i=0;i<nf;i++)close(fds[i]); pthread_mutex_lock(&D.M); D.qt++; pthread_cond_broadcast(&D.CV); } return nullptr; }
-static void tick(u64 t){ vsync_last=now(); for(Disp&D:Ds){ pthread_mutex_lock(&D.M); auto f=D.vson?D.vb:nullptr; auto d=D.vbd; u32 s=++D.vseq; pthread_mutex_unlock(&D.M); if(f)f(s,t,d); } } // HarmonyOS asks one of the screens for its beat
+// Whom the beat is told. The service keeps only the callback that was registered last, for whichever screen, and lets go of the one before (OpenHarmony: display_composer_service.cpp).
+static pthread_mutex_t VM=PTHREAD_MUTEX_INITIALIZER; static vblank_t vb; static void*vbd; static u32 vseq;
+static void tick(u64 t){ vsync_last=now(); if(!__atomic_load_n(&Ds[0].vson,__ATOMIC_RELAXED)&&!__atomic_load_n(&Ds[1].vson,__ATOMIC_RELAXED))return; pthread_mutex_lock(&VM); if(vb)vb(++vseq,t,vbd); pthread_mutex_unlock(&VM); }
 static void*answers(void*of){ Disp&D=*(Disp*)of; Ctx&c=*D.c; DMsg m; while(d_recv(c.s,m,nullptr)){ if(m.type==D_VSYNC)tick(m.seq); else if(m.type==D_DONE)seq_done(c,m.seq); } LOG(6,"screen %{public}u: the app is gone",D.id); for(;;){ seq_done(c,c.submits); usleep(100000); } return nullptr; }
 static void*beat(void*){ for(;;){ usleep(50000); if(now()-vsync_last>200000000ull)tick(now()); } return nullptr; } // nothing on the screen: slowly on
 static bool open_screen(Disp&D,u32*screens=nullptr){ Ctx&c=*D.c; if(c.s<0)c.s=d_connect(); if(c.s<0||!fences(c))return false; DMsg m; memset(&m,0,D_HEAD); m.type=D_DISPLAY; m.n=D.id?1:0; if(!d_send(c.s,m,D_HEAD,nullptr,0)||!d_recv(c.s,m,nullptr)||m.type!=D_HELLO)return false; D.SW=m.w; D.SH=m.h; D.HZ=m.hz; D.DPI=m.dpi; if(screens)*screens=m.n; return true; }
@@ -47,7 +49,7 @@ static int start(){ Disp&D=Ds[0]; pthread_mutex_lock(&D.M); for(int i=0;!D.start
 struct Guard { Disp&D; explicit Guard(Disp&d):D(d){ pthread_mutex_lock(&D.M); } ~Guard(){ pthread_mutex_unlock(&D.M); } };
 EXPORT int RegHotPlugCallback(hot_t cb,void*d){ if(start())return FAIL; if(cb){ cb(0,true,d); if(Ds[1].started)cb(OUTER,true,d); } return OK; }
 EXPORT int RegRefreshCallback(void*,void*){ return OK; } EXPORT int RegHwcEventCallback(void*,void*){ return OK; } EXPORT int RegSeamlessChangeCallback(void*,void*){ return OK; } EXPORT int RegDisplayVBlankIdleCallback(void*,void*){ return OK; }
-EXPORT int RegDisplayVBlankCallback(u32 dev,vblank_t cb,void*d){ DEV; Guard g(D); D.vb=cb; D.vbd=d; pthread_cond_broadcast(&D.CV); return OK; }
+EXPORT int RegDisplayVBlankCallback(u32 dev,vblank_t cb,void*d){ DEV; pthread_mutex_lock(&VM); vb=cb; vbd=d; pthread_mutex_unlock(&VM); return OK; }
 EXPORT int SetDisplayVsyncEnabled(u32 dev,bool on){ DEV; Guard g(D); D.vson=on; pthread_cond_broadcast(&D.CV); return OK; }
 EXPORT int WaitForVBlank(u32 dev,u64*ns){ DEV; if(ns)*ns=now(); return OK; }
 EXPORT int InitDisplay(u32 dev){ if(!dev&&start())return FAIL; DEV; return OK; } EXPORT int DeinitDisplay(u32 dev){ DEV; return OK; }
