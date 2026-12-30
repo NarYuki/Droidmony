@@ -298,13 +298,32 @@ object Firmware {
         }
         // the loader takes every driver the folder names: those for HUAWEI's GPUs are put aside, whatever number they have. One of a former run is in `aside` already
         val icd = "vendor/etc/vulkan/icd.d"; if (sure && now.any { it.startsWith("$icd/") }) for (n in listOf(File(root, icd), File(aside, icd)).flatMap { it.list()?.toList() ?: emptyList() }.toSortedSet()) { val p = "$icd/$n"; if (!n.endsWith(".json") || p in now || way(p)?.path?.startsWith(root.path + "/") != true) continue; now += p; save(now + was); away(p, false) }
-        for (p in was - now) { val o = File(aside, p); val f = way(p) ?: continue; if (there(o)) java.nio.file.Files.move(o.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) else if (there(File(root, p)) && f.path.startsWith(root.path + "/")) f.delete() }
+        val speech = "system/$strategy"
+        val policy = "vendor/etc/audio/audio_policy_config.xml"
+        fun sound(xml: String): String {
+            val base = normalStreams(xml)
+            // Keep the strategy and the input together. Preserve firmware and user routes.
+            if (kind != "phone" || !sure || "vendor/lib64/libaudio_primary_impl.z.so" !in now ||
+                edited?.let { dir -> File(dir, policy).isFile || File(dir, speech).isFile } == true ||
+                !File(root, "system/etc/audio").isDirectory ||
+                listOf("vendor", "sys_prod", "chip_prod").any { part -> there(File(root, "$part/$strategy")) }) return base
+            val target = way(speech) ?: return base
+            if (speech !in was && there(target)) return base
+            val updated = voice(base)
+            if (updated != base) {
+                now += speech
+                if (speech !in was) save(now + was)
+                put(target, false) { out -> out.write(voiceSource.toByteArray()) }
+            }
+            return updated
+        }
 
         /** Changes a file of the firmware, from its own text. */
         fun amend(p: String, change: (ByteArray) -> ByteArray) { val f = way(p) ?: return; if (!f.isFile) return; if (sure) away(p, true); val o = File(aside, p); val b = change((if (o.isFile) o else f).readBytes()); put(f, f.canExecute()) { it.write(b) } }
         val musl = "system/lib/ld-musl-aarch64.so.1"; File(aside, musl).let { o -> if (!o.isFile) { val f = File(root, musl); o.parentFile.mkdirs(); val b = pristine(f.readBytes()); put(o, true) { it.write(b) } } }
         val (l, s) = library(File(aside, musl).readBytes(), numbers["entry"]!!.trim().removePrefix("0x").toLong(16), Regex("X\\((\\d+)\\)").findAll(numbers["calls"]!!).map { it.groupValues[1].toInt() }.toSet()); put(File(root, "$musl.stubs"), false) { it.write(s) }; put(File(root, musl), true) { it.write(l) }
         amend("vendor/etc/audio/audio_policy_config.xml") { sound(String(it)).toByteArray() }
+        for (p in was - now) { val o = File(aside, p); val f = way(p) ?: continue; if (there(o)) java.nio.file.Files.move(o.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) else if (there(File(root, p)) && f.path.startsWith(root.path + "/")) f.delete() }
         amend("system/etc/init/resource_schedule_service.cfg") { bare(String(it)).toByteArray() }
         // the numbers of the driver hosts: a computer has them in the firmware's file that one of ours covers (a container without its original in the list made then), a phone in the folder adjust() has put aside
         val pc = kind == "pc"; val own = File(if (pc) aside else root, "chip_prod/etc/init${if (pc) "" else ".hw"}/hdf_devhost.cfg"); val theirs = if (own.isFile) drivers(own.readText()) { File(root, if (pc) it else it.replaceFirst("/etc/init/", "/etc/init.hw/")) } else if (pc) before else null
@@ -343,8 +362,45 @@ object Firmware {
             if (nr >= 0 && nr !in ours) continue; w(0xa9bf7bfd.toInt(), jump(0x94000000.toInt(), 8L - (a + 4)), 0xa8c17bfd.toInt(), jump(0x14000000, site + 4 - (st + 12))); b.putInt(o + 4 * i, jump(0x14000000, st - site)) } }
         return d to s.toByteArray() }
 
+    // Speech recognition can ask for a mono stream and four microphone channels together.
+    // Audio policy only accepts that request on a separate input. Leave existing routes alone.
+    private const val recognition = "primary_input_voice_recognition"
+    private const val strategy = "etc/audio/audio_source_strategy.xml"
+    private const val voiceSource = """<audio_source_strategy>
+    <audio_source_config>
+        <source source="SOURCE_TYPE_VOICE_RECOGNITION" hdiSource="AUDIO_INPUT_VOICE_RECOGNITION_TYPE">
+            <item adapter="primary" pipe="$recognition" audioFlag="AUDIO_INPUT_FLAG_VOICE_RECOGNITION" priority="1"/>
+        </source>
+    </audio_source_config>
+</audio_source_strategy>
+"""
+
+    internal fun voice(s: String): String {
+        if (recognition in s || "Built_in_voice_recognition" in s) return s
+        val adapter = Regex("""<adapter name="primary".*?</adapter>""", RegexOption.DOT_MATCHES_ALL).find(s) ?: return s
+        val input = Regex("""<pipe name="primary_input" role="input">.*?</pipe>""", RegexOption.DOT_MATCHES_ALL).find(adapter.value) ?: return s
+        if ("moduleName=\"Built_in_mic\"" !in input.value || "AUDIO_INPUT_FLAG_NORMAL" !in input.value) return s
+        val mic = Regex("""<device name="Builtin_Mic_In"[^>]*supportPipes="([^"]*)"""").find(adapter.value) ?: return s
+        val routes = mic.groupValues[1]
+        if ("primary_input" !in routes.split(',').map { it.trim() }) return s
+        val profile = Regex("""<streamProp [^>]+/>""").findAll(input.value).firstOrNull {
+            "sampleRates=\"16000\"" in it.value && "channelLayout=\"CH_LAYOUT_MONO\"" in it.value &&
+                "format=\"s16le\"" in it.value && "bufferSize=\"640\"" in it.value &&
+                Regex("""supportDevices="([^"]*)"""").find(it.value)?.groupValues?.get(1)?.split(',')?.any { device -> device.trim() == "Builtin_Mic_In" } == true
+        } ?: return s
+        val mono = profile.value.replace(Regex("""supportDevices="[^"]*""""), """supportDevices="Builtin_Mic_In"""")
+        val pipe = """<pipe name="$recognition" role="input">
+                <paProp lib="libmodule-hdi-source.z.so" role="source" moduleName="Built_in_voice_recognition"/>
+                <streamProps>$mono</streamProps>
+                <attributes><attribute name="flag" value="AUDIO_INPUT_FLAG_VOICE_RECOGNITION"/></attributes>
+            </pipe>"""
+        val updated = adapter.value.replaceRange(mic.groups[1]!!.range, "$routes,$recognition")
+            .replace(input.value, input.value + "\n            " + pipe)
+        return s.replaceRange(adapter.range, updated)
+    }
+
     /** Takes out the kinds of sound stream that msh's sound driver does not make. */
-    fun sound(s: String): String { val dot = RegexOption.DOT_MATCHES_ALL; val m = Regex("<adapter name=\"primary\".*?</adapter>", dot).find(s) ?: return s; var p = m.value; val gone = Regex("<pipe name=\"(\\w+)\".*?</pipe>", dot).findAll(p).filter { Regex("FLAG_(FAST|LOWPOWER|VOIP)").containsMatchIn(it.value) }.map { it.groupValues[1] }.toList()
+    private fun normalStreams(s: String): String { val dot = RegexOption.DOT_MATCHES_ALL; val m = Regex("<adapter name=\"primary\".*?</adapter>", dot).find(s) ?: return s; var p = m.value; val gone = Regex("<pipe name=\"(\\w+)\".*?</pipe>", dot).findAll(p).filter { Regex("FLAG_(FAST|LOWPOWER|VOIP)").containsMatchIn(it.value) }.map { it.groupValues[1] }.toList()
         for (n in gone) p = p.replace(Regex("\\s*<pipe name=\"$n\".*?</pipe>", dot), ""); p = Regex("supportPipes=\"([^\"]*)\"").replace(p) { "supportPipes=\"" + it.groupValues[1].split(',').filter { x -> x.trim() !in gone }.joinToString(",") + "\"" }; return s.substring(0, m.range.first) + p + s.substring(m.range.last + 1) }
 
     /**
