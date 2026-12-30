@@ -63,7 +63,6 @@ class Tests {
         // Phone keeps 600 dp base; 13.2" tablet (3392x2400 @ 315 ppi) adapts to physical ~1220 dp (~315 dpi instead of 640)
         assertEquals(422, Panel.physicalPpi(422f, 422f, 420)); assertEquals(420, Panel.physicalPpi(0f, 420f, 420))
         assertEquals(600, Panel.pcBaseSize(1080, 422)); assertEquals(listOf("480", "auto", "720", "840"), Panel.pcSizes(1080, 422)); assertEquals(288, Panel.pcDpi(1080, 422, "auto"))
-        assertEquals(listOf("720", "auto", "960", "1120"), Panel.pcSizes(1440, 522, true)); assertEquals(288, Panel.pcDpi(1440, 522, "auto", true)); assertEquals("auto", Panel.pcChoice(1440, 522, "800", true)); assertEquals(1220, Panel.pcBaseSize(2400, 315, true))
         assertEquals(315, Panel.physicalPpi(315.85f, 314.44f, 420))
         assertEquals(1220, Panel.pcBaseSize(2400, 315)); assertEquals(listOf("980", "auto", "1460", "1700"), Panel.pcSizes(2400, 315))
         assertEquals(315, Panel.pcDpi(2400, 315, "auto")); assertEquals(263, Panel.pcDpi(2400, 315, "1460")); assertEquals(457, Panel.pcDpi(2400, 315, "840"))

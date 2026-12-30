@@ -35,26 +35,26 @@ class Panel(private val width: Int, private val height: Int, w: Int, h: Int, val
             return if (valid) ((xdpi + ydpi) / 2f).roundToInt() else densityDpi.coerceIn(120, 640)
         }
 
-        /** Default logical desktop height (dp) for HarmonyOS PC: 600 dp minimum on phones, ~160 dp/inch on tablets. The home screen of a tablet's HarmonyOS needs 800: with less its lowest icons lie under the dock. */
-        fun pcBaseSize(shortPx: Int, ppi: Int, tablet: Boolean = false): Int {
+        /** Default logical desktop height (dp) for HarmonyOS PC: 600 dp minimum on phones, ~160 dp/inch on tablets. */
+        fun pcBaseSize(shortPx: Int, ppi: Int): Int {
             val phys = if (shortPx > 0 && ppi in 100..800) (shortPx * 160f / ppi).roundToInt() else 600
-            return maxOf(if (tablet) 800 else 600, ((phys + 10) / 20) * 20)
+            return maxOf(600, ((phys + 10) / 20) * 20)
         }
 
         /** The four desktop space choices (large text, usual/auto, wide, widest) scaled for this screen. */
-        fun pcSizes(shortPx: Int, ppi: Int, tablet: Boolean = false): List<String> {
-            val base = pcBaseSize(shortPx, ppi, tablet)
+        fun pcSizes(shortPx: Int, ppi: Int): List<String> {
+            val base = pcBaseSize(shortPx, ppi)
             fun step(m: Float) = (((base * m) + 10f) / 20f).toInt() * 20
-            return listOf("${step(if (tablet) 0.9f else 0.8f)}", "auto", "${step(1.2f)}", "${step(1.4f)}")
+            return listOf("${step(0.8f)}", "auto", "${step(1.2f)}", "${step(1.4f)}")
         }
 
         /** Which of the four is marked: "usual" was kept as a number before it became "auto". */
-        fun pcChoice(shortPx: Int, ppi: Int, setting: String, tablet: Boolean = false): String =
-            if (setting !in pcSizes(shortPx, ppi, tablet) && setting.toIntOrNull() == pcBaseSize(shortPx, ppi, tablet)) "auto" else setting
+        fun pcChoice(shortPx: Int, ppi: Int, setting: String): String =
+            if (setting !in pcSizes(shortPx, ppi) && setting.toIntOrNull() == pcBaseSize(shortPx, ppi)) "auto" else setting
 
         /** Resolve Settings.SIZE ("auto" or numeric dp height) to the <dpi> in display_manager_config.xml. */
-        fun pcDpi(shortPx: Int, ppi: Int, setting: String, tablet: Boolean = false): Int {
-            val size = setting.toIntOrNull()?.coerceAtLeast(300) ?: pcBaseSize(shortPx, ppi, tablet)
+        fun pcDpi(shortPx: Int, ppi: Int, setting: String): Int {
+            val size = setting.toIntOrNull()?.coerceAtLeast(300) ?: pcBaseSize(shortPx, ppi)
             return (shortPx * 160f / size).roundToInt().coerceIn(80, 640)
         }
     }
