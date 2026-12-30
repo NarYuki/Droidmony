@@ -16,4 +16,5 @@ int main(){
       b.again(set,[&](const B::Call&c){ any=true; got.bind(c.l,c.first,c.n,c.s,c.noff,c.off); }); is(got==want,"not as it was before"); is(any==(want.layout[set]!=0),"bound without a need"); }
     if(bad)break; }
   B b={}; int s[8]={1,2,3,4,5,6,7,8}; unsigned off[40]={}; b.add(1,3,3,s,0,off); b.add(1,0,8,s,0,off); b.add(1,0,1,s,40,off); b.add(1,~0u,1,s,0,off); b.add(1,0,0,s,0,off); is(!b.n,"a call that does not fit");
+  b.add(1,0,2,s,0,off); b.add(2,2,2,s+2,0,off); b.add(3,3,1,s+3,40,off); bool hit=false; b.again(3,[&](const B::Call&){ hit=true; }); is(!hit,"stale bind kept after overflow"); int kept=0; b.again(0,[&](const B::Call&){ kept++; }); is(kept==1,"unrelated set dropped on overflow");
   puts(bad?"FAILED":"sets: ok"); return bad!=0; }

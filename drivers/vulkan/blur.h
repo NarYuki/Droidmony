@@ -14,11 +14,14 @@ static constexpr u32 hps_high=5,hps_low=3;
 static constexpr u32 blur_set(u32 limit){ return limit>hps_high?hps_high:hps_low; }
 static u32 set_limit(){
  static u32 limit;
- if(limit)return limit;
+ u32 v=__atomic_load_n(&limit,__ATOMIC_ACQUIRE);
+ if(v)return v;
  VkPhysicalDevice pd; u32 count=1; VkResult r=I(vkEnumeratePhysicalDevices)(inst,&count,&pd);
  if((r!=VK_SUCCESS&&r!=VK_INCOMPLETE)||!count)return 0;
  VkPhysicalDeviceProperties props; I(vkGetPhysicalDeviceProperties)(pd,&props);
- return limit=props.limits.maxBoundDescriptorSets;
+ v=props.limits.maxBoundDescriptorSets;
+ __atomic_store_n(&limit,v,__ATOMIC_RELEASE);
+ return v;
 }
 struct HpsInfo { u32 sType; const void*pNext; VkImageView src; u32 flip; VkRect2D from,to; float m[9]; }; struct HpsGauss { u32 sType; const void*pNext; float sigma; const u32*mask; const float*look; }; struct HpsSize { u32 sType; const void*pNext; float sigma; u32 more; VkRect2D from,to; VkImageView src; };
 static_assert(offsetof(HpsInfo,from)==0x1c&&offsetof(HpsInfo,m)==0x3c&&offsetof(HpsSize,from)==0x18&&offsetof(HpsGauss,mask)==0x18);
@@ -50,7 +53,7 @@ API void x_vkCmdSetScissor(VkCommandBuffer c,u32 f,u32 n,const VkRect2D*v){ if(!
 API void x_vkCmdPushConstants(VkCommandBuffer c,VkPipelineLayout l,VkShaderStageFlags f,u32 o,u32 n,const void*v){ Cmd&s=cmd_of(c); for(u32 at=0;at<n;at+=64){ u32 k=n-at<64?n-at:64; int i=0; while(i<s.npush&&(s.push[i].o!=o+at||s.push[i].n!=k||s.push[i].f!=f))i++; if(i<s.npush){ for(int j=i;j+1<s.npush;j++)s.push[j]=s.push[j+1]; s.npush--; } else if(s.npush==12){ for(int j=0;j<11;j++)s.push[j]=s.push[j+1]; s.npush--; } auto&p=s.push[s.npush++]; p.l=l; p.f=f; p.o=o+at; p.n=k; memcpy(p.v,(const u8*)v+at,k); }
  D(vkCmdPushConstants)(c,l,f,o,n,v); }
 // With hps_low the blur takes a set that HarmonyOS may have bound
-API void x_vkCmdBindDescriptorSets(VkCommandBuffer c,VkPipelineBindPoint p,VkPipelineLayout l,u32 first,u32 n,const VkDescriptorSet*s,u32 noff,const u32*off){ if(p==VK_PIPELINE_BIND_POINT_GRAPHICS&&blur_set(set_limit())==hps_low)cmd_of(c).sets.add(l,first,n,s,noff,off); D(vkCmdBindDescriptorSets)(c,p,l,first,n,s,noff,off); }
+API void x_vkCmdBindDescriptorSets(VkCommandBuffer c,VkPipelineBindPoint p,VkPipelineLayout l,u32 first,u32 n,const VkDescriptorSet*s,u32 noff,const u32*off){ if(p==VK_PIPELINE_BIND_POINT_GRAPHICS){ u32 lim=set_limit(); if(lim&&blur_set(lim)==hps_low)cmd_of(c).sets.add(l,first,n,s,noff,off); } D(vkCmdBindDescriptorSets)(c,p,l,first,n,s,noff,off); }
 // ---- the blur ----
 struct Push { float from[4]; int size[2],taps[2]; float sigma[2],look[2],mask[4]; int at[2],flip; };
 struct Blur { VkDevice d; u32 set_index; VkPhysicalDeviceMemoryProperties memory; bool ok; VkSampler smp; VkDescriptorSetLayout set,none; VkPipelineLayout lay; VkPipeline shrink,across; VkShaderModule vs,fs; struct Room { int tid; u32 w,h; VkImage img[2]; VkImageView view[2]; } room[16]; Lock l; }; static Blur blurs[4];
@@ -59,8 +62,9 @@ static VkPipeline compute(Blur&b,VkShaderModule m){ VkComputePipelineCreateInfo 
 static bool blur_init(Blur&b){ VkDevice d=b.d;
  VkPhysicalDevice pd; u32 count=1; VkResult r=I(vkEnumeratePhysicalDevices)(inst,&count,&pd);
  if((r!=VK_SUCCESS&&r!=VK_INCOMPLETE)||!count)return false;
- b.set_index=blur_set(set_limit());
- if(b.set_index>=set_limit())return false;
+ u32 lim=set_limit();
+ b.set_index=blur_set(lim);
+ if(b.set_index>=lim)return false;
  I(vkGetPhysicalDeviceMemoryProperties)(pd,&b.memory);
  VkSamplerCreateInfo s={VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO}; s.magFilter=s.minFilter=VK_FILTER_LINEAR; s.addressModeU=s.addressModeV=s.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; D(vkCreateSampler)(d,&s,nullptr,&b.smp);
  VkDescriptorSetLayoutBinding bi[2]={{0,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_COMPUTE_BIT|VK_SHADER_STAGE_FRAGMENT_BIT},{1,VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,1,VK_SHADER_STAGE_COMPUTE_BIT}};

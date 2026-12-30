@@ -6,8 +6,10 @@ template<class Layout,class Set> struct Binds {
   struct Call { Layout l; unsigned first,n,noff; Set s[SETS]; unsigned off[OFFSETS]; unsigned mask()const{ return ((1u<<n)-1)<<first; } };
   int n; Call c[SETS];
   void add(Layout l,unsigned first,unsigned count,const Set*s,unsigned noff,const unsigned*off){
-    if(!count||count>SETS||first>SETS-count||noff>OFFSETS)return;
-    unsigned newer=((1u<<count)-1)<<first; bool live[SETS]; int k=0;
+    if(!count||count>SETS||first>SETS-count)return;
+    unsigned newer=((1u<<count)-1)<<first;
+    if(noff>OFFSETS){ int k=0; for(int i=0;i<n;i++)if(!(c[i].mask()&newer)){ if(k!=i)c[k]=c[i]; k++; } n=k; return; }
+    bool live[SETS]; int k=0;
     for(int i=n;i--;){ live[i]=c[i].mask()&~newer; newer|=c[i].mask(); }
     for(int i=0;i<n;i++)if(live[i]){ if(k!=i)c[k]=c[i]; k++; }
     Call&o=c[k]; n=k+1; o.l=l; o.first=first; o.n=count; o.noff=noff; memcpy(o.s,s,count*sizeof *s); if(noff)memcpy(o.off,off,noff*sizeof *off);
