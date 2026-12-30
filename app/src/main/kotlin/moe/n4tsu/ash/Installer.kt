@@ -129,6 +129,11 @@ object Installer {
     // ---- apps ----
     fun name(c: Context, u: Uri): String = try { c.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } catch (e: Exception) { null } ?: u.lastPathSegment ?: "app.hap"
 
+    /** Signs packages where they lie, each with the permissions of all of its app. With `udid` for debugging on that one container, the only kind of ours that HarmonyOS takes from hdc. */
+    fun sign(c: Context, id: String, all: List<File>, udid: String? = null, progress: (Float, String) -> Unit = { _, _ -> }) { val key = keys(c); if (!Signer.trusted(security(c, id), key)) throw IOException(Store.say(c)(R.string.packages_without_a_signature_need))
+        val may = all.groupBy({ Signer.about(it).bundle }, { Signer.about(it).permissions }).mapValues { it.value.flatten().distinct() }
+        all.forEachIndexed { k, f -> val t = File(f.path + ".new"); Signer.hap(f, t, key, may[Signer.about(f).bundle]!!, udid) { progress((k + it) / all.size, f.name) }; Os.chmod(t.path, 420); if (!t.renameTo(f)) throw IOException("$f") } }
+
     /** HAP and HSP files, or an .app package, which is a zip of them. Installed by HarmonyOS' own bundle manager. Signed packages keep their original signature unless `resign` is explicitly enabled; unsigned ones are signed here. */
     fun hap(c: Context, id: String, files: List<Uri>, say: Say, resign: Boolean = false): Job {
         val names = files.map { name(c, it) }; val dir = File(Store.root(c, id), "data/local/tmp/droidmony-" + System.currentTimeMillis().toString(36))
@@ -138,9 +143,8 @@ object Installer {
             files.forEachIndexed { k, u -> (c.contentResolver.openInputStream(u) ?: throw IOException(names[k])).use { i ->
                 if (names[k].endsWith(".app", true)) ZipInputStream(i.buffered()).use { z -> while (true) { val e = z.nextEntry ?: break; if (!e.isDirectory && (e.name.endsWith(".hap", true) || e.name.endsWith(".hsp", true))) put(z, e.name) } } else put(i, names[k].let { if (it.endsWith(".hap", true) || it.endsWith(".hsp", true)) it else "$it.hap" }) } }
             if (n == 0) throw IOException(say(R.string.no_hap_inside))
-            val path = "/data/local/tmp/${dir.name}"; val key = keys(c); val known = Signer.trusted(security(c, id), key)
-            fun sign() { if (!known) throw IOException(say(R.string.packages_without_a_signature_need)); val all = dir.listFiles()!!.sortedBy { it.name }; val may = all.groupBy({ Signer.about(it).bundle }, { Signer.about(it).permissions }).mapValues { it.value.flatten().distinct() }
-                all.forEachIndexed { k, f -> val t = File(dir, f.name + ".new"); Signer.hap(f, t, key, may[Signer.about(f).bundle]!!) { on((k + it) / all.size, f.name) }; Os.chmod(t.path, 420); if (!t.renameTo(f)) throw IOException("$f") } }
+            val path = "/data/local/tmp/${dir.name}"
+            fun sign() = sign(c, id, dir.listFiles()!!.sortedBy { it.name }) { part, name -> on(part, name) }
             fun install(): String { at(2, "bm install"); val one = dir.listFiles()!!; val a = Store.shell(c, id, "bm install -r -p " + Store.quote(if (one.size == 1) "$path/${one[0].name}" else path), 300); main.post { log.addAll(a.text.lines()) }; return a.text.ifBlank { "bm: ${a.code}" } }
             val devMode = "=true" in Store.read(File(Store.root(c, id), ".fake/proc/dsmm/developer"))
             ensureProfileDirs(Store.root(c, id))

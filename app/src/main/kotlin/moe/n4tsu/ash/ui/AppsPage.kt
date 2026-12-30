@@ -24,6 +24,10 @@ import kotlinx.coroutines.*
     Page(t(R.string.apps), back, d.name, actions = { if (up) IconButton({ apps = null; again++ }, shapes = IconButtonDefaults.shapes()) { Sign(R.drawable.ic_refresh, t(R.string.refresh)) } }, bottom = { SnackbarHost(bar, Modifier.navigationBarsPadding()) },
         fab = { if (up) ExtendedFloatingActionButton({ Text(t(R.string.install_hap_apps)) }, { Sign(R.drawable.ic_upload_file, t(R.string.install_hap_apps)) }, { pick.launch(arrayOf("*/*")) }) }) { p -> Column(p) {
         for (j in Installer.jobs.filter { it.device == d.id }) key(System.identityHashCode(j)) { JobCard(j) }
+        Group { val hdc = d.conf.on(Settings.HDC); val at = remember(hdc, up, again) { told(c, d.id)["address"] }; var ready by remember { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(hdc, up, again) { ready = if (hdc && up) withContext(Dispatchers.IO) { "true" in Store.shell(c, d.id, "param get const.security.developermode.state").text } else null }
+            switch(R.drawable.ic_laptop_mac, t(R.string.apps_from_a_computer), t(R.string.apps_from_a_computer_note), hdc) { l.set(d.id, Settings.HDC, if (it) "1" else "0") }
+            if (hdc) if (!up) line(R.drawable.ic_terminal, t(R.string.start_harmonyos_to_connect), null) else if (ready == false) line(R.drawable.ic_restart_alt, t(R.string.restart_harmonyos_once), t(R.string.developer_mode_counts_from_then)) else if (ready == true && at != null) "hdc tconn $at:${Computer.PORT}".let { w -> tap(R.drawable.ic_terminal, w, t(R.string.type_this_on_the_computer)) { copy(c, w) } } else if (ready == true) line(R.drawable.ic_wifi, t(R.string.no_address_connect_to_wi_fi), null) }
         Group {
             switch(R.drawable.ic_key, t(R.string.keep_original_signature), t(R.string.keep_original_signature_note), d.conf.on(Settings.KEEP_SIG)) { l.set(d.id, Settings.KEEP_SIG, if (it) "1" else "0") }
             tap(R.drawable.ic_lock, t(R.string.import_trusted_ca), t(R.string.import_trusted_ca_note)) { pickCa.launch(arrayOf("*/*")) }

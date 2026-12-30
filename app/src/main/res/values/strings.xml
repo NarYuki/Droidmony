@@ -404,6 +404,13 @@
     <string name="all">All</string>
     <string name="none">None</string>
     <string name="packages_without_a_signature_work">Packages without a signature work too: Droidmony signs them before they are installed.</string>
+    <string name="apps_from_a_computer">Apps from a computer (hdc)</string>
+    <string name="apps_from_a_computer_note">Install apps from DevEco Studio or with hdc install. Droidmony signs them when HarmonyOS does not accept their signature.</string>
+    <string name="start_harmonyos_to_connect">Start HarmonyOS to connect a computer</string>
+    <string name="restart_harmonyos_once">Restart HarmonyOS once</string>
+    <string name="developer_mode_counts_from_then">Developer mode counts from the next start.</string>
+    <string name="type_this_on_the_computer">Run this on the computer. Tap to copy. HarmonyOS asks at the first connection whether it may trust the computer.</string>
+    <string name="no_address_connect_to_wi_fi">No address: connect Android to Wi-Fi</string>
     <string name="keep_original_signature">Keep original signature</string>
     <string name="keep_original_signature_note">Do not re-sign signed HAPs when install fails; show the error instead.</string>
     <string name="import_trusted_ca">Import trusted root CA</string>

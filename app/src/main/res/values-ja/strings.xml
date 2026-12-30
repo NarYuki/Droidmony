@@ -373,6 +373,13 @@
     <string name="all">すべて</string>
     <string name="none">ありません</string>
     <string name="packages_without_a_signature_work">未署名のHAPもインストールできます。インストール前にDroidmonyが自動で署名します。</string>
+    <string name="apps_from_a_computer">パソコンからアプリを入れる（hdc）</string>
+    <string name="apps_from_a_computer_note">DevEco Studioやhdc installで、開発したアプリをそのまま入れられます。署名がHarmonyOSに受け付けられないときは、Droidmonyが署名します。</string>
+    <string name="start_harmonyos_to_connect">HarmonyOSを起動すると接続できます</string>
+    <string name="restart_harmonyos_once">HarmonyOSを一度再起動してください</string>
+    <string name="developer_mode_counts_from_then">開発者モードは次回の起動から有効になります。</string>
+    <string name="type_this_on_the_computer">パソコンで実行するコマンドです。タップでコピーできます。初めて接続すると、パソコンを信頼するかをHarmonyOSが確認します。</string>
+    <string name="no_address_connect_to_wi_fi">IPアドレスがありません。AndroidをWi-Fiに接続してください</string>
     <string name="keep_original_signature">元の署名のままインストール</string>
     <string name="keep_original_signature_note">署名済みのHAPがインストールできないとき、署名し直さずに理由を表示します。</string>
     <string name="import_trusted_ca">信頼するルートCA証明書を追加</string>

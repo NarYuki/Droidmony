@@ -373,6 +373,13 @@
     <string name="all">全部</string>
     <string name="none">没有</string>
     <string name="packages_without_a_signature_work">未签名的HAP也可以安装。安装前，Droidmony会自动为它签名。</string>
+    <string name="apps_from_a_computer">从电脑安装应用（hdc）</string>
+    <string name="apps_from_a_computer_note">可以用DevEco Studio或hdc install直接安装自己开发的应用。HarmonyOS不接受其签名时，由Droidmony签名。</string>
+    <string name="start_harmonyos_to_connect">启动HarmonyOS后即可连接</string>
+    <string name="restart_harmonyos_once">请重启一次HarmonyOS</string>
+    <string name="developer_mode_counts_from_then">开发者模式从下次启动起生效。</string>
+    <string name="type_this_on_the_computer">在电脑上运行此命令，点按即可复制。首次连接时，HarmonyOS会询问是否信任该电脑。</string>
+    <string name="no_address_connect_to_wi_fi">没有IP地址，请将Android连接到Wi-Fi</string>
     <string name="keep_original_signature">保留HAP原签名</string>
     <string name="keep_original_signature_note">已签名包安装失败时不静默重签，直接显示原因（推荐用于Push Kit）。</string>
     <string name="import_trusted_ca">导入信任根CA证书</string>

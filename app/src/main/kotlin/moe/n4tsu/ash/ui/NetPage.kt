@@ -37,7 +37,7 @@ private class Result(val name: String, val value: String?, val ok: Boolean)
     } } }
 
 /** The files Net.java makes for HarmonyOS, read back. */
-private fun told(c: Context, id: String): Map<String, String> { val m = HashMap<String, String>(); val r = Store.folder(c, id); val n = Store.read(java.io.File(r, "run/net")).trim().split(' ')
+fun told(c: Context, id: String): Map<String, String> { val m = HashMap<String, String>(); val r = Store.folder(c, id); val n = Store.read(java.io.File(r, "run/net")).trim().split(' ')
     if (n.size >= 5) { m["kind"] = n[4]; n[0].toLongOrNull()?.let { a -> if (n[4] != "0") m["address"] = (0..3).joinToString(".") { "${(a shr (8 * it)) and 255}" } } }
     val lines = { f: String -> Settings(Store.read(java.io.File(r, "root/dev/msh/$f"))) }
     lines("wifi")["ssid"].let { if (it.isNotEmpty()) m["ssid"] = it }
