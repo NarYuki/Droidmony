@@ -83,6 +83,8 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 
 **Brightness.** HarmonyOS always takes over Android's: the app writes it to `/dev/msh/brightness`, and `msh_follow` sets it in HarmonyOS. HarmonyOS' own slider changes only the brightness of Droidmony's window, so Android's setting stays as it is and no permission is needed; that lasts until Android's brightness changes again. What HarmonyOS asks of its panel comes through the composer (`D_LIGHT`), also while it follows Android; `Glow.kt` tells the two apart.
 
+**Droidmony Tools.** An app for HarmonyOS (`harmony/`) that every container gets at its first start; once uninstalled it stays away, and the container's page "Apps" brings it back. It installs HAP, HSP and APP packages and changes the system's files. It does neither itself: it puts a question into its own folder, and Droidmony on Android answers (`Inside.kt`), with the same code as its own pages, so the first version of a changed system file is kept. No other package may be installed under this app's name, and the security chip's secrets stay closed.
+
 ## Power, recovery, developer options
 * Restart and power off in HarmonyOS' menu work. "Power off" would first try to hibernate, which takes 10 s and fails, so both hibernation settings are switched off.
 * **Recovery** is the firmware's own program (`/bin/updater`), as an ordinary process: `app/src/main/java/moe/n4tsu/ash/Recovery.java` starts it, `drivers/recovery/shim.cc` is what it finds instead of screen, touch panel and partitions. Ways in: hold volume up for a second while HarmonyOS starts, "Start recovery" in Droidmony, or HarmonyOS itself (its note in misc: the command at 0, options from byte 64). A factory reset wants "yes" typed.

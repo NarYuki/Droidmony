@@ -37,6 +37,8 @@ class Settings(text: String = "") {
         /** Phone display cutout passed to HarmonyOS: "auto" (follow phone), "center" (centered punch-hole), "none". */
         const val CUTOUT = "screen.cutout"
         const val HDR = "hdr"
+        /** Which build of Droidmony's app for HarmonyOS was installed last. */
+        const val INSIDE = "inside"
         /** HarmonyOS' own log is written to a file all the time (Journal.kt). */
         const val JOURNAL = "log.all"
         /** Keep the original signature of signed HAP packages when installation fails instead of re-signing. */

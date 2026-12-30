@@ -244,6 +244,7 @@
     <string name="no_hap_inside">No HAP inside</string>
     <string name="packages_without_a_signature_need">Packages without a signature need HarmonyOS to be started once more</string>
     <string name="the_same_app_is_there">The same app is there with another signature: uninstall it first.</string>
+    <string name="harmonyos_could_not_ask_huawei">Before installing, this HarmonyOS asks HUAWEI whether the device is locked as lost. It got no answer, so it refused.</string>
     <string name="android_has_too_little_free">Android has too little free space. Make room for at least 200 MB, then try again.</string>
     <string name="a_file_the_container_needs">A file the container needs is missing.</string>
     <string name="the_files_droidmony_brings_cannot">The files Droidmony brings cannot be read. Install Droidmony again.</string>
@@ -757,4 +758,9 @@
     <string name="uploading_package">Receiving %1$s…</string>
     <string name="received_packages">Received (%1$s)</string>
     <string name="lan_url_copied">Address copied to clipboard</string>
+    <string name="droidmony_in_harmonyos">Droidmony Tools</string>
+    <string name="droidmony_in_harmonyos_note">Install packages and change system files from inside HarmonyOS</string>
+    <string name="droidmony_in_harmonyos_there">Installed; tap to open</string>
+    <string name="this_name_is_reserved">%1$s is the name of Droidmony\'s own app</string>
+    <string name="there_is_already_one">There is already something with this name</string>
 </resources>

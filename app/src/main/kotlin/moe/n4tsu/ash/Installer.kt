@@ -64,9 +64,9 @@ object Installer {
 
 /** HarmonyOS leaves folders that not even their owner may enter (0000, 0555); as the owner the app may open them. */
     private fun enter(f: File) { val m = Os.lstat(f.path).st_mode; if (OsConstants.S_ISDIR(m) && m and 0x1c0 != 0x1c0) Os.chmod(f.path, m and 0xfff or 0x1c0) else if (OsConstants.S_ISREG(m) && m and 0x100 == 0) Os.chmod(f.path, m and 0xfff or 0x100) }
-    private fun reach(f: File) { if (link(f)) return; enter(f); if (f.isDirectory) f.listFiles()?.forEach { reach(it) } }
+    fun reach(f: File) { if (link(f)) return; enter(f); if (f.isDirectory) f.listFiles()?.forEach { reach(it) } }
     /** Removes all it can, and only then says what would not go. */
-    private fun wipe(f: File) { var bad: IOException? = null; if (!link(f) && f.isDirectory) { try { enter(f) } catch (e: ErrnoException) { }; f.listFiles()?.forEach { try { wipe(it) } catch (e: IOException) { bad = bad ?: e } } }; if (!f.delete() && (f.exists() || link(f))) throw bad ?: IOException("cannot delete ${f.name}") }
+    fun wipe(f: File) { var bad: IOException? = null; if (!link(f) && f.isDirectory) { try { enter(f) } catch (e: ErrnoException) { }; f.listFiles()?.forEach { try { wipe(it) } catch (e: IOException) { bad = bad ?: e } } }; if (!f.delete() && (f.exists() || link(f))) throw bad ?: IOException("cannot delete ${f.name}") }
 
     /** What an interrupted creation or removal has left: folders that never became a device, or no longer are one. */
     fun tidy(c: Context) { if (jobs.any { it.running }) return; LanDrop.tidy(c); val rest = c.filesDir.listFiles()?.filter { it.name.startsWith("part.") || it.name.startsWith("gone.") } ?: return; if (rest.isNotEmpty()) worker.execute { rest.forEach { try { wipe(it) } catch (e: IOException) { } } } }
@@ -170,7 +170,7 @@ object Installer {
             if (data) { val was = free(c); val full = need - (400L shl 20); val t = java.util.Timer(true); t.schedule(object : java.util.TimerTask() { override fun run() { try { val n = was - free(c); on(if (full > 0) (n.toFloat() / full).coerceIn(0f, .99f) else null, "${Meter.size(n.coerceAtLeast(0))} / ${Meter.size(full)}") } catch (e: Stopped) { cancel() } } }, 500, 500)
                 try { reach(File(mine, "root/data")); copy(File(mine, "root/data"), root); File(root, "dev").mkdirs(); copy(File(mine, "root/dev/msh_tee"), File(root, "dev")) } finally { t.cancel() } }
             else { on(null, ""); File(root, "data").mkdirs(); File(root, "dev").mkdirs(); File(root, ".fake/proc/dsmm/developer").delete(); Chip.provision(File(root, "dev/msh_tee")); for (n in listOf("dev/bus/usb/001")) File(root, n).mkdirs() }
-            at(4); val conf = Fleet.beside(Device(from.id, Store.conf(c, from.id)), name)
+            at(4); val conf = Fleet.beside(Device(from.id, Store.conf(c, from.id)), name); if (!data) conf[Settings.INSIDE] = ""
             // its files are those of the container it is built on, and so is their state
             val r = born(c, conf[Settings.KIND], if (data) "copy" else "shared"); val b = Record.read(source); r[Record.FROM] = from.id; for (k in listOf(Record.LEVEL, Record.PARTS, Record.APP, Record.VERSION, Record.MODEL, Record.PACKAGE, Record.CODES, Record.SOURCE, Record.SIZE)) r[k] = b[k]; for (n in listOf("laid", "original")) File(source, n).let { if (it.exists()) copy(it, part) }; Record.write(part, r); val to = Store.folder(c, id); if (!part.renameTo(to)) throw IOException("$to"); Store.write(Store.confFile(c, id), conf.toString())
         }
@@ -238,13 +238,13 @@ object Installer {
     fun hap(c: Context, id: String, files: List<Uri>, say: Say, resign: Boolean = false, grantAcls: Boolean = true): Job =
         installPackages(c, id, files.map { u -> val nm = name(c, u); PkgSource(nm) { c.contentResolver.openInputStream(u) ?: throw IOException(nm) } }, say, resign, grantAcls)
 
-    fun hapFiles(c: Context, id: String, files: List<File>, say: Say, resign: Boolean = false, grantAcls: Boolean = true, deleteAfter: Boolean = false): Job {
+    fun hapFiles(c: Context, id: String, files: List<File>, say: Say, resign: Boolean = false, grantAcls: Boolean = true, deleteAfter: Boolean = false, ours: Boolean = false): Job {
         val home = c.filesDir.canonicalFile.path + File.separator
         val checked = files.map { it.canonicalFile.also { can -> require(can.path.startsWith(home)) { it.name } } }
-        return installPackages(c, id, checked.map { f -> PkgSource(f.name) { f.inputStream() } }, say, resign, grantAcls) { if (deleteAfter) checked.forEach { it.delete() } }
+        return installPackages(c, id, checked.map { f -> PkgSource(f.name) { f.inputStream() } }, say, resign, grantAcls, ours) { if (deleteAfter) checked.forEach { it.delete() }; if (ours) Inside.arrived(c, id) }
     }
 
-    private fun installPackages(c: Context, id: String, sources: List<PkgSource>, say: Say, resign: Boolean, grantAcls: Boolean, onSuccess: () -> Unit = {}): Job {
+    private fun installPackages(c: Context, id: String, sources: List<PkgSource>, say: Say, resign: Boolean, grantAcls: Boolean, ours: Boolean = false, onSuccess: () -> Unit = {}): Job {
         val names = sources.map { it.name }; val dir = File(Store.root(c, id), "data/local/tmp/droidmony-" + System.currentTimeMillis().toString(36))
         return go(Job(names.joinToString(), id, listOf(say(R.string.hand_over_the_files), say(R.string.check_the_signature), say(R.string.harmonyos_installs), say(R.string.tidy_up))), { if (dir.exists()) wipe(dir) }) {
             at(0); if (!Store.running().containsKey(id)) throw IOException(say(R.string.start_harmonyos_first)); if (!dir.mkdirs()) throw IOException("$dir"); Os.chmod(dir.path, 511); var n = 0
@@ -253,7 +253,7 @@ object Installer {
                 if (src.name.endsWith(".app", true)) ZipInputStream(i.buffered()).use { z -> var entries = 0; while (true) { val e = z.nextEntry ?: break; if (++entries > MAX_APP_ENTRIES) throw IOException(say(R.string.too_many_entries_in_app)); if (!e.isDirectory && (e.name.endsWith(".hap", true) || e.name.endsWith(".hsp", true))) put(z, e.name) } } else put(i, src.name.let { if (it.endsWith(".hap", true) || it.endsWith(".hsp", true)) it else "$it.hap" }) } }
             if (n == 0) throw IOException(say(R.string.no_hap_inside))
             val path = "/data/local/tmp/${dir.name}"; val key = keys(c); val known = Signer.trusted(security(c, id), key)
-            val inspected = dir.listFiles()!!.sortedBy { it.name }.associateWith { Signer.inspect(it) }
+            val inspected = dir.listFiles()!!.sortedBy { it.name }.associateWith { Signer.inspect(it) }; if (!ours) inspected.values.forEach { reserved(it.bundle, say) }
             fun sign() { if (!known) throw IOException(say(R.string.packages_without_a_signature_need)); val all = inspected.keys.toList(); val may = all.groupBy({ inspected.getValue(it).bundle }, { inspected.getValue(it).permissions }).mapValues { it.value.flatten().distinct() }
                 all.forEachIndexed { k, f -> val t = File(dir, f.name + ".new"); val b = inspected.getValue(f).bundle; try { Signer.hap(f, t, key, may.getValue(b), acls = if (grantAcls) null else emptyList()) { on((k + it) / all.size, f.name) }; Os.chmod(t.path, 420); java.nio.file.Files.move(t.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) } finally { t.delete() } } }
             fun install(): String { at(2, "bm install"); val one = dir.listFiles()!!; val a = Store.shell(c, id, "bm install -r -p " + Store.quote(if (one.size == 1) "$path/${one[0].name}" else path), 300); main.post { log.addAll(a.text.lines()) }; return a.text.ifBlank { "bm: ${a.code}" } }
@@ -266,6 +266,7 @@ object Installer {
                 val msg = a.lines().filter { it.isNotBlank() }.joinToString(" ").take(400)
                 val prefix = when {
                     other.containsMatchIn(a) -> say(R.string.the_same_app_is_there) + " "
+                    "9568410" in a -> say(R.string.harmonyos_could_not_ask_huawei) + " "
                     !own && deliveryProfileFail.containsMatchIn(a) -> (if (!devMode) say(R.string.original_signature_kept_delivery_devmode) else say(R.string.original_signature_kept_delivery_hint)) + " "
                     !own && profileBad.containsMatchIn(a) -> say(R.string.original_signature_kept_profile_hint) + " "
                     !own -> say(R.string.original_signature_kept_failed) + " "
@@ -276,7 +277,7 @@ object Installer {
             onSuccess()
         }
     }
-    private val untrusted = Regex("signature|not trusted|pkcs7|provision|unauthorized|certificate|95682(5[7-9]|6[0-6])|956832[0-9]|9568404|9568423", RegexOption.IGNORE_CASE); private val deliveryProfileFail = Regex("9568404|delivery sign profile", RegexOption.IGNORE_CASE); private val profileBad = Regex("provision|udid|device|unauthorized|certificate|not trusted|signature|95682(5[7-9]|6[0-6])|956832[0-9]|9568423", RegexOption.IGNORE_CASE); private val other = Regex("9568332|sign info inconsistent", RegexOption.IGNORE_CASE)
+    private val untrusted = Regex("signature|not trusted|pkcs7|provision|unauthorized|certificate|95682(5[7-9]|6[0-6])|956832[0-9]|9568404|9568423", RegexOption.IGNORE_CASE); private val deliveryProfileFail = Regex("9568404|delivery sign profile", RegexOption.IGNORE_CASE); private val profileBad = Regex("provision|udid|device|unauthorized|certificate|not trusted|signature|95682(5[7-9]|6[0-6])|956832[0-9]|9568423", RegexOption.IGNORE_CASE); private val other = Regex("9568332|9568286|sign info inconsistent", RegexOption.IGNORE_CASE)
     /** Ensures `/data/service/el1/public/profiles/{debug,release}` exist and stay owner-writable (`u+rwx`). HarmonyOS init may leave `profiles` without owner `+x` (e.g. `0555`/`0655`), which fails `CODE_SIGN` (`9568404`) under an unprivileged Android uid. */
     private fun ensureProfileDirs(root: File) { try {
         val pub = File(root, "data/service/el1/public"); if (!pub.isDirectory) return
@@ -351,6 +352,9 @@ object Installer {
         try { val sec = security(c, id); Signer.trust(sec, keys(c)); Signer.trustRoots(sec, trustedRoots(c)) } catch (e: Exception) { android.util.Log.w("msh", "trust", e) }
         ensureProfileDirs(Store.root(c, id)); return null }
 
+    /** The name of Droidmony's app in HarmonyOS (Inside.kt) is for that app alone. */
+    private fun reserved(bundle: String, say: Say) { if (bundle == Inside.BUNDLE) throw IOException(say(R.string.this_name_is_reserved, bundle)) }
+    fun system(bundle: String) = bundle.startsWith("com.ohos.") || bundle.startsWith("com.huawei.") || bundle.startsWith("ohos.")
     class App(val bundle: String)
     fun apps(c: Context, id: String): Pair<List<App>, String> { val a = Store.shell(c, id, "bm dump -a", 20); val l = a.text.lines().map { it.trim() }.filter { Regex("[A-Za-z][\\w]*(\\.[\\w-]+)+").matches(it) }.distinct().sorted().map { App(it) }; return l to if (l.isEmpty()) a.text.take(300).ifEmpty { "bm: ${a.code}" } else "" }
     /** Opens an app by the ability its package names as the main one. */

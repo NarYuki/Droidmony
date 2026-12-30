@@ -244,6 +244,7 @@
     <string name="no_hap_inside">لا يوجد ملف HAP بالداخل</string>
     <string name="packages_without_a_signature_need">تحتاج الحزم غير الموقّعة إلى تشغيل HarmonyOS مرة أخرى</string>
     <string name="the_same_app_is_there">التطبيق نفسه موجود بتوقيع مختلف؛ أزل تثبيته أولًا.</string>
+    <string name="harmonyos_could_not_ask_huawei">قبل التثبيت يسأل HarmonyOS هذا شركة HUAWEI عمّا إذا كان الجهاز مقفلًا بسبب فقدانه. لم يصل رد، فرُفض التثبيت.</string>
     <string name="android_has_too_little_free">المساحة الحرة في Android قليلة جدًا. وفّر 200 MB على الأقل ثم حاول مجددًا.</string>
     <string name="a_file_the_container_needs">ملف تحتاجه الحاوية مفقود.</string>
     <string name="the_files_droidmony_brings_cannot">تعذّر قراءة الملفات المرفقة مع Droidmony. أعد تثبيت Droidmony.</string>
@@ -633,4 +634,9 @@
 
     <string name="pip_short">نافذة مصغّرة</string>
     <string name="picture_in_picture">نافذة ضمن النافذة</string>
+    <string name="droidmony_in_harmonyos">Droidmony Tools</string>
+    <string name="droidmony_in_harmonyos_note">تثبيت الحزم وتعديل ملفات النظام من داخل HarmonyOS</string>
+    <string name="droidmony_in_harmonyos_there">مثبّت، انقر للفتح</string>
+    <string name="this_name_is_reserved">%1$s هو اسم تطبيق Droidmony نفسه</string>
+    <string name="there_is_already_one">يوجد عنصر بهذا الاسم</string>
 </resources>
