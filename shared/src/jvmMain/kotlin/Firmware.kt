@@ -165,7 +165,7 @@ object Firmware {
         val hosts = "vendor/etc/init.msh.cfg"; val before = if (sure) null else way(hosts)?.let { if (it.isFile) it.readText() else null }
         ear.at(Upgrade.Part.KEEP, 0, 0); if (sure) for (p in now) if (p !in was) away(p, false)
         save(was + now); var n = 0; for (t in tops) mine().use { lay(it, t, root) { p -> if (p in now) ear.at(Upgrade.Part.FILES, minOf(++n, now.size), now.size); way(p) } }; ear.at(Upgrade.Part.LIBRARY, 0, 0)
-        // Only the window managers' motion plugin. Other clients still get the firmware's motion agent. A tablet needs it too: it stays on its side, and the sensors, which are the phone's, would turn its picture.
+        // Only the window managers' motion plugin. Other clients still get the firmware's motion agent. A tablet needs it too: it stays on its side, whatever the phone's sensors say.
         val sdk = "system/lib64/platformsdk"; val rotation = "$sdk/libmsh_rotation.z.so"
         if (kind != "pc" && rotation in now) {
             val from = "/$sdk/libmotion_agent.z.so\u0000"; val to = "/$rotation\u0000".toByteArray()
