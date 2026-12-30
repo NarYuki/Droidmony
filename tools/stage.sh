@@ -4,6 +4,8 @@ set -e; cd "$(dirname "$0")/.."; X=$1; O=build; V=$X/root/vendor; mkdir -p $V/et
 cp overlay/vendor_etc/* $V/etc/; cp overlay/cmdline $X/root/.fake/proc/cmdline
 # services for hardware that is not there
 M2=; [ $2 = phone ] || M2='/chip_prod/etc/init/CameraDaemon.cfg /chip_prod/etc/init/hdf_devhost.cfg'; for f in $(grep '\.cfg$' overlay/masked) $M2; do mkdir -p $X/root$(dirname $f); cp overlay/empty.cfg $X/root$f; done
+# no copy protection drivers: they never start here, and the browser stood still for two seconds whenever a page asked for them
+mkdir -p $X/root/system/etc/drm; printf '{"plugin_services":{"lazy_load_service":[]}}\n' > $X/root/system/etc/drm/drm_plugin_lazyloding.cfg
 # one USB port with nothing in it: without it Developer options end the Settings app
 [ $2 = phone ] || { G=devices/virtual/gadget_usb/gadget0; mkdir -p $X/root/sys/bus/usb/devices $X/root/sys/class/gadget_usb $X/root/sys/$G; echo DISCONNECTED > $X/root/sys/$G/state; ln -s ../../$G $X/root/sys/class/gadget_usb/gadget0; G=devices/virtual/dual_role_pd/port0; mkdir -p $X/root/dev/bus/usb/001 $X/root/sys/class/dual_role_pd $X/root/sys/$G; (cd $X/root/sys/$G; printf 'ufp dfp' > supported_modes; printf ufp > mode; printf device > data_role; printf sink > power_role); ln -s ../../$G $X/root/sys/class/dual_role_pd/port0; }
 # the drivers (drivers/build.sh); Turnip and OpenGL ES (drivers/mesa/mesa.sh), PanVK (drivers/mali/mali.sh)
