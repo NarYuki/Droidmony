@@ -108,6 +108,11 @@ static u64 profile_mode(i64 dirfd,const char*p,const char*orig,u64 m,bool must_b
   if(must_be_dir){ u8 sb[128]; if(sc(79,dirfd,(u64)p,(u64)sb,0x100)||(((St*)sb)->mode&0170000)!=0040000)return m; }
   return m|0700;
 }
+// StorageTotalStatusService adds the sizes of /data and /. A shared filesystem contributes only once.
+static bool shares_data(const char*dir){
+  Path data; u64 a[16],b[16]; // arm64 struct stat starts with st_dev
+  return !tr("/data",data)&&!sc(79,-100,(u64)dir,(u64)a,0)&&!sc(79,-100,(u64)data.p,(u64)b,0)&&a[0]==b[0];
+}
 static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r; switch(nr){
   case 5: case 6: case 8: case 9: case 11: case 12: case 14: case 15:{ P(0); if(pre((const char*)x[1],"security."))return label(nr,(u64)p0.p,x);  return sc(nr,(u64)p0.p,x[1],x[2],x[3],x[4]); }
   case 7: case 10: return x[1]&&pre((const char*)x[1],"security.")?label(nr,x[0],x):sc(nr,x[0],x[1],x[2],x[3],x[4]);
@@ -125,7 +130,16 @@ static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r; switch(nr){
   case 36:{ P(0); P(2); return sc(36,(u64)p0.p,x[1],(u64)p2.p); }
   case 37: case 38: case 276:{ P(1); P(3); return sc(nr,x[0],(u64)p1.p,x[2],(u64)p3.p,x[4]); }
   case 39: if(keeper()){ char d[512]; if(clean((char*)x[0],d)){ lock_mounts(); g_del(&A->gm,d); __atomic_store_n(&A->gm_l,0,__ATOMIC_RELEASE); } return 0; } return umount((char*)x[0]); case 40: return keeper()?g_mount((char*)x[0],(char*)x[1],(char*)x[2],x[3],(char*)x[4]):mount((char*)x[0],(char*)x[1],(char*)x[2],x[3]); case 41: return pivot((char*)x[0]); case 51: case 97: case 268: case 161: case 162: return 0;
-  case 43: if(x[0]&&eq((char*)x[0],"/sys/fs/selinux")&&arena_have()){ memset((void*)x[1],0,120); *(u64*)x[1]=0xf97cff8c; ((u64*)x[1])[1]=4096; return 0; } [[fallthrough]]; case 45: case 49:{ P(0); return sc(nr,(u64)p0.p,x[1]); }
+  case 43:{ // statfs
+    if(x[0]&&eq((char*)x[0],"/sys/fs/selinux")&&arena_have()){ memset((void*)x[1],0,120); *(u64*)x[1]=0xf97cff8c; ((u64*)x[1])[1]=4096; return 0; }
+    P(0); i64 r=sc(nr,(u64)p0.p,x[1]);
+    extern bool storage_manager;
+    if(!r&&storage_manager&&eq((const char*)x[0],"/")&&shares_data(p0.p)){
+      struct Fs{ u64 type,bsize,blocks,bfree,bavail; };
+      Fs*fs=(Fs*)x[1]; fs->blocks=fs->bfree=fs->bavail=0;
+    }
+    return r; }
+  case 45: case 49:{ P(0); return sc(nr,(u64)p0.p,x[1]); }
   case 202: return sc(242,x[0],x[1],x[2],0); // accept: apps may only use accept4
   // All files belong to the Android app. There is no per-guest-uid accounting on
   // userdata. Like a mount without quotas, report no usage or limits for this uid.

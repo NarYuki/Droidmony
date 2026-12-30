@@ -9,6 +9,7 @@ int memcmp(const void*a,const void*b,u64 n){ const u8*x=(const u8*)a,*y=(const u
 u64 strlen(const char*s){ const char*p=s; while(*p){ p++; asm volatile(""); } return p-s; }
 void rt_jump(u64 sp,u64 pc); void rt_entry(); }
 char root[256]; int rootlen; int trace; const char*prog;
+bool storage_manager;
 static int fmt(char*b,int cap,const char*f,va_list a){ int n=0; auto put=[&](char c){ if(n<cap-1)b[n++]=c; }; for(;*f;f++){ if(*f!='%'){ put(*f); continue; } f++; if(*f=='s'){ const char*s=va_arg(a,const char*); if(!s)s="(null)"; while(*s)put(*s++); } else if(*f=='d'||*f=='x'){ u64 v=va_arg(a,u64); int base=*f=='d'?10:16; if(base==10&&(i64)v<0){ put('-'); v=-v; } char t[24]; int k=0; do t[k++]="0123456789abcdef"[v%base]; while(v/=base); while(k)put(t[--k]); } else put(*f); } b[n]=0; return n; }
 void say(const char*f,...){ char b[700]; va_list a; va_start(a,f); int n=fmt(b,700,f,a); va_end(a); char p[300]; int d=2; if(rootlen){ memcpy(p,root,rootlen); memcpy(p+rootlen,"/../run/rt.log",15); d=(int)sc(N_openat,-100,(u64)p,02101|02000000,0600); if(d<0)d=2; } sc(N_write,d,(u64)b,n); if(d!=2)sc(N_close,d); }   // services close their stderr
 void die(const char*f,...){ char b[700]; va_list a; va_start(a,f); int n=fmt(b,699,f,a); va_end(a); b[n]='\n'; sc(N_write,2,(u64)b,n+1); for(;;)sc(N_exit_group,127); }
@@ -29,6 +30,8 @@ static int load(const char*p,Img&r,bool libc){ i64 fd=openg(p); if(fd<0)return f
 // msh ROOT PROGRAM ARGV0 ARGS...   (before ROOT: "T123:" gives the program HarmonyOS' access token 123; a leading '+' of ROOT: started by a HarmonyOS program, the filter is already there; '!': log the calls)
 extern "C" void rt_main(u64*sp){ int argc=(int)sp[0]; char**av=(char**)(sp+1); if(argc==3&&eq(av[1],"-d")){ rootlen=strlen(av[2]); if(rootlen>250)die("path"); memcpy(root,av[2],rootlen+1); daemon_main(); } if(argc==3&&eq(av[1],"-b")){ rootlen=strlen(av[2]); if(rootlen>250)die("path"); memcpy(root,av[2],rootlen+1); if(!arena_look())die("no HarmonyOS here"); rootlen=0; binder_show(); sc(N_exit_group,0); } if(argc<4)die("usage: msh ROOT PROGRAM ARGV0 [ARGS...]"); char*r=av[1]; u64 token=0; if(*r=='T'){ for(r++;*r>='0'&&*r<='9';r++)token=token*10+*r-'0'; if(*r++!=':')die("msh: bad token"); } bool inherited=*r=='+'; if(inherited)r++; if(*r=='!'){ trace=1; r++; } bool first=*r=='1'; if(first)r++;
   rootlen=strlen(r); if(rootlen>=255||r[0]!='/')die("msh: bad root"); memcpy(root,r,rootlen+1);
+  // sa_main replaces its arguments with the service name after startup.
+  storage_manager=argc>4&&eq(av[2],"/system/bin/sa_main")&&eq(av[4],"/system/profile/storage_manager.json");
   char**ev=av+argc+1; int ne=0; while(ev[ne])ne++; u64*aux=(u64*)(ev+ne+1); int na=0; while(aux[na*2])na++; na++;
   // Some Androids (Xiaomi's) hold an app that is just starting to the larger cores; what it starts meanwhile stays there, so all of HarmonyOS would share five cores of eight. All of them again: Android's kernel decides
   if(!inherited){ u64 all=~0ul; sc(122,0,8,(u64)&all); }
