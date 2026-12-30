@@ -101,15 +101,12 @@ struct PendingCalls {
     unsigned retirements=0;
     bool failed=false;
     alignas(8) uint8_t bytes[128u<<10];
-    // Output-free, non-failing (or host-coalesced flush) calls queued in order.
-    // BindBufferMemory/BindImageMemory are intentionally NOT deferred so any
-    // allocation/bind error is reported immediately to the calling thread.
+    // Only void calls may precede a piggybacked request. The worker returns
+    // one result per packet and stops at the first error.
     static bool delay(Op op){
-        return op==OP_UpdateDescriptorSets||op==OP_FlushMappedMemoryRanges||
+        return op==OP_UpdateDescriptorSets||
             op==OP_DestroyFramebuffer||op==OP_DestroyImageView||
-            op==OP_DestroyBufferView||op==OP_DestroySampler||
-            op==OP_FreeDescriptorSets||op==OP_ResetCommandPool||
-            op==OP_ResetCommandBuffer;
+            op==OP_DestroyBufferView||op==OP_DestroySampler;
     }
     // The system renderer retires short-lived resources together after
     // submission has completed. Bound both memory pressure and deferred
@@ -133,8 +130,7 @@ struct PendingCalls {
     }
     // Fast, non-blocking CPU-side host calls that can safely piggyback
     // updates.bytes while holding updates.lock across submit() (zero cross-thread
-    // race, zero extra IPC round trip). Excludes GPU-blocking calls and calls
-    // with expected non-fatal errors (e.g. AllocateDescriptorSets).
+    // race, zero extra IPC round trip). Excludes GPU-blocking calls.
     static bool piggyback(Op op){
         switch(op){
             case OP_EndCommandBuffer:

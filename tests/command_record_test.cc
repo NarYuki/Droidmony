@@ -4,10 +4,13 @@
 #include <time.h>
 
 static constexpr unsigned token=0x212137;
+struct Reply { Op first; VkResult result; Op tail=OP_Invalid; };
 struct Reader {
     Wire* wire;
     int socket;
     unsigned draws=0,scissors=0,uploads=0,finished=0,transactions=0;
+    const Reply* replies=nullptr;
+    unsigned remaining=0;
     static void* run(void* context){
         auto& r=*static_cast<Reader*>(context);
         auto& transfer=exchangeAt(r.wire->base);
@@ -16,6 +19,20 @@ struct Reader {
             if(!transfer.request.receive(r.socket,pkt,f))break;
             assert(!f.count&&pkt.bytes&&pkt.bytes<=capacity);
             r.transactions++;
+            if(r.replies){
+                assert(r.remaining);
+                const auto& reply=*r.replies++;
+                --r.remaining;
+                const auto* first=(const Command*)r.wire->base;
+                assert(first->op==reply.first&&first->bytes<=pkt.bytes);
+                if(reply.tail!=OP_Invalid){
+                    assert(pkt.bytes-first->bytes>=sizeof(Command));
+                    const auto* tail=(const Command*)(r.wire->base+first->bytes);
+                    assert(tail->op==reply.tail&&tail->bytes==pkt.bytes-first->bytes);
+                }else assert(first->bytes==pkt.bytes);
+                assert(transfer.response.send(r.socket,{protocol,0,reply.result,0},f));
+                continue;
+            }
             unsigned at=0;
             while(at<pkt.bytes){
                 const auto* cmd=(const Command*)(r.wire->base+at);
@@ -68,6 +85,66 @@ static void create(Wire& w,Reader& r,pthread_t& id){
     r.wire=&w;r.socket=ends[1];
     assert(!pthread_create(&id,nullptr,Reader::run,&r));
 }
+// Exercise the generated entry points with a peer that checks packet boundaries
+// and returns one result per packet, just like the worker.
+template<unsigned N,class Test> static void withReplies(const Reply (&replies)[N],Test test){
+    Wire w;
+    Reader r{};
+    r.replies=replies;r.remaining=N;
+    pthread_t id;
+    create(w,r,id);
+    assert(!pthread_once(&once,makeKey));
+    assert(!pthread_setspecific(key,&w));
+    Proxy device{};device.token=token;
+    test((VkDevice)&device);
+    assert(!updates.pending&&!updates.failed&&!w.dead&&w.drain());
+    assert(!pthread_setspecific(key,nullptr));
+    assert(!shutdown(w.socketFd,SHUT_RDWR));
+    assert(!pthread_join(id,nullptr));
+    assert(!r.remaining);
+    close(r.socket);
+    w.destroy();
+}
+static void immediateErrors(){
+    const Reply replies[]={
+        {OP_ResetCommandPool,VK_ERROR_OUT_OF_HOST_MEMORY},
+        {OP_CreateFramebuffer,VK_SUCCESS},
+        {OP_ResetCommandBuffer,VK_ERROR_OUT_OF_DEVICE_MEMORY},
+        {OP_FreeDescriptorSets,VK_ERROR_OUT_OF_HOST_MEMORY},
+        {OP_FlushMappedMemoryRanges,VK_ERROR_OUT_OF_DEVICE_MEMORY}
+    };
+    withReplies(replies,[](VkDevice d){
+        // A failed reset must reach its caller before the framebuffer is sent.
+        assert(front_vkResetCommandPool(d,(VkCommandPool)1,0)==VK_ERROR_OUT_OF_HOST_MEMORY);
+        VkFramebufferCreateInfo info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+        VkFramebuffer frame{};
+        assert(front_vkCreateFramebuffer(d,&info,nullptr,&frame)==VK_SUCCESS);
+        Proxy q{};q.token=token;
+        assert(front_vkResetCommandBuffer((VkCommandBuffer)&q,0)==VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        VkDescriptorSet set=(VkDescriptorSet)2;
+        assert(front_vkFreeDescriptorSets(d,(VkDescriptorPool)3,1,&set)==VK_ERROR_OUT_OF_HOST_MEMORY);
+        VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,nullptr,(VkDeviceMemory)4,0,64};
+        assert(front_vkFlushMappedMemoryRanges(d,1,&range)==VK_ERROR_OUT_OF_DEVICE_MEMORY);
+    });
+}
+static void trailingError(){
+    const Reply replies[]={
+        {OP_DestroySampler,VK_ERROR_OUT_OF_DEVICE_MEMORY,OP_CreateFramebuffer},
+        {OP_DestroySampler,VK_SUCCESS,OP_CreateFramebuffer}
+    };
+    withReplies(replies,[](VkDevice d){
+        VkFramebufferCreateInfo info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+        VkFramebuffer frame=(VkFramebuffer)7;
+        front_vkDestroySampler(d,(VkSampler)1,nullptr);
+        assert(updates.pending);
+        assert(front_vkCreateFramebuffer(d,&info,nullptr,&frame)==VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        assert(frame==(VkFramebuffer)7&&!updates.pending&&!updates.failed);
+        // A recoverable error must neither replay the previous void call nor
+        // disable the next batch.
+        front_vkDestroySampler(d,(VkSampler)2,nullptr);
+        assert(front_vkCreateFramebuffer(d,&info,nullptr,&frame)==VK_SUCCESS);
+    });
+}
 struct Commands {
     Wire* wire;
     VkCommandBuffer cmd;
@@ -95,6 +172,9 @@ static long long nowNs(){
     return (long long)ts.tv_sec*1000000000+ts.tv_nsec;
 }
 int main(int argc,char**){
+    immediateErrors();
+    trailingError();
+    puts("Vulkan results: immediate errors and recoverable trailing error OK");
     Proxy q{};
     q.token=token;
     auto cmd=(VkCommandBuffer)&q;
