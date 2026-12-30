@@ -121,7 +121,7 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 * **OpenGL ES** for the web engine is Mesa's zink on top of the same Vulkan driver.
 
 ## Camera and films
-* `drivers/camera/camera.cc` is HarmonyOS' camera driver, `native/camera.cc` takes the pictures with Android's Camera2: ultra wide, wide, telephoto and front, 10x to 100x by cutting out the middle.
+* `drivers/camera/camera.cc` is HarmonyOS' camera driver, `native/camera.cc` takes the pictures with Android's Camera2: ultra wide, wide, telephoto and front, 10x to 100x by cutting out the middle. Android tells apps of one camera on the back, which may lack lenses; if another one has the same lenses and more and can be opened, that one is taken.
 * The colours are Droidmony's own look in the style of XMAGE, not Huawei's processing. Portrait, night and pro mode take the same pictures as photo mode; sizes the phone does not have are scaled.
 * Films are encoded by the phone's chip (`drivers/video/omx.cc`, MediaCodec), sound comes from AAudio's microphone. HDR films are ordinary pictures placed in HLG (BT.2408), not more light. HarmonyOS gives the times of the pictures in nanoseconds from the start of the film; taken for microseconds they made the encoder spend 220 instead of 34 Mbit/s.
 
