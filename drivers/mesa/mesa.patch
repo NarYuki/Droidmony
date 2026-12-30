@@ -1101,6 +1101,139 @@
  };
  
  struct tu_env {
+--- a/src/gallium/auxiliary/util/u_threaded_context.c
++++ b/src/gallium/auxiliary/util/u_threaded_context.c
+@@ -3126,6 +3126,7 @@
+    if (ttrans->staging) {
+       struct pipe_box src_box;
+ 
++      u_upload_unmap(tc->base.stream_uploader);
+       u_box_1d(ttrans->b.offset + ttrans->b.box.x % tc->map_buffer_alignment +
+                (box->x - ttrans->b.box.x),
+                box->width, &src_box);
+@@ -3245,11 +3246,14 @@
+       assert(tres->cpu_storage);
+ 
+       if (tres->cpu_storage) {
++         unsigned upload_size = tres->valid_buffer_range.end;
++         if (!upload_size || upload_size > tres->b.width0)
++            upload_size = tres->b.width0;
+          tc_invalidate_buffer(tc, tres);
+          tc_buffer_subdata(&tc->base, &tres->b,
+                            PIPE_MAP_UNSYNCHRONIZED |
+                            TC_TRANSFER_MAP_UPLOAD_CPU_STORAGE,
+-                           0, tres->b.width0, tres->cpu_storage);
++                           0, upload_size, tres->cpu_storage);
+          /* This shouldn't have been freed by buffer_subdata. */
+          assert(tres->cpu_storage);
+       } else {
+@@ -4108,6 +4112,10 @@
+    struct threaded_context *tc = threaded_context(_pipe);
+    struct pipe_context *pipe = tc->pipe;
+    struct pipe_screen *screen = pipe->screen;
++   if (tc->base.stream_uploader)
++      u_upload_unmap(tc->base.stream_uploader);
++   if (tc->base.const_uploader && tc->base.const_uploader != tc->base.stream_uploader)
++      u_upload_unmap(tc->base.const_uploader);
+    bool async = flags & (PIPE_FLUSH_DEFERRED | PIPE_FLUSH_ASYNC);
+    bool deferred = (flags & PIPE_FLUSH_DEFERRED) > 0;
+ 
+@@ -4457,6 +4465,7 @@
+                  &offset, &buffer, &releasebuf);
+    if (unlikely(!buffer))
+       return;
++   u_upload_unmap(tc->base.stream_uploader);
+ 
+    struct tc_draw_single *p =
+       tc_add_call(tc, TC_CALL_draw_single, tc_draw_single);
+@@ -4498,6 +4507,7 @@
+                  &offset, &buffer, &releasebuf);
+    if (unlikely(!buffer))
+       return;
++   u_upload_unmap(tc->base.stream_uploader);
+ 
+    struct tc_draw_single *p =
+       &tc_add_call(tc, TC_CALL_draw_single_drawid, tc_draw_single_drawid)->base;
+@@ -4639,6 +4649,7 @@
+       total_offset += dr;
+       num_draws -= dr;
+    }
++   u_upload_unmap(tc->base.stream_uploader);
+ }
+ 
+ static void
+--- a/src/gallium/auxiliary/util/u_upload_mgr.c
++++ b/src/gallium/auxiliary/util/u_upload_mgr.c
+@@ -55,6 +55,7 @@
+    unsigned buffer_size; /* Same as buffer->width0. */
+    unsigned offset; /* Aligned offset to the upload buffer, pointing
+                      * at the first unused byte. */
++   unsigned flushed_offset; /* End of last explicitly flushed range. */
+ };
+ 
+ 
+@@ -153,15 +154,21 @@
+       return;
+ 
+    struct pipe_box *box = &upload->transfer->box;
++   unsigned start = MAX2((unsigned)box->x, upload->flushed_offset);
+ 
+-   if (!upload->map_persistent && (int) upload->offset > box->x) {
++   if (!upload->map_persistent && upload->offset > start) {
+       pipe_buffer_flush_mapped_range(upload->pipe, upload->transfer,
+-                                     box->x, upload->offset - box->x);
++                                     start, upload->offset - start);
++      upload->flushed_offset = upload->offset;
+    }
+ 
++   if (!destroying)
++      return;
++
+    pipe_buffer_unmap(upload->pipe, upload->transfer);
+    upload->transfer = NULL;
+    upload->map = NULL;
++   upload->flushed_offset = 0;
+ }
+ 
+ 
+@@ -241,6 +248,7 @@
+ 
+    upload->buffer_size = size;
+    upload->offset = 0;
++   upload->flushed_offset = 0;
+    return size;
+ }
+ 
+--- a/src/gallium/drivers/zink/zink_batch.c
++++ b/src/gallium/drivers/zink/zink_batch.c
+@@ -1,4 +1,5 @@
+ #include "zink_batch.h"
++#include "util/u_upload_mgr.h"
+ #include "util/timespec.h"
+ #include "zink_context.h"
+ #include "zink_descriptors.h"
+@@ -979,6 +980,10 @@
+ zink_end_batch(struct zink_context *ctx)
+ {
+    MESA_TRACE_FUNC();
++   if (ctx->base.stream_uploader)
++      u_upload_unmap(ctx->base.stream_uploader);
++   if (ctx->base.const_uploader && ctx->base.const_uploader != ctx->base.stream_uploader)
++      u_upload_unmap(ctx->base.const_uploader);
+    if (!ctx->queries_disabled)
+       zink_suspend_queries(ctx);
+ 
+@@ -1347,6 +1352,10 @@
+    if (zink_batch_submit_count_diff(u->submit_count, submit_count) > 1)
+       return true;
+    if (zink_batch_usage_is_unflushed(u)) {
++#ifdef MSH_OHOS
++      if (trywait)
++         return false;
++#endif
+       if (likely(u == &ctx->bs->usage)) {
+          ctx->base.flush(&ctx->base, NULL, PIPE_FLUSH_HINT_FINISH);
+          return true;
 --- a/src/gallium/drivers/zink/zink_compiler.c
 +++ b/src/gallium/drivers/zink/zink_compiler.c
 @@ -107,6 +107,8 @@
@@ -1313,7 +1446,15 @@
           buffer_offsets[i] = 0;
        }
     }
-@@ -3177,7 +3216,7 @@
+@@ -1839,6 +1878,7 @@
+          u_upload_data_ref(ctx->base.const_uploader, 0, cb->buffer_size,
+                        screen->info.props.limits.minUniformBufferOffsetAlignment,
+                        cb->user_buffer, &offset, &buffer);
++         u_upload_unmap(ctx->base.const_uploader);
+       }
+       struct zink_resource *new_res = zink_resource(buffer);
+       update |= ctx->ubos[shader][index].buffer_offset != offset ||
+@@ -3177,7 +3217,7 @@
           return false;
        zink_batch_no_rp(ctx);
        ctx->di.fbfetch.imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -1322,7 +1463,7 @@
        ctx->invalidate_descriptor_state(ctx, MESA_SHADER_FRAGMENT, ZINK_DESCRIPTOR_TYPE_UBO, 0, 1);
        ctx->dynamic_fb.flags[0].flags &= ~VK_RENDERING_ATTACHMENT_INPUT_ATTACHMENT_FEEDBACK_BIT_KHR;
        return true;
-@@ -3198,7 +3237,7 @@
+@@ -3198,7 +3238,7 @@
           zink_set_fs_base_key(ctx)->fbfetch_ms = fbfetch_ms;
        ctx->dynamic_fb.flags[0].flags |= VK_RENDERING_ATTACHMENT_INPUT_ATTACHMENT_FEEDBACK_BIT_KHR;
     } else {
@@ -1331,7 +1472,7 @@
        ctx->dynamic_fb.flags[0].flags &= ~VK_RENDERING_ATTACHMENT_INPUT_ATTACHMENT_FEEDBACK_BIT_KHR;
     }
     bool ret = false;
-@@ -5165,6 +5204,29 @@
+@@ -5165,6 +5205,29 @@
  {
     struct zink_context *ctx = zink_context(pctx);
  
@@ -1361,7 +1502,7 @@
     /* always set counter_buffer_valid=false on unbind:
      * - on resume (indicated by offset==-1), set counter_buffer_valid=true
      * - otherwise the counter buffer is invalidated
-@@ -6247,9 +6309,7 @@
+@@ -6247,9 +6310,7 @@
     ctx->gfx_pipeline_state.dyn_state2.vertices_per_patch = 1;
     ctx->gfx_pipeline_state.uses_dynamic_stride = screen->info.have_EXT_extended_dynamic_state ||
                                                   screen->info.have_EXT_vertex_input_dynamic_state;
@@ -1371,7 +1512,7 @@
     ctx->compute_pipeline_state.dirty = true;
     ctx->rp_changed = true;
     zink_mark_atom_dirty(ctx, ZINK_ATOM_SAMPLE_MASK);
-@@ -6436,6 +6496,15 @@
+@@ -6436,6 +6497,15 @@
           PIPE_BIND_STREAM_OUTPUT, PIPE_USAGE_IMMUTABLE, sizeof(data));
        if (!ctx->dummy_xfb_buffer)
           goto fail;
@@ -1387,7 +1528,7 @@
     }
     if (!is_copy_only) {
        if (!zink_descriptors_init(ctx))
-@@ -6499,6 +6568,32 @@
+@@ -6499,6 +6569,32 @@
           VKCTX(CmdSetPatchControlPointsEXT)(ctx->bs->cmdbuf, 1);
           VKCTX(CmdSetPatchControlPointsEXT)(ctx->bs->reordered_cmdbuf, 1);
        }
@@ -1515,32 +1656,41 @@
     default:
        UNREACHABLE("unsupported!");
     }
-@@ -245,6 +257,13 @@
-    case KOPPER_WIN32: {
-       VkWin32SurfaceCreateInfoKHR *win32 = (VkWin32SurfaceCreateInfoKHR *)&cdt->info.bos;
-       he = _mesa_hash_table_search(&screen->dts, win32->hwnd);
-+      break;
-+   }
-+#endif
+@@ -248,6 +260,13 @@
+       break;
+    }
+ #endif
 +#ifdef VK_USE_PLATFORM_OHOS
 +   case KOPPER_OHOS: {
 +      VkSurfaceCreateInfoOHOS *ohos = (VkSurfaceCreateInfoOHOS *)&cdt->info.bos;
 +      he = _mesa_hash_table_search(&screen->dts, ohos->window);
-       break;
++      break;
++   }
++#endif
+    default:
+       UNREACHABLE("unsupported!");
     }
- #endif
-@@ -320,7 +339,9 @@
+@@ -320,7 +339,18 @@
     }
     cswap->scci.presentMode = cdt->present_mode;
     cswap->scci.minImageCount = cdt->caps.minImageCount;
 -   cswap->scci.preTransform = cdt->caps.currentTransform;
++#ifdef VK_USE_PLATFORM_OHOS
++   if (cdt->type == KOPPER_OHOS &&
++       zink_driverid(screen) == VK_DRIVER_ID_ARM_PROPRIETARY) {
++      uint32_t want = MAX2(cdt->caps.minImageCount + 2, 6u);
++      if (cdt->caps.maxImageCount)
++         want = MIN2(want, cdt->caps.maxImageCount);
++      cswap->scci.minImageCount = MAX2(cdt->caps.minImageCount, want);
++   }
++#endif
 +   /* nothing here draws turned for a window on its side: the system has to turn the picture */
 +   cswap->scci.preTransform = cdt->caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ?
 +                              VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : cdt->caps.currentTransform;
     if (cdt->formats[1])
        cswap->scci.pNext = &cdt->format_list;
  
-@@ -328,6 +349,7 @@
+@@ -328,6 +358,7 @@
     switch (cdt->type) {
     case KOPPER_X11:
     case KOPPER_WIN32:
@@ -1548,7 +1698,7 @@
        /* With Xcb, minImageExtent, maxImageExtent, and currentExtent must always equal the window size.
         * ...
         * Due to above restrictions, it is only possible to create a new swapchain on this
-@@ -465,6 +487,7 @@
+@@ -465,6 +496,7 @@
              break;
           case KOPPER_WAYLAND:
           case KOPPER_WIN32:
@@ -1556,7 +1706,7 @@
              _mesa_hash_table_init(&screen->dts, screen, _mesa_hash_pointer, _mesa_key_pointer_equal);
              break;
           default:
-@@ -537,6 +560,13 @@
+@@ -537,6 +569,13 @@
        break;
     }
  #endif
@@ -1570,6 +1720,16 @@
     default:
        UNREACHABLE("unsupported!");
     }
+@@ -826,6 +865,9 @@
+ 
+    simple_mtx_lock(screen->queue_lock);
+    if (screen->driver_workarounds.implicit_sync && cdt->type != KOPPER_WIN32 &&
++#ifdef VK_USE_PLATFORM_OHOS
++       cdt->type != KOPPER_OHOS &&
++#endif
+        (cdt->type != KOPPER_X11 || !screen->driver_workarounds.implicit_sync_not_x11)) {
+       if (!screen->fence) {
+          VkFenceCreateInfo fci = {0};
 --- a/src/gallium/drivers/zink/zink_kopper.h
 +++ b/src/gallium/drivers/zink/zink_kopper.h
 @@ -76,7 +76,8 @@
@@ -1582,6 +1742,16 @@
  };
  
  struct kopper_displaytarget
+--- a/src/gallium/drivers/zink/zink_list_restart.c
++++ b/src/gallium/drivers/zink/zink_list_restart.c
+@@ -770,6 +770,7 @@
+    u_upload_data_ref(pctx->stream_uploader, 0, sizeof(params), MAX2(16, screen->info.props.limits.minStorageBufferOffsetAlignment), params, &params_offset, &params_buf);
+    if (!params_buf)
+       return false;
++   u_upload_unmap(pctx->stream_uploader);
+ 
+    /* the sets below drop the references of the context */
+    struct pipe_shader_buffer saved[NUM_SSBOS] = {0};
 --- a/src/gallium/drivers/zink/zink_program_state.hpp
 +++ b/src/gallium/drivers/zink/zink_program_state.hpp
 @@ -187,9 +187,7 @@
@@ -1673,9 +1843,124 @@
           ici->flags |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
        }
        if (!(templ->flags & PIPE_RESOURCE_FLAG_SPARSE) || screen->info.maint9_props.image2DViewOf3DSparse) {
+@@ -1688,7 +1689,16 @@
+    assert(!modifiers_count);
+    VKSCR(GetBufferMemoryRequirements)(screen->dev, obj->buffer, &reqs);
+ 
+-   if (templ->usage == PIPE_USAGE_STAGING)
++#ifdef MSH_OHOS
++   bool prefer_cached = !screen->vis_vram_coherent &&
++                        zink_driverid(screen) == VK_DRIVER_ID_ARM_PROPRIETARY &&
++                        !(templ->flags & PIPE_RESOURCE_FLAG_MAP_COHERENT);
++#else
++   bool prefer_cached = false;
++#endif
++   if (prefer_cached && templ->usage != PIPE_USAGE_IMMUTABLE)
++      alloc_info->flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
++   else if (templ->usage == PIPE_USAGE_STAGING)
+       alloc_info->flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    else if (templ->usage == PIPE_USAGE_STREAM)
+       /* uploads are read on every draw, so keep them in VRAM unless the buffer is huge */
+@@ -2267,9 +2277,16 @@
+    res->size = templ->width0;
+    res->is_sparse = !!(templ->flags & PIPE_RESOURCE_FLAG_SPARSE);
+ 
++#ifdef MSH_OHOS
++   bool allow_cpu_storage = (templ->target == PIPE_BUFFER) &&
++                            (zink_driverid(screen) == VK_DRIVER_ID_ARM_PROPRIETARY
++                             ? !(templ->bind & (PIPE_BIND_SHADER_BUFFER | PIPE_BIND_STREAM_OUTPUT)) && (templ->width0 <= 0x40000)
++                             : (templ->usage != PIPE_USAGE_STREAM) && (templ->width0 < 0x1000));
++#else
+    bool allow_cpu_storage = (templ->target == PIPE_BUFFER) &&
+                             (templ->usage != PIPE_USAGE_STREAM) &&
+                             (templ->width0 < 0x1000);
++#endif
+    threaded_resource_init(&res->base.b, allow_cpu_storage);
+    pipe_reference_init(&res->base.b.reference, 1);
+    res->base.b.screen = pscreen;
+@@ -3037,15 +3054,18 @@
+ align_offset_size(const VkDeviceSize alignment, VkDeviceSize *offset, VkDeviceSize *size, VkDeviceSize obj_size)
+ {
+    VkDeviceSize align = *offset % alignment;
+-   if (alignment - 1 > *offset)
+-      *offset = 0;
+-   else
+-      *offset -= align, *size += align;
+-   align = alignment - (*size % alignment);
+-   if (*offset + *size + align > obj_size)
++   *offset -= align;
++   *size += align;
++   if (*offset + *size > obj_size)
+       *size = obj_size - *offset;
+-   else
+-      *size += align;
++   align = *size % alignment;
++   if (align) {
++      align = alignment - align;
++      if (*offset + *size + align > obj_size)
++         *size = obj_size - *offset;
++      else
++         *size += align;
++   }
+ }
+ 
+ VkMappedMemoryRange
+@@ -3327,7 +3347,11 @@
+          ptr = ((uint8_t *)ptr) + trans->offset;
+    }
+ 
+-   if ((!res->obj->coherent && ptr != PIPE_TRANSFER_CLIENT_POINTER)
++   bool skip_noncoherent_invalidate = !res->obj->gpu_written ||
++      (!(usage & PIPE_MAP_READ) &&
++       ((usage & (PIPE_MAP_DISCARD_RANGE | PIPE_MAP_DISCARD_WHOLE_RESOURCE)) ||
++        (res->base.b.usage == PIPE_USAGE_STREAM && (usage & PIPE_MAP_FLUSH_EXPLICIT))));
++   if ((!res->obj->coherent && ptr != PIPE_TRANSFER_CLIENT_POINTER && !skip_noncoherent_invalidate)
+ #if defined(MVK_VERSION)
+       // Work around for MoltenVk limitation specifically on coherent memory
+       // MoltenVk returns blank memory ranges when there should be data present
+@@ -3630,9 +3654,19 @@
+          assert(m->obj == res->obj || src_offset + size <= m->obj->size);
+       }
+       if (!m->obj->coherent && (!m->base.b.clientptr_heap || p_atomic_read(&trans->clientptr_maps) || trans->short_lived)) {
+-         VkMappedMemoryRange range = zink_resource_init_mem_range(screen, m->obj, m->obj->offset, m->obj->size);
+-         if (VKSCR(FlushMappedMemoryRanges)(screen->dev, 1, &range) != VK_SUCCESS) {
+-            mesa_loge("ZINK: vkFlushMappedMemoryRanges failed");
++         VkDeviceSize flush_offset, flush_size;
++         if (ptrans->resource->target == PIPE_BUFFER) {
++            flush_offset = m->obj->offset + src_offset;
++            flush_size = size;
++         } else {
++            flush_offset = m->obj->offset;
++            flush_size = m->obj->is_buffer ? m->base.b.width0 : (m->obj->size - m->obj->offset);
++         }
++         if (flush_size) {
++            VkMappedMemoryRange range = zink_resource_init_mem_range(screen, m->obj, flush_offset, flush_size);
++            if (VKSCR(FlushMappedMemoryRanges)(screen->dev, 1, &range) != VK_SUCCESS) {
++               mesa_loge("ZINK: vkFlushMappedMemoryRanges failed");
++            }
+          }
+       }
+       if (trans->staging_res) {
+@@ -4249,7 +4282,7 @@
+       /* for non coherent uploader memory, we:
+        * 1) invalidate once on the inner transfer, to prevent discarding upload data
+        * 2) always flush on the outer transfer, to ensure the data can be used */
+-      if (!res->obj->coherent && !trans->invalidated) {
++      if (!res->obj->coherent && !trans->invalidated && res->obj->gpu_written) {
+          VkDeviceSize size = trans->base.b.box.width;
+          VkDeviceSize offset = res->obj->offset + trans->offset;
+          VkMappedMemoryRange range = zink_resource_init_mem_range(screen, res->obj, offset, size);
 --- a/src/gallium/drivers/zink/zink_screen.c
 +++ b/src/gallium/drivers/zink/zink_screen.c
-@@ -81,7 +81,7 @@
+@@ -41,6 +41,7 @@
+ #include "util/u_debug.h"
+ #include "util/u_dl.h"
+ #include "util/os_file.h"
++#include "util/os_time.h"
+ #include "util/u_memory.h"
+ #include "util/u_screen.h"
+ #include "util/u_string.h"
+@@ -81,7 +82,7 @@
  #ifdef ZINK_VULKAN_LOADER_DIR
  #define VK_LIBNAME_ABSOLUTE ZINK_VULKAN_LOADER_DIR "/libvulkan.1.dylib"
  #endif
@@ -1684,7 +1969,7 @@
  #define VK_LIBNAME "libvulkan.so"
  #else
  #define VK_LIBNAME "libvulkan.so.1"
-@@ -662,7 +662,8 @@
+@@ -662,7 +663,8 @@
        case MESA_SHADER_TESS_CTRL:
        case MESA_SHADER_TESS_EVAL:
        case MESA_SHADER_GEOMETRY:
@@ -1694,7 +1979,22 @@
              caps->max_shader_buffers = 0;
           break;
        case MESA_SHADER_FRAGMENT:
-@@ -985,9 +986,9 @@
+@@ -730,6 +732,14 @@
+    struct pipe_caps *caps = (struct pipe_caps *)&screen->base.caps;
+ 
+    u_init_pipe_screen_caps(&screen->base, screen->is_cpu ? 0 : 1);
++#ifdef MSH_OHOS
++   /* On ARM Mali through vkbridge, HOST_COHERENT buffers emulate coherence via full-allocation
++    * cache maintenance on every submit/wait, whereas HOST_CACHED (non-coherent) uses explicit
++    * dirty-range flushes. Disable persistent coherent uploads so u_upload_mgr flushes explicitly.
++    */
++   if (!screen->vis_vram_coherent && zink_driverid(screen) == VK_DRIVER_ID_ARM_PROPRIETARY)
++      caps->buffer_map_persistent_coherent = false;
++#endif
+ 
+    /* Vulkan spec says the builtins count, so make GL count them towards
+     * link-failing.
+@@ -985,9 +995,9 @@
  
     caps->max_stream_output_buffers =
        screen->info.have_EXT_transform_feedback ?
@@ -1706,7 +2006,7 @@
  
     caps->max_texture_array_layers = screen->info.props.limits.maxImageArrayLayers;
  
-@@ -1203,7 +1204,9 @@
+@@ -1203,7 +1213,9 @@
     }
  
     caps->dmabuf =
@@ -1717,7 +2017,41 @@
        screen->info.have_KHR_external_memory_fd &&
        screen->info.have_EXT_external_memory_dma_buf &&
        screen->info.have_EXT_queue_family_foreign
-@@ -3892,7 +3895,11 @@
+@@ -2688,6 +2700,20 @@
+ 
+    if (zink_screen_check_last_finished(screen, batch_id))
+       return true;
++#ifdef MSH_OHOS
++   int64_t poll_now = 0;
++   if (timeout == 0 && batch_id != 0) {
++      poll_now = os_time_get_nano();
++      int64_t prev_ns = p_atomic_read(&screen->last_poll_ns);
++      uint32_t prev_id = p_atomic_read(&screen->last_poll_batch_id);
++      if (prev_ns && poll_now - prev_ns < 500000 && prev_id &&
++          !zink_screen_check_last_finished(screen, prev_id)) {
++         uint32_t cur_id = (uint32_t)batch_id;
++         if ((uint32_t)(cur_id - prev_id) < (UINT_MAX / 2))
++            return false;
++      }
++   }
++#endif
+ 
+    wi.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
+    wi.semaphoreCount = 1;
+@@ -2701,6 +2727,12 @@
+ 
+    if (success)
+       zink_screen_update_last_finished(screen, batch_id);
++#ifdef MSH_OHOS
++   else if (timeout == 0 && batch_id != 0 && ret == VK_TIMEOUT) {
++      p_atomic_set(&screen->last_poll_batch_id, (uint32_t)batch_id);
++      p_atomic_set(&screen->last_poll_ns, poll_now);
++   }
++#endif
+ 
+    return success;
+ }
+@@ -3892,7 +3924,11 @@
        goto fail;
     }
  
@@ -1730,7 +2064,7 @@
        mesa_loge("Zink requires the nullDescriptor feature of KHR/EXT robustness2.");
        goto fail;
     }
-@@ -3984,6 +3991,9 @@
+@@ -3984,6 +4020,9 @@
  
     check_hic_shader_read(screen);
  
@@ -1769,7 +2103,15 @@
     ZINK_GFX_PUSHCONST_MAX
  };
  
-@@ -1509,6 +1515,8 @@
+@@ -1335,6 +1341,7 @@
+ 
+    bool storage_init; //layout was set for image
+    bool transfer_dst;
++   bool gpu_written;
+    bool render_target;
+    bool is_buffer;
+    bool exportable;
+@@ -1509,6 +1516,8 @@
  
  struct zink_screen {
     struct pipe_screen base;
@@ -1778,7 +2120,18 @@
  
     const char *vendor_name;
     const char *device_name;
-@@ -1846,6 +1854,7 @@
+@@ -1527,6 +1536,10 @@
+    uint64_t last_submit_id;
+    bool last_submit_is_video;
+    uint32_t last_finished;
++#ifdef MSH_OHOS
++   int64_t last_poll_ns;
++   uint32_t last_poll_batch_id;
++#endif
+    VkSemaphore sem;
+    VkFence fence;
+    struct util_queue flush_queue;
+@@ -1846,6 +1859,7 @@
     VkDeviceSize counter_buffer_offset;
     uint32_t stride;
     bool counter_buffer_valid;
@@ -1786,7 +2139,7 @@
  };
  
  static inline struct zink_so_target *
-@@ -2185,6 +2194,11 @@
+@@ -2185,6 +2199,11 @@
     } hud;
  
     struct pipe_resource *dummy_xfb_buffer;
@@ -1798,7 +2151,7 @@
  
     unsigned buffer_rebind_counter;
     unsigned image_rebind_counter;
-@@ -2267,6 +2281,10 @@
+@@ -2267,6 +2286,10 @@
     uint32_t num_so_targets;
     struct pipe_stream_output_target *so_targets[PIPE_MAX_SO_BUFFERS];
     bool dirty_so_targets;
@@ -2020,3 +2373,67 @@
  
     const struct spirv_capabilities spirv_caps =
        vk_physical_device_get_spirv_capabilities(device->physical);
+--- a/src/gallium/drivers/zink/zink_resource.h
++++ b/src/gallium/drivers/zink/zink_resource.h
+@@ -192,6 +192,8 @@
+ {
+    zink_bo_usage_set(res->obj->bo, bs, write);
+    res->obj->unsync_access = false;
++   if (write)
++      res->obj->gpu_written = true;
+ }
+ 
+ static ALWAYS_INLINE void
+--- a/src/gallium/frontends/dri/dri_drawable.c
++++ b/src/gallium/frontends/dri/dri_drawable.c
+@@ -266,6 +266,10 @@
+ 
+    screen->base.screen->fence_reference(screen->base.screen,
+          &drawable->throttle_fence, NULL);
++#ifdef MSH_OHOS
++   screen->base.screen->fence_reference(screen->base.screen,
++         &drawable->throttle_fence_prev, NULL);
++#endif
+ 
+    /* Notify the st manager that this drawable is no longer valid */
+    st_api_destroy_drawable(&drawable->base);
+@@ -694,11 +698,23 @@
+       st_context_flush(st, flush_flags, &new_fence, args.ctx ? notify_before_flush_cb : NULL, &args);
+ 
+       /* throttle on the previous fence */
+-      if (drawable->throttle_fence) {
+-         screen->fence_finish(screen, NULL, drawable->throttle_fence, OS_TIMEOUT_INFINITE);
+-         screen->fence_reference(screen, &drawable->throttle_fence, NULL);
++#ifdef MSH_OHOS
++      if (drawable->screen->type == DRI_SCREEN_KOPPER) {
++         if (drawable->throttle_fence_prev) {
++            screen->fence_finish(screen, NULL, drawable->throttle_fence_prev, OS_TIMEOUT_INFINITE);
++            screen->fence_reference(screen, &drawable->throttle_fence_prev, NULL);
++         }
++         drawable->throttle_fence_prev = drawable->throttle_fence;
++         drawable->throttle_fence = new_fence;
++      } else
++#endif
++      {
++         if (drawable->throttle_fence) {
++            screen->fence_finish(screen, NULL, drawable->throttle_fence, OS_TIMEOUT_INFINITE);
++            screen->fence_reference(screen, &drawable->throttle_fence, NULL);
++         }
++         drawable->throttle_fence = new_fence;
+       }
+-      drawable->throttle_fence = new_fence;
+    }
+    else if (flags & (__DRI2_FLUSH_DRAWABLE | __DRI2_FLUSH_CONTEXT)) {
+       st_context_flush(st, flush_flags, NULL, args.ctx ? notify_before_flush_cb : NULL, &args);
+--- a/src/gallium/frontends/dri/dri_drawable.h
++++ b/src/gallium/frontends/dri/dri_drawable.h
+@@ -60,6 +60,9 @@
+    int swap_interval;
+ 
+    struct pipe_fence_handle *throttle_fence;
++#ifdef MSH_OHOS
++   struct pipe_fence_handle *throttle_fence_prev;
++#endif
+    bool flushing; /* prevents recursion in dri_flush */
+ 
+    /**

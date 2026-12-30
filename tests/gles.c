@@ -1,5 +1,7 @@
 // Checks the OpenGL ES driver for HarmonyOS (drivers/mesa, zink): context, shaders, a picture read back, the extensions that ArkWeb asks for. Runs in HarmonyOS and in any arm64 musl system with a Vulkan driver.
-// usage: gles [libEGL] [libGLESv2]
+// usage: gles [libEGL] [libGLESv2] [--offscreen]
+#include <poll.h>
+#include <unistd.h>
 #include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +11,23 @@ typedef void*P; typedef int I; typedef unsigned U;
 static void*e,*g; static P (*gpa)(const char*); static P f(const char*n){ P p=dlsym(e,n); if(!p)p=dlsym(g,n); if(!p&&gpa)p=gpa(n); if(!p){ printf("no %s\n",n); exit(1); } return p; }
 #define F(r,n,...) r (*n)(__VA_ARGS__)=f(#n)
 static double now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec*1e3+t.tv_nsec/1e6; }
+// Exercise the Android native fence path without a running OHOS service manager.
+static int check_fence(P d) {
+  F(P,eglCreateSyncKHR,P,U,const I*);
+  F(I,eglDupNativeFenceFDANDROID,P,P);
+  F(U,eglDestroySyncKHR,P,P);
+  F(void,glFlush,void);
+  P sync=eglCreateSyncKHR(d,0x3144,0);
+  if (!sync) { printf("native fence: create FAILED\n"); return 1; }
+  glFlush();
+  int fd=eglDupNativeFenceFDANDROID(d,sync);
+  eglDestroySyncKHR(d,sync);
+  struct pollfd p={fd,POLLIN,0};
+  int ok=fd>=0 && poll(&p,1,2000)==1 && (p.revents & POLLIN) && !(p.revents & (POLLERR|POLLNVAL));
+  printf("native fence fd %d: %s\n",fd,ok?"right":"WRONG");
+  if (fd>=0) close(fd);
+  return !ok;
+}
 // a window whose pictures nobody shows: draws into it, takes each picture out again, makes an EGL image of it as ArkWeb does, and compares. Only in HarmonyOS
 static int window(P d,P cf){ void*l=dlopen("libnative_image.so",RTLD_NOW),*w=dlopen("libnative_window.so",RTLD_NOW); if(!l||!w){ printf("no windows here: %s\n",dlerror()); return 0; }
 #define G(l,r,n,...) r (*n)(__VA_ARGS__)=dlsym(l,#n); if(!n){ printf("no %s\n",#n); return 1; }
@@ -23,7 +42,7 @@ static int window(P d,P cf){ void*l=dlopen("libnative_image.so",RTLD_NOW),*w=dlo
     int G8=(int)(g*255+.5f),ok=st==0x8CD5&&!p[0]&&p[1]==255&&abs(p[2]-G8)<2&&abs(q[0]-G8)<2&&!q[1]&&q[2]==255; if(!ok&&bad++<3)printf("picture %d: %x, %d %d %d and %d %d %d, wanted 0 255 %d and %d 0 255 WRONG\n",i,st,p[0],p[1],p[2],q[0],q[1],q[2],G8,G8);
     glBindFramebuffer(0x8D40,0); glDeleteFramebuffers(1,&fb); glDeleteTextures(1,&tx); eglDestroyImageKHR(d,e2); OH_NativeImage_ReleaseNativeWindowBuffer(im,b,-1); }
   P y=eglCreateSyncKHR(d,0x3144,0); glFlush(); I fd=y?eglDupNativeFenceFDANDROID(d,y):-1; printf("window %dx%d, 12 pictures through EGL images in %.0f ms, %d wrong; fence %s\n",ww,hh,now()-t,bad,fd>=0?"right":"WRONG"); eglMakeCurrent(d,0,0,0); eglDestroySurface(d,s); return bad+(fd<0); }
-int main(int c,char**v){ e=dlopen(c>1?v[1]:"libEGL.so",RTLD_NOW); if(!e){ printf("EGL: %s\n",dlerror()); return 1; } g=dlopen(c>2?v[2]:"libGLESv2.so",RTLD_NOW); if(!g){ printf("GLES: %s\n",dlerror()); return 1; } gpa=dlsym(e,"eglGetProcAddress");
+int main(int c,char**v){ int offscreen=c>3 && !strcmp(v[3],"--offscreen"); e=dlopen(c>1?v[1]:"libEGL.so",RTLD_NOW); if(!e){ printf("EGL: %s\n",dlerror()); return 1; } g=dlopen(c>2?v[2]:"libGLESv2.so",RTLD_NOW); if(!g){ printf("GLES: %s\n",dlerror()); return 1; } gpa=dlsym(e,"eglGetProcAddress");
   F(P,eglGetDisplay,P); F(U,eglInitialize,P,I*,I*); F(const char*,eglQueryString,P,I); F(U,eglChooseConfig,P,const I*,P*,I,I*); F(U,eglGetConfigAttrib,P,P,I,I*); F(P,eglCreateContext,P,P,P,const I*); F(P,eglCreatePbufferSurface,P,P,const I*); F(U,eglMakeCurrent,P,P,P,P); F(I,eglGetError,void); F(U,eglDestroyContext,P,P); F(U,eglDestroySurface,P,P); F(U,eglTerminate,P);
   double t0=now(); P d=eglGetDisplay(0); I a=0,b=0; if(!eglInitialize(d,&a,&b)){ printf("eglInitialize: %x\n",eglGetError()); return 1; } printf("EGL %d.%d in %.0f ms: %s\n%s\n",a,b,now()-t0,eglQueryString(d,0x3053),eglQueryString(d,0x3055));
   P cf[64]; I n=0; const I at[]={0x3033,5,0x3040,0x44,0x3024,8,0x3023,8,0x3022,8,0x3021,8,0x3038}; if(!eglChooseConfig(d,at,cf,64,&n)||!n){ printf("no config for windows (%x)\n",eglGetError()); return 1; } I vis=0,dep=0; eglGetConfigAttrib(d,cf[0],0x302E,&vis); eglGetConfigAttrib(d,cf[0],0x3025,&dep); printf("%d configs, first: picture format %d, depth %d\n",n,vis,dep);
@@ -31,5 +50,17 @@ int main(int c,char**v){ e=dlopen(c>1?v[1]:"libEGL.so",RTLD_NOW); if(!e){ printf
     F(const char*,glGetString,U); F(U,glCreateShader,U); F(void,glShaderSource,U,I,const char*const*,const I*); F(void,glCompileShader,U); F(void,glGetShaderiv,U,U,I*); F(void,glGetShaderInfoLog,U,I,I*,char*); F(U,glCreateProgram,void); F(void,glAttachShader,U,U); F(void,glBindAttribLocation,U,U,const char*); F(void,glLinkProgram,U); F(void,glUseProgram,U); F(void,glVertexAttribPointer,U,I,U,unsigned char,I,const void*); F(void,glEnableVertexAttribArray,U); F(void,glDrawArrays,U,I,I); F(void,glClearColor,float,float,float,float); F(void,glClear,U); F(void,glReadPixels,I,I,I,I,U,U,void*); F(void,glViewport,I,I,I,I); F(U,glGetError,void); F(void,glGetProgramiv,U,U,I*);
     printf("%s | %s\n",glGetString(0x1F02),glGetString(0x1F01)); if(ver==3){ const char*x3=glGetString(0x1F03); const char*want[]={"GL_OES_EGL_image","GL_OES_EGL_image_external","GL_EXT_texture_format_BGRA8888","GL_OES_rgb8_rgba8","GL_OES_packed_depth_stencil","GL_EXT_color_buffer_float","GL_KHR_debug","GL_EXT_robustness","GL_EXT_texture_storage","GL_OES_vertex_array_object","GL_KHR_texture_compression_astc_ldr","GL_EXT_shader_framebuffer_fetch","GL_EXT_multisampled_render_to_texture","GL_OES_EGL_sync","GL_EXT_disjoint_timer_query"}; for(unsigned i=0;i<sizeof want/sizeof*want;i++)if(!strstr(x3,want[i]))printf("  without %s\n",want[i]); }
     const char*vs="attribute vec2 p; varying vec2 q; void main(){ q=p; gl_Position=vec4(p,0.0,1.0); }",*fs="precision mediump float; varying vec2 q; void main(){ gl_FragColor=vec4(0.0,1.0,0.5,1.0); }"; U pr=glCreateProgram(); for(int i=0;i<2;i++){ U sh=glCreateShader(i?0x8B30:0x8B31); glShaderSource(sh,1,i?&fs:&vs,0); glCompileShader(sh); I ok=0; glGetShaderiv(sh,0x8B81,&ok); if(!ok){ char l[500]; glGetShaderInfoLog(sh,500,0,l); printf("shader: %s\n",l); return 1; } glAttachShader(pr,sh); } glBindAttribLocation(pr,0,"p"); glLinkProgram(pr); I ok=0; glGetProgramiv(pr,0x8B82,&ok); if(!ok){ printf("link\n"); return 1; }
-    glViewport(0,0,256,256); glClearColor(1,0,0,1); glClear(0x4000); glUseProgram(pr); static const float q[]={-1,-1,1,-1,-1,1}; glVertexAttribPointer(0,2,0x1406,0,0,q); glEnableVertexAttribArray(0); glDrawArrays(4,0,3); static unsigned char px[256*256*4]; double t=now(); glReadPixels(0,0,256,256,0x1908,0x1401,px); unsigned char*l=px+4*(256*40+40),*r=px+4*(256*220+220); int good=!l[0]&&l[1]==255&&l[2]>=127&&l[2]<=128&&r[0]==255&&!r[1]&&!r[2]&&!glGetError(); printf("GLES %d: inside %d %d %d, outside %d %d %d, %.1f ms: %s\n",ver,l[0],l[1],l[2],r[0],r[1],r[2],now()-t,good?"right":"WRONG"); bad+=!good; eglMakeCurrent(d,0,0,0); eglDestroySurface(d,s); eglDestroyContext(d,x); }
-  bad+=window(d,cf[0]); eglTerminate(d); return bad; }
+    glViewport(0,0,256,256); glClearColor(1,0,0,1); glClear(0x4000); glUseProgram(pr); static const float q[]={-1,-1,1,-1,-1,1}; glVertexAttribPointer(0,2,0x1406,0,0,q); glEnableVertexAttribArray(0); glDrawArrays(4,0,3); if(offscreen) bad+=check_fence(d); static unsigned char px[256*256*4]; double t=now(); glReadPixels(0,0,256,256,0x1908,0x1401,px); unsigned char*l=px+4*(256*40+40),*r=px+4*(256*220+220); int good=!l[0]&&l[1]==255&&l[2]>=127&&l[2]<=128&&r[0]==255&&!r[1]&&!r[2]&&!glGetError(); if(offscreen){
+      unsigned wrong=0;
+      for(int y=0;y<256;y++)for(int x=0;x<256;x++){
+        const unsigned char*p=px+4*(256*y+x);
+        // Ignore only the implementation-dependent choice on the diagonal.
+        int green=p[0]==0&&p[1]==255&&p[2]>=127&&p[2]<=128&&p[3]==255;
+        int red=p[0]==255&&!p[1]&&!p[2]&&p[3]==255;
+        wrong+=(x+y==255)?!(green||red):(x+y<255?!green:!red);
+      }
+      printf("GLES %d full readback: %u wrong pixels\n",ver,wrong);
+      good=good&&!wrong;
+    }
+    printf("GLES %d: inside %d %d %d, outside %d %d %d, %.1f ms: %s\n",ver,l[0],l[1],l[2],r[0],r[1],r[2],now()-t,good?"right":"WRONG"); bad+=!good; eglMakeCurrent(d,0,0,0); eglDestroySurface(d,s); eglDestroyContext(d,x); }
+  if(!offscreen) bad+=window(d,cf[0]); eglTerminate(d); return bad; }

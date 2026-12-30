@@ -27,6 +27,20 @@ import java.io.File
             tap(R.drawable.ic_refresh, t(R.string.make_a_new_serial_number)) { ask = "serial" }
             if (!d.pc) { line(R.drawable.ic_signal_cellular_alt, "IMEI", "${Identity.imei(s, 0)}\n${Identity.imei(s, 1)}"); tap(R.drawable.ic_refresh, t(R.string.make_new_imei)) { ask = "imei" } } }
         Group(t(R.string.display)) {
+            if (!d.pc && Limits.pixelMali) {
+                choice(R.drawable.ic_palette, t(R.string.pixel_backend),
+                    listOf("android" to "Mali · Android Vulkan", "cpu" to "CPU · Lavapipe"),
+                    s[Settings.PIXEL_BACKEND]) { set(Settings.PIXEL_BACKEND, it) }
+                choice(R.drawable.ic_fullscreen, t(R.string.pixel_resolution),
+                    listOf("native" to l.t(R.string.pixel_native), "100" to l.t(R.string.pixel_system),
+                        "67" to l.t(R.string.pixel_balanced), "50" to l.t(R.string.pixel_fast)),
+                    s[Settings.PIXEL_SCALE]) { set(Settings.PIXEL_SCALE, it) }
+                choice(R.drawable.ic_palette, t(R.string.pixel_renderer),
+                    listOf("skia" to "Skia · Vulkan", "ddgr" to "DDGR · Vulkan"),
+                    s[Settings.PIXEL_ENGINE]) { set(Settings.PIXEL_ENGINE, it) }
+                switch(R.drawable.ic_layers, t(R.string.pixel_blur), t(R.string.pixel_blur_detail),
+                    s.on(Settings.PIXEL_BLUR), set = yes(Settings.PIXEL_BLUR))
+            }
             if (d.pc) {
                 val (shortPx, ppi) = remember {
                     val dm = c.resources.displayMetrics
@@ -40,6 +54,19 @@ import java.io.File
             choice(R.drawable.ic_layers, t(R.string.glass), listOf("0" to l.t(R.string.full), "1" to l.t(R.string.less), "2" to l.t(R.string.least), "firmware" to l.t(R.string.as_the_model)), s[Settings.GLASS]) { set(Settings.GLASS, it) }
             if (android.os.Build.VERSION.SDK_INT >= 34) switch(R.drawable.ic_contrast, "HDR", t(R.string.bright_parts_of_photos_and), s.on(Settings.HDR), set = yes(Settings.HDR))
             switch(R.drawable.ic_visibility, t(R.string.keep_the_screen_on), null, s.on(Settings.AWAKE), set = yes(Settings.AWAKE)) }
+        if (!d.pc && Limits.pixelMali) {
+            Group(t(R.string.pixel_peripherals), t(R.string.pixel_apply_after_stop)) {
+                switch(R.drawable.ic_satellite_fix, t(R.string.pixel_gnss), t(R.string.pixel_gnss_detail),
+                    s.on(Settings.PIXEL_GNSS), enabled = !l.on(d.id)) {
+                    yes(Settings.PIXEL_GNSS)(it)
+                    if (it) askWifi(home)
+                }
+                switch(R.drawable.ic_speed, t(R.string.pixel_motion), t(R.string.pixel_motion_detail),
+                    s.on(Settings.PIXEL_MOTION), enabled = !l.on(d.id), set = yes(Settings.PIXEL_MOTION))
+                switch(R.drawable.ic_environment, t(R.string.pixel_environment), t(R.string.pixel_environment_detail),
+                    s.on(Settings.PIXEL_ENVIRONMENT), enabled = !l.on(d.id), set = yes(Settings.PIXEL_ENVIRONMENT))
+            }
+        }
         Group(t(R.string.devices)) {
             switch(R.drawable.ic_camera, t(R.string.camera), null, s.on(Settings.CAMERA)) { set(Settings.CAMERA, if (it) "1" else "0"); if (it) home?.ask(Manifest.permission.CAMERA) }
             if (s.on(Settings.CAMERA)) { choice(R.drawable.ic_palette, t(R.string.colours), Look.all.map { it.id to l.t(it.text) }, s[Settings.LOOK]) { set(Settings.LOOK, it) }

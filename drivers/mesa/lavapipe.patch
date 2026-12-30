@@ -1,0 +1,214 @@
+--- a/meson.build
++++ b/meson.build
+@@ -519 +519 @@
+-with_platform_display = system_has_kms_drm and not cc.has_define('__ANDROID__')
++with_platform_display = system_has_kms_drm and not cc.has_define('__ANDROID__') and not cc.has_define('MSH_OHOS')
+@@ -1964 +1964 @@
+-with_compression = dep_zlib.found() or dep_zstd.found()
++with_compression = dep_zlib.found() or dep_zstd.found() or cc.get_define('MSH_OHOS') != ''
+--- a/src/compiler/spirv/spirv_to_nir.c
++++ b/src/compiler/spirv/spirv_to_nir.c
+@@ -1606 +1606 @@
+-         vtn_fail_if(dec->operands[0] == 0, "ArrayStride must be non-zero");
++         /* Some OHOS shaders use zero to indicate no explicit stride. */
+--- a/src/util/compress.c
++++ b/src/util/compress.c
+@@ -24 +24,31 @@
+-#ifdef HAVE_COMPRESSION
++#if defined(MSH_OHOS)
++/* No library for it here, and the phone's storage is fast: shaders are kept as they are. */
++#include <string.h>
++#include "util/compress.h"
++
++size_t
++util_compress_max_compressed_len(size_t in_data_size)
++{
++   return in_data_size;
++}
++
++size_t
++util_compress_deflate(const uint8_t *in_data, size_t in_data_size,
++                      uint8_t *out_data, size_t out_buff_size)
++{
++   if (out_buff_size < in_data_size)
++      return 0;
++   memcpy(out_data, in_data, in_data_size);
++   return in_data_size;
++}
++
++bool
++util_compress_inflate(const uint8_t *in_data, size_t in_data_size,
++                      uint8_t *out_data, size_t out_data_size)
++{
++   if (in_data_size != out_data_size)
++      return false;
++   memcpy(out_data, in_data, in_data_size);
++   return true;
++}
++#elif defined(HAVE_COMPRESSION)
+--- a/src/util/disk_cache_os.c
++++ b/src/util/disk_cache_os.c
+@@ -990,0 +991,6 @@
++
++#ifdef MSH_OHOS
++   /* one place that every process of HarmonyOS sees, also from inside an app's own view of the files */
++   if (!path)
++      path = "/dev/msh_shaders";
++#endif
+--- a/src/util/log.c
++++ b/src/util/log.c
+@@ -161 +161 @@
+-            fp = fopen(log_file, "w");
++            fp = fopen(log_file, "a");
+--- a/src/vulkan/runtime/vk_device.c
++++ b/src/vulkan/runtime/vk_device.c
+@@ -442,0 +443,2 @@
++   mesa_loge("lost: %s:%d: %s", file, line, msg);
++
+--- a/src/vulkan/runtime/vk_nir.c
++++ b/src/vulkan/runtime/vk_nir.c
+@@ -25,0 +26 @@
++#include "util/log.h"
+@@ -63,0 +65 @@
++      mesa_loge("SPIR-V offset %lu: %s", (unsigned long) spirv_offset, message);   /* msh */
+@@ -288,0 +291,10 @@
++   const char *msh_dir = getenv("MSH_SPV_DIR");   /* msh: keep every shader for a look */
++   if (msh_dir) {
++      uint64_t h = 1469598103934665603ull;
++      for (size_t i = 0; i < spirv_size_B / 4; i++) h = (h ^ spirv_data[i]) * 1099511628211ull;
++      char name[256];
++      snprintf(name, sizeof name, "%s/%016llx.%d.spv", msh_dir, (unsigned long long)h, (int)stage);
++      FILE *f = fopen(name, "wx");
++      if (f) { fwrite(spirv_data, 1, spirv_size_B, f); fclose(f); }
++   }
++
+--- a/src/gallium/drivers/llvmpipe/lp_fence.c
++++ b/src/gallium/drivers/llvmpipe/lp_fence.c
+@@ -44,0 +45,6 @@
++#ifdef MSH_OHOS
++#include <fcntl.h>
++#include <linux/dma-heap.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++#endif
+@@ -320,0 +327,25 @@
++#ifdef MSH_OHOS
++   /* Android supplies a system DMA heap, not /dev/udmabuf. Obtain the
++    * kernel sync_file for an empty reservation. As in llvmpipe's usual
++    * path, lp_fence_get_fd waits for rendering before duplicating it. */
++   int heap = open("/dev/dma_heap/system", O_RDONLY | O_CLOEXEC);
++   if (heap >= 0) {
++      struct dma_heap_allocation_data alloc = {
++         .len = 4096,
++         .fd_flags = O_RDWR | O_CLOEXEC,
++      };
++      if (!ioctl(heap, DMA_HEAP_IOCTL_ALLOC, &alloc)) {
++         struct dma_buf_export_sync_file sync = {
++            .flags = DMA_BUF_SYNC_RW,
++            .fd = -1,
++         };
++         if (!ioctl(alloc.fd, DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &sync))
++            screen->dummy_sync_fd = sync.fd;
++         close(alloc.fd);
++      }
++      close(heap);
++   }
++   pscreen->fence_get_fd = lp_fence_get_fd;
++   return;
++#endif
++
+--- a/src/gallium/frontends/lavapipe/lvp_device.c
++++ b/src/gallium/frontends/lavapipe/lvp_device.c
+@@ -375 +375,2 @@
+-      int dmabuf_bits = DRM_PRIME_CAP_EXPORT | DRM_PRIME_CAP_IMPORT;
++      /* Droidmony imports linear DMA-BUFs. Export is optional and queried per format. */
++      int dmabuf_bits = DRM_PRIME_CAP_IMPORT;
+@@ -1544 +1545,2 @@
+-   int dmabuf_bits = DRM_PRIME_CAP_EXPORT | DRM_PRIME_CAP_IMPORT;
++   /* Droidmony imports linear DMA-BUFs. Export is optional and queried per format. */
++   int dmabuf_bits = DRM_PRIME_CAP_IMPORT;
+@@ -2593,0 +2596,7 @@
++   /* Check imported allocation bounds before publishing any CPU pointer. */
++   if (mem->vk.import_handle_type &&
++       (memory_offset > mem->vk.size ||
++        plane->offset > mem->vk.size - memory_offset ||
++        plane->size > mem->vk.size - memory_offset - plane->offset))
++      return vk_error(device, VK_ERROR_INVALID_EXTERNAL_HANDLE);
++
+--- a/src/gallium/targets/lavapipe/meson.build
++++ b/src/gallium/targets/lavapipe/meson.build
+@@ -5 +5 @@
+-  [ 'lavapipe_target.c' ],
++  [ 'lavapipe_target.c', 'lvp_unwind.c' ],
+@@ -11 +11,2 @@
+-  link_args : [vulkan_icd_link_args, ld_args_bsymbolic, ld_args_gc_sections],
++  link_args : [vulkan_icd_link_args, ld_args_bsymbolic, ld_args_gc_sections,
++    '-Wl,--wrap=__register_frame,--wrap=__deregister_frame,--gc-sections'],
+--- a/src/gallium/frontends/lavapipe/lvp_image.c
++++ b/src/gallium/frontends/lavapipe/lvp_image.c
+@@ -134,0 +135,16 @@
++      /* lp_rast renders an entire 4x4 stamp at the bottom/right edge.
++       * Explicit OHOS colour targets must cover those pixels even when
++       * the visible dimensions are odd. Keep the logical extent intact. */
++      if ((pCreateInfo->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) &&
++          !util_format_is_compressed(template.format) &&
++          pCreateInfo->imageType == VK_IMAGE_TYPE_2D) {
++         uint64_t rows = align(template.height0, 4);
++         uint64_t min_pitch = (uint64_t)align(template.width0, 4) *
++                              util_format_get_blocksize(template.format);
++         uint64_t bytes = rows * whandle.stride;
++         if (whandle.stride < min_pitch || bytes > UINT32_MAX ||
++             (whandle.image_stride && whandle.image_stride < bytes))
++            return vk_error(device, VK_ERROR_INVALID_EXTERNAL_HANDLE);
++         if (!whandle.image_stride)
++            whandle.image_stride = bytes;
++      }
+@@ -517 +533,9 @@
+-      if (image->planes[image_plane].bo->bind & PIPE_BIND_SHADER_IMAGE) {
++      /* DDGR can use a 2D colour target as a subpass input without the
++       * matching creation-time hint. Build both real views before the
++       * descriptor is written, including for imported linear buffers. */
++      const bool ddgr_color =
++         (view->vk.view_type == VK_IMAGE_VIEW_TYPE_2D ||
++          view->vk.view_type == VK_IMAGE_VIEW_TYPE_2D_ARRAY) &&
++         view->vk.aspects == VK_IMAGE_ASPECT_COLOR_BIT &&
++         !ycbcr_info && !is_emulated && !util_format_is_compressed(plane_format);
++      if (ddgr_color || (image->planes[image_plane].bo->bind & PIPE_BIND_SHADER_IMAGE)) {
+@@ -523 +547 @@
+-      if (image->planes[image_plane].bo->bind & PIPE_BIND_SAMPLER_VIEW) {
++      if (ddgr_color || (image->planes[image_plane].bo->bind & PIPE_BIND_SAMPLER_VIEW)) {
+--- a/src/gallium/frontends/lavapipe/lvp_descriptor_set.c
++++ b/src/gallium/frontends/lavapipe/lvp_descriptor_set.c
+@@ -474,0 +475,16 @@
++/* Keep every descriptor write path consistent. Unsupported planes do
++ * not have a pipe image. Use the same null representation as Lavapipe
++ * uses for a missing view, never hand an empty resource to llvmpipe. */
++static void
++lvp_write_ohos_image(struct lvp_device *device, struct lp_image_descriptor *out,
++                     const struct lvp_image_view *view, unsigned p)
++{
++   if (!view->planes[p].iv.resource || !view->planes[p].image_handle) {
++      memset(out, 0, sizeof(*out));
++      out->functions = device->null_image_handle->functions;
++      return;
++   }
++   lp_jit_image_from_pipe(&out->image, &view->planes[p].iv);
++   out->functions = view->planes[p].image_handle->functions;
++}
++
+@@ -570,2 +586 @@
+-                  lp_jit_image_from_pipe(&desc[p].image, &iview->planes[p].iv);
+-                  desc[p].functions = iview->planes[p].image_handle->functions;
++                  lvp_write_ohos_image(device, &desc[p], iview, p);
+@@ -888,2 +903 @@
+-                  lp_jit_image_from_pipe(&image_desc[p].image, &iview->planes[p].iv);
+-                  image_desc[p].functions = iview->planes[p].image_handle->functions;
++                  lvp_write_ohos_image(device, &image_desc[p], iview, p);
+@@ -1115,2 +1129 @@
+-            lp_jit_image_from_pipe(&image_desc[p].image, &iview->planes[p].iv);
+-            image_desc[p].functions = iview->planes[p].image_handle->functions;
++            lvp_write_ohos_image(device, &image_desc[p], iview, p);
+@@ -1262,2 +1275 @@
+-                  lp_jit_image_from_pipe(&image_desc[p].image, &iview->planes[p].iv);
+-                  image_desc[p].functions = iview->planes[p].image_handle->functions;
++                  lvp_write_ohos_image(device, &image_desc[p], iview, p);

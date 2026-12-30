@@ -92,8 +92,27 @@ static u32 transact(Proc*p,Thread*th,const Td&d,bool reply){ Proc*to=0; Thread*t
   else { tdone(th); if(node->async_busy)qadd(node->async,&t->w); else { node->async_busy=true; qadd(to->todo,&t->w); wake_proc(to); } }
   unlock(A->l); return 0; }
 
+// Throttle only sustained, repetitive synchronous calls from a detached KV
+// executor on Pixel. Never wait inside the arena lock or a nested IPC.
+static void pace_kv(Thread* th, const Td& d) {
+  if (!A->pixel || th->stack || (d.flags & 1)) return;
+  auto& r = th->retry;
+  if (!(r.samples++ & 63)) {
+    char name[16] = {};
+    r.worker = !sc(N_prctl,16,(u64)name) && eq(name,"TaskExecutor_KV");
+    if (!r.worker) r.calls = 0;
+  }
+  if (!r.worker) return;
+  u64 t[2];
+  if (sc(N_clock,1,(u64)t)) return;
+  u32 ms = r.pause(t[0]*1000000000ul+t[1], ((u64)(u32)d.target << 32) | d.code);
+  if (!ms) return;
+  u64 delay[2] = {0,ms*1000000ul};
+  sc(101,(u64)delay); // nanosleep, interruptible
+}
+
 static i64 do_write(Proc*p,Thread*th,Bwr*b){ u8*s=(u8*)b->wbuf+b->wdone,*e=(u8*)b->wbuf+b->wsize; while(s+4<=e&&!th->err){ u32 c=*(u32*)s; u8*a=s+4; s=a+(c>>16&0x3fff); if(s>e)return -EINVAL; u64 v=0; if((c>>16&0x3fff)>=8)memcpy(&v,a,8); u32 h=(u32)v; if((c>>16&0x3fff)==4)h=*(u32*)a; switch(c){
-    case BC_TRANSACTION: case BC_REPLY: case BC_TRANSACTION_SG: case BC_REPLY_SG:{ Td d; memcpy(&d,a,64); if(u32 r=transact(p,th,d,c==BC_REPLY||c==BC_REPLY_SG)){ if(c==BC_REPLY||c==BC_REPLY_SG){ lock(A->l); Txn*in=th->stack; if(in&&in->tot==th&&r==BR_FAILED){ reply_dead(in,BR_FAILED); in_done(th,in); } unlock(A->l); } /* as in the kernel: who answers learns nothing of the failure, who calls gets only the error. A second word would stay unread and end the thread's next call before it is sent; that call then goes out later, with its data long gone */ th->err=c==BC_REPLY||c==BC_REPLY_SG?BR_COMPLETE:r; } break; }
+    case BC_TRANSACTION: case BC_REPLY: case BC_TRANSACTION_SG: case BC_REPLY_SG:{ Td d; memcpy(&d,a,64); if(c==BC_TRANSACTION||c==BC_TRANSACTION_SG)pace_kv(th,d); if(u32 r=transact(p,th,d,c==BC_REPLY||c==BC_REPLY_SG)){ if(c==BC_REPLY||c==BC_REPLY_SG){ lock(A->l); Txn*in=th->stack; if(in&&in->tot==th&&r==BR_FAILED){ reply_dead(in,BR_FAILED); in_done(th,in); } unlock(A->l); } /* as in the kernel: who answers learns nothing of the failure, who calls gets only the error. A second word would stay unread and end the thread's next call before it is sent; that call then goes out later, with its data long gone */ th->err=c==BC_REPLY||c==BC_REPLY_SG?BR_COMPLETE:r; } break; }
     case BC_FREE:{ lock(A->l); Buf*x=p->bufs; while(x&&(x->freed||p->ubase+x->off!=v))x=x->n; if(x)buf_done(p,x); unlock(A->l); break; }
     case BC_INCREFS: case BC_ACQUIRE: case BC_RELEASE: case BC_DECREFS:{ lock(A->l); Ref*r=ref_h(p,h); if(!r&&!h&&A->mgr[p->ctx]&&A->mgr[p->ctx]->p!=p&&(c==BC_INCREFS||c==BC_ACQUIRE))r=ref_for(p,A->mgr[p->ctx]); if(r&&c==BC_ACQUIRE&&r->strong<=0&&r->node->strong<=0)r=0; /* nobody has held it any more: it cannot be brought back, only the owner can send it again */ if(r){ if(c==BC_INCREFS||c==BC_ACQUIRE)ref_inc(r,c==BC_ACQUIRE); else ref_put(r,c==BC_RELEASE); } unlock(A->l); break; }
     case BC_INCREFS_DONE: case BC_ACQUIRE_DONE:{ lock(A->l); Node*n=node_get(p,v,0,0,false); if(n&&(c==BC_ACQUIRE_DONE?n->pend:n->pendw)){ (c==BC_ACQUIRE_DONE?n->pend:n->pendw)=false; node_note(n); } unlock(A->l); break; } case BC_REGISTER: lock(A->l); th->looper|=L_REG; if(p->requested>0){ p->requested--; p->started++; } unlock(A->l); break; case BC_ENTER: th->looper|=L_ENTER; break; case BC_EXIT: th->looper=0; break;

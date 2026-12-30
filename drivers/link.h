@@ -1,5 +1,5 @@
 // Buffers come from the Android app (those that can be shown) or from the kernel's dma-buf heap;
-// fences are from a KGSL timeline or sync source (Adreno) or from a clock of our own (Mali, kbase.h), real sync files that the GPU and Android understand.
+// fences are from a KGSL timeline or sync source (Adreno) or from a clock of our own (PanVK Mali, kbase.h); Pixel backends synchronize with Android release fences / D_DONE.
 #pragma once
 #include "disp.h"
 #include "kbase.h"
@@ -20,6 +20,16 @@
 #include <time.h>
 #include <unistd.h>
 #include <dlfcn.h>
+#include "gpu_backend.h"
+static msh_gpu::Backend gpu_backend(){
+  using namespace msh_gpu;
+  const char*mode=getenv("MSH_PIXEL_GPU");
+  bool android=mode?!strcmp(mode,"android"):!access("/vendor/etc/msh_pixel_vulkan",F_OK);
+  return select(access("/dev/kgsl-3d0", F_OK)==0,
+                access(library(Backend::Lavapipe), R_OK)==0,
+                android && access(library(Backend::Android),R_OK)==0,
+                access(library(Backend::PanVK), R_OK)==0);
+}
 #ifdef SYSTEM_NEW
 void*operator new(size_t n); void operator delete(void*p)noexcept;
 #else
@@ -48,7 +58,7 @@ struct KtCreate { u64 seqno; u32 id,pad; }; struct KtVal { u64 seqno; u32 tl,pad
 static bool fences(){
   if(X.tl||X.use_source||X.mali.fd>=0)return true;
   if(X.kgsl<0)X.kgsl=open("/dev/kgsl-3d0",O_RDWR|O_CLOEXEC);
-  if(X.kgsl<0)return kb_start(X.mali);
+  if(X.kgsl<0)return gpu_backend()==msh_gpu::Backend::PanVK&&kb_start(X.mali);
   KtCreate timeline={};
   if(!ioctl(X.kgsl,_IOWR(9,0x58,KtCreate),&timeline)){
     X.tl=timeline.id;
@@ -141,6 +151,6 @@ static int heap_alloc(u64 n){
 }
 static int ask_alloc(DMsg&m){ if(!up())return -1; int fd=-1; static Lock l; l.lock(); bool ok=d_send(X.s,m,D_HEAD,nullptr,0)&&d_recv(X.s,m,&fd)&&fd>=0; l.unlock(); return ok?fd:-1; }
 static int plain_alloc(u64 n){ int fd=heap_alloc(n); if(fd>=0)return fd; DMsg m; memset(&m,0,D_HEAD); m.type=D_PLAIN; m.size=(n+4095)&~4095ull; return ask_alloc(m); }
-static int screen_alloc(u32 w,u32 h,u32 fmt,u64 usage,u32 stride,u64 size){ if(!d_screen(fmt,usage))return -1; DMsg m; memset(&m,0,D_HEAD); m.type=D_ALLOC; m.w=(int)w; m.h=(int)h; m.fmt=fmt; m.usage=usage; m.stride=stride; m.size=size; return ask_alloc(m); }
+static int screen_alloc(u32 w,u32 h,u32 fmt,u64 usage,u32 stride,u64 size){ if(!d_screen(fmt,usage))return -1; DMsg m; memset(&m,0,D_HEAD); m.type=D_ALLOC; m.seq=msh_gpu::strictPresentation(gpu_backend())?1:0; m.w=(int)w; m.h=(int)h; m.fmt=fmt; m.usage=usage; m.stride=stride; m.size=size; return ask_alloc(m); }
 static void screen_free(int fd,u32 fmt,u64 usage){ struct stat st; if(X.s<0||!d_screen(fmt,usage)||fstat(fd,&st))return; DMsg m; memset(&m,0,D_HEAD); m.type=D_FREE; m.seq=(u64)st.st_ino; d_send(X.s,m,D_HEAD,nullptr,0); }
 struct BufSync { u64 flags; }; static void cpu_sync(int fd,bool end){ BufSync s={3ull|(end?4:0)}; ioctl(fd,_IOW('b',0,BufSync),&s); }

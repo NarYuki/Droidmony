@@ -30,8 +30,9 @@ driver video/omx passthrough/indirect/libOMX_Core.z.so
 # Keep the descriptor set in the SPIR-V and the pipeline layout in agreement.
 for f in shrink.comp across.comp down.frag; do
   for set in 3 5; do
-    glslangValidator -DHPS_SET=$set -V --target-env vulkan1.1 -Os drivers/vulkan/blur/$f --vn sh_${f%.*}_$set -o $T/$f.$set.h > /dev/null
+    glslangValidator -DHPS_SET=$set -DHPS_FMT=rgba16f -V --target-env vulkan1.1 -Os drivers/vulkan/blur/$f --vn sh_${f%.*}_$set -o $T/$f.$set.h > /dev/null
   done
+  glslangValidator -DHPS_SET=5 -DHPS_FMT=rgba8 -DHPS_FAST=1 -V --target-env vulkan1.1 -Os drivers/vulkan/blur/$f --vn sh_${f%.*}_5_8 -o $T/$f.5.8.h > /dev/null
 done
 glslangValidator -V --target-env vulkan1.1 -Os drivers/vulkan/blur/all.vert --vn sh_all -o $T/all.vert.h > /dev/null
 $F -I$T -c drivers/vulkan/icd.cc -o $T/icd.o; $L -soname vulkan.msh.so --no-undefined $T/icd.o $T/libhilog.so $S/lib/libc.so -o $O/passthrough/vulkan.msh.so

@@ -50,6 +50,7 @@ class Monitor(private val c: Context, private val id: String, private val frames
         while (!over) try { round(); sleep(1000) } catch (e: InterruptedException) { } catch (e: Exception) { android.util.Log.w("msh", "monitor", e); try { sleep(2000) } catch (x: InterruptedException) { } }
     }
 
+    private var lastStage: Stage? = null
     private fun round() {
         val now = SystemClock.elapsedRealtime(); val seen = overlay || now0() - File(run, "watch").lastModified() < 5000
         val pids = ArrayList<Int>(); var stage = phase; val starting = stage == Stage.INIT && !done; val names = ArrayList<String>()
@@ -58,6 +59,10 @@ class Monitor(private val c: Context, private val id: String, private val frames
         if (stage == Stage.INIT) { // phase INIT stands for "HarmonyOS has been started": how far it is, its programs tell
             stage = if (recovery()) Stage.RECOVERY else Stage.of(names, frames() > 0, done)
             if (!done && frames() > 0 && now - asked > 2500) { asked = now; Thread { if (Store.shell(c, id, "param get bootevent.boot.completed", 5).text.trim() == "true") done = true }.start() }
+        }
+        if (BuildConfig.PIXEL_GRAPHICS && lastStage != stage) {
+            lastStage = stage
+            android.util.Log.i("msh", "Pixel stage=$stage elapsedMs=${now - since}")
         }
         Main.unseen(stage.busy); took.putIfAbsent(stage, now - since); if (stage.busy) fault(); val load = if (stage.busy) load() else null; if (!over) Running.tell(c, stage, load)
         if (seen) measure(now, pids)
@@ -70,7 +75,8 @@ class Monitor(private val c: Context, private val id: String, private val frames
     private companion object { const val NONE = "-" }
 
     private fun measure(now: Long, pids: List<Int>) {
-        val f = frames(); val fps = if (drawnAt == 0L || f < drawn || now - drawnAt > 5000) 0f else (f - drawn) * 1000f / (now - drawnAt).coerceAtLeast(1); drawn = f; drawnAt = now
+        val f = if (BuildConfig.PIXEL_GRAPHICS) Main.latched() else frames()
+        val fps = if (drawnAt == 0L || f < drawn || now - drawnAt > 5000) 0f else (f - drawn) * 1000f / (now - drawnAt).coerceAtLeast(1); drawn = f; drawnAt = now
         val was = ticks; val wasAt = ticksAt; ticks = pids.associateWith { Meter.ticks(Store.read(File("/proc/$it/stat"))) } + (android.os.Process.myPid() to Meter.ticks(Store.read(File("/proc/self/stat")))); ticksAt = now
         val cpu = if (wasAt == 0L || now - wasAt > 5000) 0f else Meter.load(was, ticks, now - wasAt, Runtime.getRuntime().availableProcessors())
         if (now - memoryAt > 5000) { memoryAt = now; memory = pids.sumOf { Meter.own(Store.read(File("/proc/$it/status"))) } }

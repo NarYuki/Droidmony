@@ -1,17 +1,26 @@
 plugins { id("com.android.application"); kotlin("plugin.compose") }
 val out = rootDir.resolve("build")
+val pixel = providers.gradleProperty("pixel").orNull == "true"
 val gitCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD"); workingDir = rootDir; isIgnoreExitValue = true }.standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }.get()
 android {
     namespace = "moe.n4tsu.ash"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
-    defaultConfig { applicationId = "moe.n4tsu.ash"; minSdk = 31; targetSdk = 36; versionCode = gitCode; versionName = "0.2.0"; ndk { abiFilters += "arm64-v8a" } }
+    defaultConfig {
+        applicationId = "moe.n4tsu.ash"; minSdk = 31; targetSdk = 36; versionCode = gitCode; versionName = "0.2.0"; ndk { abiFilters += "arm64-v8a" }
+        manifestPlaceholders["appLabel"] = if (pixel) "Droidmony Pixel" else "Droidmony"
+        buildConfigField("boolean", "PIXEL_GRAPHICS", pixel.toString())
+        if (pixel) {
+            applicationId = "moe.n4tsu.ash.pixel"
+            versionNameSuffix = "-pixel"
+        }
+    }
     // the key the app on the phone was signed with: with another one Android would want it removed first, and HarmonyOS' data with it. build.sh sets these
     signingConfigs { create("own") { val pass = System.getenv("DROIDMONY_KEY_PASS") ?: "android"; storeFile = file(System.getenv("DROIDMONY_KEY") ?: out.resolve("debug.jks").path); storePassword = pass; keyPassword = pass; keyAlias = System.getenv("DROIDMONY_KEY_ALIAS") ?: "msh" } }
     buildTypes { configureEach { signingConfig = signingConfigs["own"]; isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro") } }
     sourceSets["main"].apply { jniLibs.directories.add(out.resolve("jni").path); assets.directories.add(out.resolve("assets").path) }
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/*.so" } } // libmsh.so is a program: it has to lie in the file system
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    buildFeatures { compose = true; aidl = true }
+    buildFeatures { compose = true; aidl = true; buildConfig = true }
     androidResources { generateLocaleConfig = true } // the languages are the folders res/values-*
     lint { checkReleaseBuilds = false }
 }

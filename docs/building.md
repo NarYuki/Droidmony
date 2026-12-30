@@ -1,6 +1,6 @@
 # Building
 
-[简体中文](building.zh.md)
+[简体中文](building.zh.md) · [Experimental Tensor G4 build](pixel.md)
 
 Works on a Mac, and on Ubuntu 24.04: that is how GitHub builds every change (`.github/actions/parts/action.yml` has the packages it needs).
 

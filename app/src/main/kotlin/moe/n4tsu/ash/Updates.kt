@@ -13,10 +13,10 @@ import java.net.URL
 object Updates {
     private const val CHANNEL = "updates"; private const val NOTE = 4
     private fun kept(c: Context) = File(c.cacheDir, "releases"); private fun mark(c: Context) = File(c.cacheDir, "releases.etag")
-    fun here(c: Context) = Version.of(Installer.version(c)) ?: Version.of("0.0.0")!!
+    fun here(c: Context) = Version.of(Installer.version(c).substringBefore(' ').substringBefore('-')) ?: Version.of("0.0.0")!!
 
     /** The releases newer than this app, the newest first. Not on the main thread; throws if GitHub cannot be asked. */
-    fun ask(c: Context): List<Release> { val u = URL(Release.ASK).openConnection() as HttpURLConnection
+    fun ask(c: Context): List<Release> { if (BuildConfig.PIXEL_GRAPHICS) return emptyList(); val u = URL(Release.ASK).openConnection() as HttpURLConnection
         try { u.connectTimeout = 10000; u.readTimeout = 15000; u.setRequestProperty("Accept", "application/vnd.github+json"); u.setRequestProperty("User-Agent", "Droidmony"); if (kept(c).isFile) Store.read(mark(c)).takeIf { it.isNotEmpty() }?.let { u.setRequestProperty("If-None-Match", it) }
             val t = when (val k = u.responseCode) { 304 -> Store.read(kept(c)); 200 -> { val b = u.inputStream.use { i -> val o = java.io.ByteArrayOutputStream(); val x = ByteArray(1 shl 14); while (true) { val n = i.read(x); if (n < 0) break; o.write(x, 0, n); if (o.size() > 4 shl 20) throw IOException("GitHub: too long an answer") }; o.toString("UTF-8") }; Release.list(b); Store.write(kept(c), b); Store.write(mark(c), u.getHeaderField("ETag") ?: ""); b }; else -> throw IOException("GitHub: $k") }
             return Release.newer(t, here(c)) } finally { u.disconnect() } }

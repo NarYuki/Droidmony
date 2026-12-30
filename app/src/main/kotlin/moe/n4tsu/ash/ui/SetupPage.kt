@@ -53,13 +53,14 @@ fun askWifi(h: Home?) = h?.ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifes
             Text(t(R.string.welcome_to_droidmony), style = MaterialTheme.typography.headlineLargeEmphasized, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         "phone" -> { val room = Firmware.room("phone").first; val much = l.free == 0L || l.free > room; Question(R.drawable.ic_phone_android, t(R.string.requirements), t(R.string.what_it_takes_to_run)) {
             Group {
-                line(R.drawable.ic_memory, l.t(R.string.chip), l.t(R.string.needs_adreno_or_mali, listOf(Build.SOC_MANUFACTURER.replace("QTI", "Qualcomm"), Build.SOC_MODEL).filter { it != Build.UNKNOWN }.joinToString(" ").ifEmpty { "—" })) { State(Limits.gpu) }
+                line(R.drawable.ic_memory, l.t(R.string.chip), l.t(if (Limits.pixelMali) R.string.pixel_mali else R.string.needs_adreno_or_mali, listOf(Build.SOC_MANUFACTURER.replace("QTI", "Qualcomm"), Build.SOC_MODEL).filter { it != Build.UNKNOWN }.joinToString(" ").ifEmpty { "—" })) { State(Limits.gpu) }
                 line(R.drawable.ic_settings, "Android", l.t(R.string.needs_12_or_newer, Build.VERSION.RELEASE)) { State(true) }
                 line(R.drawable.ic_terminal, l.t(R.string.kernel), l.t(R.string.needs_4_19_or_newer, Limits.kernel.substringBefore('-'))) { State(Limits.kernelGood) }
                 line(R.drawable.ic_memory, l.t(R.string.memory), l.t(R.string.needs_6_gb_or_more, if (ramGb > 0) "$ramGb GB" else "—")) { if (ramGood) State(true) else if (ramOk) Sign(R.drawable.ic_warning, null, tint = MaterialTheme.colorScheme.tertiary) else State(false) }
                 line(R.drawable.ic_storage, l.t(R.string.free_space), l.t(R.string.needs, Meter.size(l.free), Meter.size(room))) { State(much) }
             }
-            if (!Limits.gpu) Notice(R.drawable.ic_error, t(R.string.only_adreno_and_mali_are_supported), true)
+            if (Limits.pixelMali) Notice(R.drawable.ic_warning, t(R.string.mali_experimental), true)
+            else if (!Limits.gpu) Notice(R.drawable.ic_error, t(R.string.only_adreno_and_mali_are_supported), true)
             if (!Limits.kernelGood) Notice(R.drawable.ic_error, t(R.string.linux_4_19_or_newer), true)
             if (!ramOk) Notice(R.drawable.ic_error, t(R.string.memory_too_low), true)
             else if (!ramGood) Notice(R.drawable.ic_warning, t(R.string.memory_tight), false)
@@ -71,7 +72,7 @@ fun askWifi(h: Home?) = h?.ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifes
         "allow" -> Question(R.drawable.ic_notifications, t(R.string.what_droidmony_may_use), t(R.string.all_of_it_can_be)) { Group {
             tap(R.drawable.ic_notifications, l.t(R.string.notifications), l.t(R.string.progress_of_a_download_and), end = { Mark(v.note) }) { askNotes(home) }
             tap(R.drawable.ic_camera, l.t(R.string.camera_and_microphone), l.t(R.string.for_the_apps_inside_harmonyos), end = { Mark(v.media) }) { askMedia(home) }
-            tap(R.drawable.ic_wifi, l.t(R.string.location), l.t(R.string.only_for_the_name_of), end = { Mark(v.wifi) }) { askWifi(home) } } }
+            tap(R.drawable.ic_wifi, l.t(R.string.location), l.t(if (Limits.pixelMali) R.string.pixel_location_reason else R.string.only_for_the_name_of), end = { Mark(v.wifi) }) { askWifi(home) } } }
         "swipe" -> PracticePage(practice, tried, way) { Store.app(c, Settings.MENU, it); way = it; tried = false }
         else -> { val all = v.battery && v.processes; Question(if (all) R.drawable.ic_check_circle else R.drawable.ic_warning, if (all) t(R.string.all_is_ready) else t(R.string.a_limit_is_still_on), if (all) t(R.string.next_comes_a_container_one) else t(R.string.android_can_stop_harmonyos_while)) { Group {
             tap(R.drawable.ic_battery_full, l.t(R.string.battery_limit), if (v.battery) l.t(R.string.no_limit) else l.t(R.string.limited), end = { State(v.battery) }) { step = steps.indexOf("battery") }

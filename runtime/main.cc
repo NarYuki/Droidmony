@@ -2,9 +2,10 @@
 #include "arena.h"
 void daemon_main();
 #include <stdarg.h>
-struct __attribute__((packed,may_alias)) U8{ u64 v; };
-extern "C" { void*memcpy(void*d,const void*s,u64 n){ u8*a=(u8*)d; const u8*b=(const u8*)s; for(;n>=8;n-=8,a+=8,b+=8)((U8*)a)->v=((const U8*)b)->v; while(n--){ *a++=*b++; asm volatile(""); } return d; }
-void*memset(void*d,int c,u64 n){ u8*a=(u8*)d; while(n--){ *a++=c; asm volatile(""); } return d; }
+#include "bytes.h"
+extern "C" {
+void*memcpy(void*d,const void*s,u64 n){ return msh_memory::copy(d,s,n); }
+void*memset(void*d,int c,u64 n){ return msh_memory::fill(d,c,n); }
 int memcmp(const void*a,const void*b,u64 n){ const u8*x=(const u8*)a,*y=(const u8*)b; for(;n--;x++,y++)if(*x!=*y)return *x-*y; return 0; }
 u64 strlen(const char*s){ const char*p=s; while(*p){ p++; asm volatile(""); } return p-s; }
 void rt_jump(u64 sp,u64 pc); void rt_entry(); }
@@ -38,7 +39,11 @@ extern "C" void rt_main(u64*sp){ int argc=(int)sp[0]; char**av=(char**)(sp+1); i
   prog=av[2]; Img m,in; in.entry=0; int e=load(av[2],m,false); if(e)die("msh: %s: error %d",av[2],(u64)(i64)-e); if(m.interp[0]&&(e=load(m.interp,in,true)))die("msh: %s: error %d",m.interp,(u64)(i64)-e);
   int gc=argc-3; u64 nv=1+gc+1+ne+1+na*2; u64*v=(u64*)(((u64)__builtin_alloca(nv*8+32)+15)&~15ul); u64*w=v; *w++=gc; for(int i=0;i<gc;i++)*w++=(u64)av[3+i]; *w++=0; for(int i=0;i<ne;i++)*w++=(u64)ev[i]; *w++=0;
   for(int i=0;i<na;i++){ u64 k=aux[i*2],x=aux[i*2+1]; if(k==3)x=m.phdr; else if(k==5)x=m.phnum; else if(k==7)x=in.entry?in.base:0; else if(k==9)x=m.entry; else if(k==31)x=(u64)av[2]; else if(k>=11&&k<=14)x=0; else if(k==23)x=0; *w++=k; *w++=x; }
-  arena_attach(); if(token&&arena_have())ids.token=token; if(first){ if(!arena_have())die("msh: start `msh -d ROOT` first"); A->init_pid=mypid(); } if(!inherited)sc(49,(u64)root);
+  arena_attach(); if(token&&arena_have())ids.token=token; if(first){ if(!arena_have())die("msh: start `msh -d ROOT` first"); A->init_pid=mypid(); for(int i=0;i<ne;i++)if(pre(ev[i],"MSH_PIXEL_GPU="))A->pixel=true; } if(!inherited)sc(49,(u64)root);
   { const char*n=av[2]; for(const char*q=n;*q;q++)if(*q=='/')n=q+1; sc(N_prctl,15,(u64)n); }
+  // The launcher's nice level is inherited by every ordinary app worker.
+  // Retain foreground scheduling headroom for the display and input pipeline.
+  if(arena_have() && A->pixel && eq(prog,"/system/bin/appspawn") && sc(141,0,0)>24)
+    sc(140,0,0,(u64)(i64)-4);
   install_sigsys(); if(!inherited&&(e=install_filter()))die("msh: seccomp: error %d",(u64)(i64)-e);
   rt_jump((u64)v,in.entry?in.entry:m.entry); }
