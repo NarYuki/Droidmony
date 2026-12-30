@@ -34,6 +34,8 @@ class Settings(text: String = "") {
         const val SIZE = "pc.size"; const val FULL = "pc.full"; const val VOLUME = "volume.keys"; const val OVERLAY = "overlay"; const val ZONE = "zone"
         /** How rich HarmonyOS draws glass: 0 all of it, 1 less, 2 the least, "firmware" what this model has of itself. */
         const val GLASS = "glass"
+        /** HarmonyOS' notifications appear among Android's. */
+        const val NOTES = "notes"
         /** Phone display cutout passed to HarmonyOS: "auto" (follow phone), "center" (centered punch-hole), "none". */
         const val CUTOUT = "screen.cutout"
         const val HDR = "hdr"
@@ -53,7 +55,7 @@ class Settings(text: String = "") {
 
         val DEFAULTS = mapOf(
             KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "auto", FULL to "1", VOLUME to "1",
-            OVERLAY to "0", PIP to "0", GLASS to "0", CUTOUT to "auto", HDR to "0", JOURNAL to "0", KEEP_SIG to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1", KEEP_ZIP to "0",
+            OVERLAY to "0", PIP to "0", GLASS to "0", CUTOUT to "auto", HDR to "0", NOTES to "1", JOURNAL to "0", KEEP_SIG to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1", KEEP_ZIP to "0",
         )
     }
 }

@@ -527,6 +527,9 @@
     <string name="microphone">麦克风</string>
     <string name="volume_keys_for_harmonyos">将音量键交给HarmonyOS</string>
     <string name="its_volume_is_its_own">在Android的音量范围内，使用独立的音量</string>
+    <string name="notifications_on_android">在Android上显示通知</string>
+    <string name="notifications_on_android_note">HarmonyOS的通知也会显示为Android通知</string>
+    <string name="silent_notifications">%1$s（静默）</string>
     <string name="time_system">时间</string>
     <string name="time_zone">时区</string>
     <string name="as_androids_system">与Android相同：%1$s</string>

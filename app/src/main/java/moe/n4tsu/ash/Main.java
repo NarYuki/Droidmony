@@ -44,9 +44,9 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   boolean pc; int width, height; final java.util.concurrent.CountDownLatch sized = new java.util.concurrent.CountDownLatch(1); // the computer's HarmonyOS: lies on its side, and the size of its screen is known once the window has turned
   String id; volatile droidmony.Settings conf; long confAt; // which device this is, and what the user chose for it in Droidmony's pages
   Monitor monitor; Overlay overlay;
-  protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getBooleanExtra("menu", false)) menu = true; int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
+  protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getBooleanExtra("menu", false)) menu = true; int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
   /** Settings that count at once: the overlay, the volume keys, what HarmonyOS is told about the network, the time zone. */
-  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); h.post(() -> { plate(); pip(); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
+  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); h.post(() -> { plate(); pip(); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
   /** How the menu is opened is the same for all containers: looked up whenever this window comes to the front. The button is there as long as HarmonyOS has a picture. */
   volatile String way = "swipe"; Knob knob; void way() { way = Store.INSTANCE.app(this).get("menu"); knob(); }
   void knob() { h.post(() -> { if (knob != null) knob.setVisibility(!inPip && !way.equals("swipe") && frames() > 0 && (rec == null || !rec.official) ? View.VISIBLE : View.GONE); }); }
@@ -129,7 +129,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (want.isEmpty()) answered.countDown(); else { getPreferences(0).edit().putBoolean("asked", true).putBoolean("asked.camera", true).putBoolean("asked.mic", true).putBoolean("asked.notes", true).apply(); requestPermissions(want.toArray(new String[0]), 1); }
     vibStart();
     sensorsInit();
-    wifiStart();
+    wifiStart(); Notices.follow(this, id, root, conf.on("notes"), true);
     go(); }
   final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
   /** The last picture, small, for the list of containers: made when HarmonyOS' screen is left, goes to sleep or is switched off, never in between. */
@@ -183,6 +183,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     getSystemService(DisplayManager.class).unregisterDisplayListener(displays);
     super.onStop(); synchronized (turnOf) { seen = false; }
   }
+  static boolean inFront() { synchronized (turnOf) { return seen; } }
   static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(s, panelW, panelH, 30, dots, panelW, panelH, 0); whose = 2; return true; } }
   public void surfaceCreated(SurfaceHolder h) { }
   public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
@@ -592,5 +593,5 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     t.setDaemon(true);
     t.start();
   }
-  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { senStopAll(); if (net != null) net.close(); ShizukuBridge.unbind(); if (senThread != null) { senThread.quitSafely(); senThread = null; } if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
+  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { senStopAll(); if (net != null) net.close(); ShizukuBridge.unbind(); if (senThread != null) { senThread.quitSafely(); senThread = null; } if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); Notices.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
 }

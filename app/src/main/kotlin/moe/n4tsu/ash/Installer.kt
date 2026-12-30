@@ -179,7 +179,7 @@ object Installer {
     /** Takes a device away, all of it. The page has asked before; a device others are built on, and the two old ones, stay. */
     fun remove(c: Context, d: Device, say: Say): Job { val id = d.id
         return go(Job(d.name, null, listOf(say(R.string.deleting)))) { if (Fleet.users(id, Store.all(c)).isNotEmpty()) throw IOException(say(R.string.other_containers_use_this_system)); if (Store.running().containsKey(id)) throw IOException(say(R.string.switch_it_off_first))
-            at(0, d.name); val gone = File(c.filesDir, "gone.$id." + System.currentTimeMillis()); if (!Store.folder(c, id).renameTo(gone)) throw IOException(id); Store.confFile(c, id).delete(); Store.parameters(c, id).delete(); Store.picture(c, id).delete(); Tree(c, id).forget(); wipe(gone) } }
+            at(0, d.name); val gone = File(c.filesDir, "gone.$id." + System.currentTimeMillis()); if (!Store.folder(c, id).renameTo(gone)) throw IOException(id); Store.confFile(c, id).delete(); Store.parameters(c, id).delete(); Store.picture(c, id).delete(); Tree(c, id).forget(); Notices.forget(c, id); wipe(gone) } }
 
     // ---- apps ----
     private const val MAX_APP_ENTRIES = 200; private const val KEEP_FREE_BYTES = 512L shl 20

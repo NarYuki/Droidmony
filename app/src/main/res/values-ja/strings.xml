@@ -525,6 +525,9 @@
     <string name="microphone">マイク</string>
     <string name="volume_keys_for_harmonyos">音量キーをHarmonyOSに渡す</string>
     <string name="its_volume_is_its_own">Androidの音量の範囲内で、独立した音量になります</string>
+    <string name="notifications_on_android">通知をAndroidに表示</string>
+    <string name="notifications_on_android_note">HarmonyOSの通知を、Androidの通知としても表示します</string>
+    <string name="silent_notifications">%1$s（サイレント）</string>
     <string name="time_system">時刻</string>
     <string name="time_zone">タイムゾーン</string>
     <string name="as_androids_system">Androidと同じ: %1$s</string>

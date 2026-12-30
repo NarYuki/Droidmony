@@ -35,6 +35,11 @@ class Tests {
         val factor = if (inches < 8) .7f else if (inches < 18) 1f else if (inches < 27) 1.2f else if (inches < 55) 1.6f else 2.4f
         return kotlin.math.hypot(w.toDouble(), h.toDouble()) * 25.4 / mm / standard * factor
     }
+    @Test fun notice() {
+        val n = Notice.read("app=a.b\ntitle=Two \\\\ lines\\nhere=1\ntext=short\nlong=all of it\nslot=1\nwhen=1798625531000\nfixed=0\nonce=1\nicon=0\npicture=0\nmost=100\nvalue=40\ngoes=Open\ndoes=Stop\nline=a\nline=b\n")!!
+        assertEquals("Two \\ lines\nhere=1", n.title); assertEquals("all of it", n.text); assertEquals(1798625531000, n.at); assertTrue(n.loud && n.once && !n.fixed && !n.icon); assertEquals(40, n.value); assertEquals(listOf("Open" to true, "Stop" to false), n.buttons.map { it.title to it.opens }); assertEquals(listOf("a", "b"), n.lines)
+        assertEquals(null, Notice.read("")); assertEquals(null, Notice.read("app=a.b\nslot=1\n")); assertEquals(null, Notice.read("title=cut off\n")); assertFalse(Notice.read("text=x\nslot=65535\npicture=0\n")!!.loud)
+        assertTrue(Notice.named("00ff00ff00ff00ff")); for (f in listOf("do", "00ff00ff00ff00ff.new", "00FF00ff00ff00ff", "../f00ff00ff00ff0")) assertFalse(Notice.named(f)) }
     @Test fun mouse() {
         val screens = listOf(Triple(1080, 2340, 450), Triple(1440, 3200, 560), Triple(2560, 1600, 320), Triple(1920, 1080, 160), Triple(2560, 1440, 160), Triple(3840, 2160, 320), Triple(3840, 2160, 120))
         for ((w, h, dots) in screens) {

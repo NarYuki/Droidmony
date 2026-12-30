@@ -570,6 +570,9 @@
     <string name="microphone">Microphone</string>
     <string name="volume_keys_for_harmonyos">Volume keys for HarmonyOS</string>
     <string name="its_volume_is_its_own">Its volume is its own, within Android\'s</string>
+    <string name="notifications_on_android">Notifications on Android</string>
+    <string name="notifications_on_android_note">HarmonyOS\' notifications appear among Android\'s</string>
+    <string name="silent_notifications">%1$s, silent</string>
     <string name="time_system">Time</string>
     <string name="time_zone">Time zone</string>
     <!-- %1$s: name of a time zone -->

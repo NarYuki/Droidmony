@@ -505,6 +505,9 @@
     <string name="microphone">الميكروفون</string>
     <string name="volume_keys_for_harmonyos">أزرار الصوت لـ HarmonyOS</string>
     <string name="its_volume_is_its_own">مستوى صوته مستقل ضمن حدود Android</string>
+    <string name="notifications_on_android">الإشعارات على Android</string>
+    <string name="notifications_on_android_note">تظهر إشعارات HarmonyOS ضمن إشعارات Android</string>
+    <string name="silent_notifications">%1$s، صامت</string>
     <string name="time_system">الوقت</string>
     <string name="time_zone">المنطقة الزمنية</string>
     <!-- %1$s: name of a time zone -->
