@@ -365,4 +365,26 @@ class Tests {
             Panel.applyCutout(xmlSelfClosing, null)
         )
     }
+
+    @Test fun runtimeOwners() {
+        val rt = "/data/app/~~abc/moe.n4tsu.ash-def/lib/arm64/libmsh.so"
+        val base = "/data/user/0/moe.n4tsu.ash/files/d1"
+        // The app starts the runtime itself: init ("1ROOT"), the helper ("-d ROOT"), a command and a shell (ROOT, with the developer token when there is one)
+        assertEquals("d1", Fleet.owner("$rt\u00001$base/root\u0000/system/bin/init\u0000/bin/init\u0000--second-stage\u00000\u0000"))
+        assertEquals("d1", Fleet.owner("$rt\u0000-d\u0000$base/root\u0000"))
+        assertEquals("d1", Fleet.owner("$rt\u0000$base/root\u0000/system/bin/sh\u0000sh\u0000-c\u0000id\u0000"))
+        assertEquals("d1", Fleet.owner("$rt\u0000T123:$base/root\u0000/system/bin/sh\u0000sh\u0000"))
+        assertEquals("$base/root", Fleet.runtimeRoot("$rt\u0000T123:$base/root\u0000/system/bin/sh\u0000sh\u0000"))
+        // Programs inside HarmonyOS, as runtime/sys.cc starts them: "msh +ROOT", or "+!ROOT" when tracing
+        assertEquals("d1", Fleet.owner("msh\u0000+$base/root\u0000/system/bin/init\u0000/bin/init\u0000"))
+        assertEquals("d1", Fleet.owner("msh\u0000+!$base/root\u0000/system/bin/sh\u0000sh\u0000"))
+        // Not a runtime process, or a command line without a root
+        assertNull(Fleet.owner(""))
+        assertNull(Fleet.owner("moe.n4tsu.ash\u0000android.app.ActivityThread\u0000"))
+        assertNull(Fleet.owner("/system/bin/init\u0000second_stage\u0000"))
+        assertNull(Fleet.owner("$rt\u0000-d\u0000"))
+        assertNull(Fleet.owner("$rt\u0000--second-stage\u0000"))
+        // The recovery program runs on the container's folder, not on its root
+        assertEquals("recovery", Fleet.owner("$rt\u0000$base/recovery\u0000/bin/sh\u0000sh\u0000-c\u0000updater\u0000"))
+    }
 }
