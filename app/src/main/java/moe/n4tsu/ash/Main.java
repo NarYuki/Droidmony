@@ -163,12 +163,14 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   int pose() { return lying() ? 0 : (getDisplay().getRotation() + natural) % 4; }
   int rotation() { return pc ? 0 : (pose() + mount()) % 4; }
   // ---- a phone that folds ---- HarmonyOS for one has two screens (shared Fold). Android phones that fold show the one that is open. On all others it is the outer one; shaking the phone unfolds HarmonyOS, which then lies in the middle of the phone on its side.
-  static droidmony.Fold fold; static boolean inner, big; /* big: Android's own phone is unfolded */ final droidmony.Shake shake = new droidmony.Shake();
+  static droidmony.Fold fold; static boolean inner, big, folding; /* big: Android's own phone is unfolded; folding: it can be */ final droidmony.Shake shake = new droidmony.Shake();
   static int which() { return fold != null && !inner ? 1 : 0; }
   static int mount() { return fold != null && inner ? fold.getMount() : 0; }
   static int upW() { return mount() % 2 == 0 ? panelW : panelH; }
   static int upH() { return mount() % 2 == 0 ? panelH : panelW; }
   static boolean lying() { return fold != null && inner && !big; }
+  /** For the cameras: how the phone lies while HarmonyOS believes it stands (native/camera.cc). */
+  void lie() { if (pc || lying()) lies(getDisplay().getRotation() * 90); else if (fold != null) lies(folding ? -1 : -2); }
   boolean large() { android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(); return droidmony.Fold.Companion.large(b.width(), b.height(), android.util.DisplayMetrics.DENSITY_DEVICE_STABLE); }
   static void face(boolean in) { inner = in; panelW = in ? fold.getPanelW() : fold.getOuterW(); panelH = in ? fold.getPanelH() : fold.getOuterH(); }
   /** Which screens there are, once for each start of the app. The size of the Android screen that is not open is known from the last time it was. */
@@ -176,10 +178,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (fold == null) { big = large(); android.content.SharedPreferences p = getSharedPreferences("fold", 0); seen(p); String o = big ? "outer" : "inner"; int hz = Math.round(getDisplay().getMode().getRefreshRate()), dpi = getResources().getDisplayMetrics().densityDpi;
       File x = new File(base, "display_manager_config.xml"); if (!x.exists()) x = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml");
       fold = droidmony.Fold.Companion.of(Store.firmware(base, conf), Store.read(x), panelW, panelH, big, p.getInt(o + "W", 0), p.getInt(o + "H", 0)); if (fold == null) return;
-      face(big); screen(1, fold.getOuterW(), fold.getOuterH(), hz, dpi); screen(0, fold.getPanelW(), fold.getPanelH(), hz, dpi); }
+      face(big); lie(); screen(1, fold.getOuterW(), fold.getOuterH(), hz, dpi); screen(0, fold.getPanelW(), fold.getPanelH(), hz, dpi); }
     else if (lying()) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
   }
-  void seen(android.content.SharedPreferences p) { if (!big && !getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle")) return; android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(); String o = big ? "inner" : "outer"; p.edit().putInt(o + "W", Math.min(b.width(), b.height())).putInt(o + "H", Math.max(b.width(), b.height())).apply(); }
+  void seen(android.content.SharedPreferences p) { folding = big || getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle"); if (!folding) return; android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(); String o = big ? "inner" : "outer"; p.edit().putInt(o + "W", Math.min(b.width(), b.height())).putInt(o + "H", Math.max(b.width(), b.height())).apply(); }
   /** Android's phone was folded or unfolded: HarmonyOS follows. */
   void follows() { if (fold == null || large() == big) return; big = !big; seen(getSharedPreferences("fold", 0)); Display.Mode m = getDisplay().getMode(); natural = m.getPhysicalWidth() > m.getPhysicalHeight() ? 1 : 0; unfold(big); }
   void unfold(boolean in) { if (fold == null || in == inner) return; android.util.Log.i("msh", in ? "unfolded" : "folded"); forgetFingers(); synchronized (turnOf) { face(in); }
@@ -201,8 +203,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     public void onDisplayRemoved(int id) { }
     public void onDisplayChanged(int id) {
       if (getDisplay().getDisplayId() != id || panel == null) return;
-      if (pc) lies(getDisplay().getRotation() * 90);
-      else if (panel.getRotation() != rotation()) view.postOnAnimation(() -> view.post(() -> {
+      lie(); if (!pc && panel.getRotation() != rotation()) view.postOnAnimation(() -> view.post(() -> {
         // Give surfaceChanged first chance to supply the new size.
         if (now == Main.this && seen && whose == 1 && panel.getRotation() != rotation() && view.getHolder().getSurface().isValid()) surfaceChanged(view.getHolder(), 0, width, height);
       }));
@@ -223,8 +224,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
     if (w <= 0 || h <= 0 || pc && w < h) return;
     follows(); int r = rotation();
-    if (pc) lies(getDisplay().getRotation() * 90);
-    else if (pose < 0 || panel != null && panel.getRotation() != r) posture(pose());
+    lie(); if (!pc && (pose < 0 || panel != null && panel.getRotation() != r)) posture(pose());
     synchronized (turnOf) {
       if (pc && panelW == 0) { panelW = w; panelH = h; }
       width = w; height = h; panel = new Panel(panelW, panelH, w, h, r); mknown = false;
