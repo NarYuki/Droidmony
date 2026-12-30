@@ -34,6 +34,12 @@ class UpgradeTest {
         val x = Record.read(c); assertEquals("1.1", x[Record.APP]); assertFalse(Upgrade.due(x, "new")); val e = Record.events(x).single(); assertEquals("1.0", e.from); assertEquals("1.1", e.to); assertEquals(7, e.at)
         assertTrue(Upgrade.run(box, null, "1.2", "old", 8, mine = old)); assertEquals("off", r.text("system/etc/init/a.cfg")); assertEquals("firmware b", r.text("system/etc/init/b.cfg")); assertNull(r.text("vendor/etc/more")); assertEquals(2, Record.events(Record.read(c)).size) }
 
+    /** HUAWEI's file of camera names is put aside where it needs SVE, unchanged, and stays away with the next version; one without SVE stays where it is. */
+    @Test fun cameraNames() { val p = "vendor/lib64/passthrough/libcamera_vendor_tag_service_1.0.z.so"; val nop = byteArrayOf(0x1f, 0x20, 0x03, 0xd5.toByte()); val cntw = byteArrayOf(0xeb.toByte(), 0xe3.toByte(), 0xa0.toByte(), 0x04)
+        assertTrue(Firmware.sve(nop + cntw)); assertFalse(Firmware.sve(nop + nop)); assertFalse(Firmware.sve(byteArrayOf(0, 0) + cntw + byteArrayOf(0, 0))); assertFalse(Firmware.sve(byteArrayOf(1)))
+        for (body in listOf(nop + cntw, nop + nop)) { val sve = body.contentEquals(nop + cntw); val c = firmware("names-$sve"); c.put("root/$p", "").writeBytes(body); Firmware.adjust(c, "phone", old); born(c, "old")
+            for (again in listOf(false, true)) { if (again) assertTrue(Upgrade.run(Upgrade.Box(c, "phone", conf("names")), null, "1.1", "new", 1, mine = new)); assertEquals(!sve, File(c, "root/$p").exists()); assertContentEquals(body, File(c, if (sve) "original/$p" else "root/$p").readBytes()) } } }
+
     @Test fun rotationPlugin() {
         val sdk = "system/lib64/platformsdk"; val agent = "$sdk/libmotion_agent.z.so"; val driver = "$sdk/libmsh_rotation.z.so"
         val manager = "$sdk/libscreen_session_manager.z.so"; val original = "before\u0000/$agent\u0000after"
