@@ -21,7 +21,7 @@ class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int
         .replaceFirst(Regex("<defaultDisplayCutoutPath>[^<]*<"), "<defaultDisplayCutoutPath>$inner<").replaceFirst(Regex("<subDisplayCutoutPath>[^<]*<"), "<subDisplayCutoutPath>$outer<")
 
     /** launcher_layout_rules.json: the home screen is laid out for the size that stands there, not for the screen's own. The unfolded one has two halves. */
-    fun launcher(s: String): String = Regex("\"(defaultLayout|expand|expandLand)\"\\s*:\\s*\\{[^}]*}").replace(s) { m -> val out = m.groupValues[1] == "defaultLayout"; val lies = m.groupValues[1] == "expandLand"
+    fun launcher(s: String): String = Regex("\"(defaultLayout|expand|expandLand)\"\\s*:\\s*\\{[^}]*\\}").replace(s) { m -> val out = m.groupValues[1] == "defaultLayout"; val lies = m.groupValues[1] == "expandLand"
         val w = if (out) outerW else (if (lies) innerH else innerW) / 2; val h = if (out) outerH else if (lies) innerW else innerH
         m.value.replace(Regex("(\"screenWidth\"\\s*:\\s*)\\d+")) { it.groupValues[1] + w }.replace(Regex("(\"screenHeight\"\\s*:\\s*)\\d+")) { it.groupValues[1] + h } }
 
