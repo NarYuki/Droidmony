@@ -508,6 +508,13 @@
     <string name="parameters">المعاملات</string>
     <string name="the_original_of_a_changed">يُحتفظ بالأصل لأي ملف يتم تعديله</string>
     <string name="developer_mode">وضع المطوّر</string>
+    <string name="wireless_debugging">التصحيح اللاسلكي (hdc)</string>
+    <string name="wireless_debugging_note">الاتصال بالحاوية عبر hdc باستخدام TCP</string>
+    <string name="wireless_debugging_running">قيد التشغيل: %1$s</string>
+    <string name="wireless_debugging_port">المنفذ</string>
+    <string name="wireless_debugging_enabled">تم تفعيل التصحيح اللاسلكي</string>
+    <string name="wireless_debugging_disabled">تم إيقاف التصحيح اللاسلكي</string>
+    <string name="wireless_debugging_failed">فشل تبديل التصحيح اللاسلكي</string>
     <string name="from_the_next_start">من التشغيل التالي</string>
     <string name="huaweis_own_recovery_restart_factory">وضع recovery الخاص بـ HUAWEI: إعادة التشغيل، ضبط المصنع.</string>
     <string name="start_into_recovery">التشغيل إلى recovery</string>

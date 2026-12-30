@@ -16,10 +16,31 @@ import java.io.File
 
 @Composable fun SystemPage(d: Device, back: () -> Unit, open: (String) -> Unit) { val l = LocalLive.current; val c = LocalContext.current; val home = androidx.activity.compose.LocalActivity.current as? Home; val power = rememberPower(); val base = remember(d.id) { Store.folder(c, d.id) }; val set = { k: String, v: String -> l.set(d.id, k, v) }; val s = d.conf; fun yes(k: String) = { v: Boolean -> set(k, if (v) "1" else "0") }
     val original = remember(d.id, s["device.model"]) { Store.firmware(base, s) }; val dev = File(base, "root/.fake/proc/dsmm/developer"); var developer by remember(d.id) { mutableStateOf("=true" in Store.read(dev)) }; var ask by remember { mutableStateOf<String?>(null) }; var zones by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope(); val bar = remember { SnackbarHostState() }; val hdcOn = s.on(Settings.HDC); val hdcPort = Hdc.port(s); val running = l.on(d.id); val answers = l.answers(d.id)
+    var hdcAddr by remember(d.id) { mutableStateOf("") }; var hdcLive by remember(d.id) { mutableStateOf(false) }; var hdcTouched by remember(d.id) { mutableStateOf(false) }
+    // Sync wireless debugging state and port from the running container once on page entry.
+    LaunchedEffect(d.id, answers) {
+        if (!answers) return@LaunchedEffect
+        val st = withContext(Dispatchers.IO) { Hdc.read(c, d.id) } ?: return@LaunchedEffect
+        if (hdcTouched) return@LaunchedEffect
+        st.dev?.let { developer = it }
+        val liveOn = when (st.mode) { "enable" -> true; "disable" -> false; else -> st.running }
+        hdcLive = st.running
+        if (liveOn != hdcOn) set(Settings.HDC, if (liveOn) "1" else "0")
+        st.port?.let { p -> if (p != hdcPort) set(Settings.HDC_PORT, "$p") }
+    }
+    LaunchedEffect(d.id, hdcOn, running) {
+        if (!hdcOn) { hdcLive = false; return@LaunchedEffect }
+        while (true) {
+            val (ip, alive) = withContext(Dispatchers.IO) { Hdc.address(c, d.id) to (running && Hdc.running(d.id)) }
+            hdcAddr = ip; hdcLive = alive
+            delay(2000)
+        }
+    }
     if (ask == "serial") Sure(t(R.string.new_serial_number), t(R.string.harmonyos_makes_its_device_number), t(R.string.make_a_new_one), true, { ask = null }) { set(Identity.SERIAL, Identity.serial()) }
     if (ask == "imei") Sure(t(R.string.new_imei), t(R.string.both_imei_are_replaced), t(R.string.make_a_new_one), true, { ask = null }) { set(Identity.IMEI, Identity.serial()) }
     if (zones) Zones(s[Settings.ZONE], { zones = false }) { zones = false; set(Settings.ZONE, it) }
-    Page(t(R.string.system_device), back, d.name) { p -> Column(p) {
+    Page(t(R.string.system_device), back, d.name, bottom = { SnackbarHost(bar, Modifier.navigationBarsPadding()) }) { p -> Column(p) {
         if (l.on(d.id)) Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.secondaryContainer) { Row(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp)) { Sign(R.drawable.ic_info); Text(t(R.string.harmonyos_is_running_identity_display), style = MaterialTheme.typography.bodyMedium) } }
         Group(t(R.string.identity), t(R.string.empty_as_in_the_firmware)) {
             for (f in Identity.fields) if (f.key != Identity.SERIAL) edit(when (f.key) { "device.name" -> R.drawable.ic_sell; "device.model" -> R.drawable.ic_phone_android; "device.hardware" -> R.drawable.ic_memory; else -> R.drawable.ic_badge }, l.t(f.text), s[f.key], Identity.original(original, f.key), check = { if (Identity.wrong(f.key, it.trim())) l.t(R.string.not_possible_here) else null }) { set(f.key, it) }
@@ -49,7 +70,34 @@ import java.io.File
         Group(t(R.string.deeper)) {
             tap(R.drawable.ic_tune, t(R.string.parameters), "const.*, persist.* …") { open("para") }
             tap(R.drawable.ic_folder, t(R.string.system_files), t(R.string.the_original_of_a_changed)) { open("files") }
-            switch(R.drawable.ic_bug_report, t(R.string.developer_mode), t(R.string.from_the_next_start), developer, enabled = !l.on(d.id)) { on -> dev.parentFile?.mkdirs(); Store.write(dev, "const.security.developermode.state=$on\n"); developer = on } }
+            switch(R.drawable.ic_bug_report, t(R.string.developer_mode), t(R.string.from_the_next_start), developer, enabled = !running) { on -> dev.parentFile?.mkdirs(); Store.write(dev, "const.security.developermode.state=$on\n"); developer = on }
+            val hdcStatus = if (hdcOn && running && hdcLive) l.t(R.string.wireless_debugging_running, "${hdcAddr.ifEmpty { "127.0.0.1" }}:$hdcPort") else l.t(R.string.wireless_debugging_note)
+            switch(R.drawable.ic_terminal, t(R.string.wireless_debugging), hdcStatus, hdcOn) { on ->
+                hdcTouched = true
+                set(Settings.HDC, if (on) "1" else "0")
+                if (on && !developer) { Hdc.enableDev(c, d.id); developer = true }
+                if (answers) scope.launch {
+                    val r = withContext(Dispatchers.IO) { Hdc.apply(c, d.id, on, hdcPort) }
+                    hdcLive = withContext(Dispatchers.IO) { Hdc.running(d.id) }
+                    when (r.outcome) {
+                        Hdc.Outcome.NEED_RESTART -> bar.showSnackbar(l.t(R.string.counts_from_the_next_start))
+                        Hdc.Outcome.FAILED -> bar.showSnackbar(r.detail.ifBlank { l.t(R.string.wireless_debugging_failed) })
+                        Hdc.Outcome.OK -> bar.showSnackbar(l.t(if (on) R.string.wireless_debugging_enabled else R.string.wireless_debugging_disabled))
+                    }
+                } else if (on) scope.launch { bar.showSnackbar(l.t(R.string.counts_from_the_next_start)) }
+            }
+            if (hdcOn) {
+                edit(R.drawable.ic_lan, t(R.string.wireless_debugging_port), s[Settings.HDC_PORT], "${Hdc.DEFAULT_PORT}", check = { if (Hdc.validPort(it)) null else "${Hdc.MIN_PORT}–${Hdc.MAX_PORT}" }) { v ->
+                    hdcTouched = true
+                    val next = v.trim().toIntOrNull()?.takeIf { it in Hdc.MIN_PORT..Hdc.MAX_PORT } ?: Hdc.DEFAULT_PORT
+                    set(Settings.HDC_PORT, "$next")
+                    if (answers) scope.launch {
+                        val r = withContext(Dispatchers.IO) { Hdc.apply(c, d.id, true, next) }
+                        hdcLive = withContext(Dispatchers.IO) { Hdc.running(d.id) }
+                        if (r.outcome == Hdc.Outcome.NEED_RESTART) bar.showSnackbar(l.t(R.string.counts_from_the_next_start))
+                    }
+                }
+            } }
         Group(t(R.string.recovery), t(R.string.huaweis_own_recovery_restart_factory)) { tap(R.drawable.ic_build, t(R.string.start_into_recovery), enabled = !l.on(d.id)) { power.start(d.id, true) } }
     } } }
 

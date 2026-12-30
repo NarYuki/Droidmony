@@ -505,6 +505,13 @@
     <string name="parameters">システムパラメーター</string>
     <string name="the_original_of_a_changed">変更したファイルの原本は残ります</string>
     <string name="developer_mode">開発者モード</string>
+    <string name="wireless_debugging">ワイヤレスデバッグ (hdc)</string>
+    <string name="wireless_debugging_note">TCP経由でhdcからコンテナに接続します</string>
+    <string name="wireless_debugging_running">実行中: %1$s</string>
+    <string name="wireless_debugging_port">ポート</string>
+    <string name="wireless_debugging_enabled">ワイヤレスデバッグを有効にしました</string>
+    <string name="wireless_debugging_disabled">ワイヤレスデバッグを無効にしました</string>
+    <string name="wireless_debugging_failed">ワイヤレスデバッグの切り替えに失敗しました</string>
     <string name="from_the_next_start">次回の起動から</string>
     <string name="huaweis_own_recovery_restart_factory">HUAWEI純正のリカバリーが開きます。再起動や初期化はそこで行います。</string>
     <string name="start_into_recovery">リカバリーで起動</string>

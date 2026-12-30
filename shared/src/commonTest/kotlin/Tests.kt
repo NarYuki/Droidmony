@@ -215,6 +215,29 @@ class Tests {
         tap("Fn"); assertTrue(b.fn); tap("#+="); assertTrue(b.signs); assertEquals("", told())
     }
 
+    @Test fun hdc() {
+        val s = Settings()
+        assertEquals(8710, HdcConfig.port(s))
+        assertTrue(HdcConfig.validPort("")); assertTrue(HdcConfig.validPort("1024")); assertTrue(HdcConfig.validPort("65535"))
+        assertFalse(HdcConfig.validPort("80")); assertFalse(HdcConfig.validPort("70000")); assertFalse(HdcConfig.validPort("abc"))
+        s[Settings.HDC_PORT] = "8711"; assertEquals(8711, HdcConfig.port(s))
+        s[Settings.HDC_PORT] = "99"; assertEquals(8710, HdcConfig.port(s))
+
+        val ok = HdcConfig.parseState("mode=enable \nport=8711 \ndev=true \n")
+        assertEquals(HdcConfig.ParsedState("enable", 8711, true), ok)
+        val missing = HdcConfig.parseState("mode=disable\nport=Get parameter \"persist.hdc.port\" fail! errNum is:106!\ndev=false")
+        assertEquals(HdcConfig.ParsedState("disable", null, false), missing)
+        assertEquals(HdcConfig.ParsedState(null, null, null), HdcConfig.parseState("mode=maybe\nport=80\ndev=yes"))
+
+        assertEquals("10.47.162.29", HdcConfig.pickAddress(listOf("rmnet_data2" to "10.92.40.142", "tun0" to "198.18.0.1", "wlan2" to "10.47.162.29")))
+        assertNull(HdcConfig.pickAddress(listOf("rmnet_data2" to "10.92.40.142", "tun0" to "10.0.0.2")))
+        assertEquals("192.168.10.5", HdcConfig.pickAddress(listOf("br0" to "192.168.10.5")))
+
+        assertNull(HdcConfig.parseNetAddress("16782022 32 16777408 488447351 3")) // cellular
+        assertNull(HdcConfig.parseNetAddress("33554624 24 16777408 488447351 2")) // 192.0.0.2 placeholder
+        assertEquals("192.168.1.50", HdcConfig.parseNetAddress("${(50L shl 24) or (1L shl 16) or (168L shl 8) or 192L} 24 0 0 2"))
+    }
+
     @Test fun licencesAreReadAndFlow() { val p = Licences.read("# x\n= @inside\nMesa|26|MIT|A, B|https://x|mesa.txt|@mesa\n\n= @libraries\n"); assertEquals(2, p.size); assertEquals("@inside", p[0].name); assertEquals("@mesa", p[0].list[0].about); assertEquals("mesa.txt", p[0].list.single().file); assertTrue(p[1].list.isEmpty())
         assertEquals(listOf("GNU GPL\nVersion 3", "The licenses for most software are designed to take away your freedom"), Licences.flow("      GNU GPL\n   Version 3\n\n  The licenses for most software are designed to take away your\nfreedom\n")) }
 }
