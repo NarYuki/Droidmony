@@ -189,6 +189,8 @@ object Firmware {
         fun amend(p: String, change: (ByteArray) -> ByteArray) { val f = way(p) ?: return; if (!f.isFile) return; if (sure) away(p, true); val o = File(aside, p); val b = change((if (o.isFile) o else f).readBytes()); put(f, f.canExecute()) { it.write(b) } }
         val musl = "system/lib/ld-musl-aarch64.so.1"; File(aside, musl).let { o -> if (!o.isFile) { val f = File(root, musl); o.parentFile.mkdirs(); val b = pristine(f.readBytes()); put(o, true) { it.write(b) } } }
         val (l, s) = library(File(aside, musl).readBytes(), numbers["entry"]!!.trim().removePrefix("0x").toLong(16), Regex("X\\((\\d+)\\)").findAll(numbers["calls"]!!).map { it.groupValues[1].toInt() }.toSet()); put(File(root, "$musl.stubs"), false) { it.write(s) }; put(File(root, musl), true) { it.write(l) }
+        // with only the outer screen the camera app's list was shortened: the firmware's own is put back
+        "sys_prod/etc/camera/CameraProfiles.json".let { p -> val o = File(aside, p); if (o.isFile) way(p)?.let { f -> java.nio.file.Files.move(o.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) } }
         amend("vendor/etc/audio/audio_policy_config.xml") { sound(String(it)).toByteArray() }
         amend("system/etc/init/resource_schedule_service.cfg") { bare(String(it)).toByteArray() }
         // the numbers of the driver hosts: in the firmware's file, which one of ours covers; a container without its original has them in the list made then

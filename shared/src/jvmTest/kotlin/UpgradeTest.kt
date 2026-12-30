@@ -40,6 +40,10 @@ class UpgradeTest {
         for (body in listOf(nop + cntw, nop + nop)) { val sve = body.contentEquals(nop + cntw); val c = firmware("names-$sve"); c.put("root/$p", "").writeBytes(body); Firmware.adjust(c, "phone", old); born(c, "old")
             for (again in listOf(false, true)) { if (again) assertTrue(Upgrade.run(Upgrade.Box(c, "phone", conf("names")), null, "1.1", "new", 1, mine = new)); assertEquals(!sve, File(c, "root/$p").exists()); assertContentEquals(body, File(c, if (sve) "original/$p" else "root/$p").readBytes()) } } }
 
+    /** A list for the camera app that an earlier version shortened is the firmware's again after an upgrade. */
+    @Test fun cameraProfiles() { val p = "sys_prod/etc/camera/CameraProfiles.json"; val c = firmware("cameras"); c.put("root/$p", "whole"); Firmware.adjust(c, "phone", old); assertEquals("whole", c.text("root/$p")); born(c, "old"); c.put("root/$p", "short"); c.put("original/$p", "whole")
+        assertTrue(Upgrade.run(Upgrade.Box(c, "phone", conf("cameras")), null, "1.1", "new", 1, mine = new)); assertEquals("whole", c.text("root/$p")); assertEquals(null, c.text("original/$p")) }
+
     @Test fun rotationPlugin() {
         val sdk = "system/lib64/platformsdk"; val agent = "$sdk/libmotion_agent.z.so"; val driver = "$sdk/libmsh_rotation.z.so"
         val manager = "$sdk/libscreen_session_manager.z.so"; val original = "before\u0000/$agent\u0000after"
