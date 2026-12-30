@@ -105,8 +105,6 @@ class Tests {
             assertEquals(0, n.reversed().withIndex().sumOf { (j, c) -> val v = c.digitToInt() * (1 + j % 2); v / 10 + v % 10 } % 10, n) } }
         assertEquals("", Fleet.beside(Device("d1", s), "Second")[Identity.IMEI])
     }
-    @Test fun steady() { val x = "<Params name=\"refresh_rate_4settings\">\n<Setting name=\"-1\" id=\"-1\"/>\n<Setting name=\"120\" id=\"2\"/>\n</Params>"; assertEquals("persist.rosen.sethgmrefreshratemode.enabled=2\n", Identity.rate(false, x)); assertEquals("", Identity.rate(true, x))
-        for (t in listOf("", "<Params name=\"refresh_rate_4settings\">\n<Setting name=\"60\" id=\"1\"/>\n</Params>\n<Setting id=\"2\"/>")) assertEquals("", Identity.rate(false, t)) }
     @Test fun parameters() { val g = "const.hds.immersive_material_level = 1\n"; assertEquals("const.hds.immersive_material_level=0\nconst.a=2\n", Identity.first(g, Settings(), listOf("const.a" to "2", "persist.b" to "3"))); assertEquals("", Identity.first(g, Settings("glass=firmware\n"))); assertEquals("", Identity.first("", Settings()))
         assertEquals("const.product.name=My Phone\nconst.product.marketname=My Phone\nconst.product.model=ABC-1\n", Identity.first("", Settings("device.name=My Phone\ndevice.model=ABC-1\n"))) }
     @Test fun variant() { val all = mapOf("B-AL80" to "const.product.name=HUAWEI X+\n", "B-AL00" to "a=b\n", "B-AL10" to "const.product.name=HUAWEI X+\n"); fun of(t: String) = Identity.variant(all, Settings(t))

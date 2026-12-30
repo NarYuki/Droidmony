@@ -51,11 +51,6 @@ object Identity {
         for ((k, v) in own) if (k.startsWith("const.")) want[k] = v
         return want.entries.joinToString("") { "${it.key}=${it.value}\n" }
     }
-    /**
-     * HarmonyOS' setting for the screen's rate where nothing has been chosen yet: high. "Smart" slows a movement down from 120 pictures a second to 90, 72 and 60 while it ends. Only a screen that can do all of them shows
-     * that well; here it goes from 120 to 60 in the middle of every page that is turned. A still screen has 60 with both. Not for the PC, where high is never less than 120. `policy`: the firmware's hgm_policy_config.xml
-     */
-    fun rate(pc: Boolean, policy: String): String = if (!pc && Regex("id\\s*=\\s*\"2\"").containsMatchIn(policy.substringAfter("\"refresh_rate_4settings\"", "").substringBefore("</Params>"))) "persist.rosen.sethgmrefreshratemode.enabled=2\n" else ""
     /** One firmware is for several models, each with a folder of its own settings: `all` has the parameters in it by the model's number. The one the user has named, else the one with the firmware's name, else the first. */
     fun variant(all: Map<String, String>, s: Settings): String {
         val m = s[Fleet.MODEL]; for (k in listOf(s["device.model"], m)) if (k in all) return k
