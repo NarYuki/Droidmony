@@ -507,6 +507,13 @@
     <string name="parameters">系统参数</string>
     <string name="the_original_of_a_changed">修改过的文件会保留原件</string>
     <string name="developer_mode">开发者模式</string>
+    <string name="wireless_debugging">无线调试 (hdc)</string>
+    <string name="wireless_debugging_note">通过 TCP 使用 hdc 连接容器</string>
+    <string name="wireless_debugging_running">运行中：%1$s</string>
+    <string name="wireless_debugging_port">端口</string>
+    <string name="wireless_debugging_enabled">已开启无线调试</string>
+    <string name="wireless_debugging_disabled">已关闭无线调试</string>
+    <string name="wireless_debugging_failed">切换无线调试失败</string>
     <string name="from_the_next_start">从下次启动起</string>
     <string name="huaweis_own_recovery_restart_factory">打开HUAWEI原装的恢复模式，可以重启或恢复出厂设置。</string>
     <string name="start_into_recovery">启动到恢复模式</string>
