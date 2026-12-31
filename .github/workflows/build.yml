@@ -88,5 +88,7 @@ jobs:
           path: |
             build/gradle/shared/reports
             build/mesa/*.log
+            build/mali/*.log
+            build/mali-kirin/*.log
           retention-days: 7
           if-no-files-found: ignore

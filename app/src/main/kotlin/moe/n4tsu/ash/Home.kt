@@ -28,6 +28,7 @@ class Home : ComponentActivity() {
     }
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); page(i) }
     /** From a notification or launcher shortcut: to the page that was asked for. True when this launch targets a specific page. */
+    private var incoming: kotlinx.coroutines.Job? = null
     private var wanted by mutableStateOf<String?>(null)
     private fun page(i: android.content.Intent): Boolean {
         var hit = false
@@ -41,22 +42,23 @@ class Home : ComponentActivity() {
             i.data?.let { uris += it }
             @Suppress("DEPRECATION")
             when (act) {
-                android.content.Intent.ACTION_SEND -> i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris += it }
-                android.content.Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
+                android.content.Intent.ACTION_SEND -> i.getParcelableExtra<android.os.Parcelable>(android.content.Intent.EXTRA_STREAM)?.let { if (it is android.net.Uri) uris += it }
+                android.content.Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra<android.os.Parcelable>(android.content.Intent.EXTRA_STREAM)?.filterIsInstanceTo(uris)
             }
             i.clipData?.let { cd -> for (k in 0 until cd.itemCount) cd.getItemAt(k).uri?.let { uris += it } }
             i.action = null; i.data = null; i.clipData = null; i.removeExtra(android.content.Intent.EXTRA_STREAM)
             if (uris.isNotEmpty()) {
                 hit = true
                 val candidateUris = uris.toList()
-                lifecycleScope.launch(Dispatchers.IO) {
+                incoming?.cancel()
+                incoming = lifecycleScope.launch(Dispatchers.IO) {
                     val pkgs = candidateUris.filter { Installer.isHarmonyPackage(this@Home, it) }
                     if (pkgs.isEmpty()) return@launch
                     val target = Store.running().keys.firstOrNull { droidmony.Fleet.valid(it) }
                         ?: Store.last(this@Home).takeIf { Store.installed(this@Home, it) }
                         ?: Store.all(this@Home).firstOrNull()?.id
                     if (target != null) withContext(Dispatchers.Main) {
-                        live.pendingHaps = pkgs
+                        live.pendingHaps = target to pkgs
                         wanted = "device/$target/apps"
                     }
                 }
@@ -73,7 +75,7 @@ class Home : ComponentActivity() {
     override fun onStop() { super.onStop(); front = false }
 
     /** The user can have the last device start together with Droidmony; once for each start of the app, so that leaving HarmonyOS leads here and not back. */
-    private fun lifecycleStart(skipAuto: Boolean = false) { if (started) return; started = true; if (Store.app(this).on(Settings.CHECK)) MainScope().launch { live.check(false) }; if (skipAuto) return; MainScope().launch(Dispatchers.IO) { if (Store.app(this@Home).on(Settings.AUTOSTART) && Store.running().isEmpty()) { val id = Store.last(this@Home); if (Store.installed(this@Home, id)) withContext(Dispatchers.Main) { live.start(id) } } } }
+    private fun lifecycleStart(skipAuto: Boolean = false) { if (started) return; started = true; Journal.notePackage(this); if (Store.app(this).on(Settings.CHECK)) MainScope().launch { live.check(false) }; if (skipAuto) return; MainScope().launch(Dispatchers.IO) { if (Store.app(this@Home).on(Settings.AUTOSTART) && Store.running().isEmpty()) { val id = Store.last(this@Home); if (Store.installed(this@Home, id)) withContext(Dispatchers.Main) { live.start(id) } } } }
 
     @Composable private fun Pages() {
         LaunchedEffect(front) { if (front) live.watch() }
@@ -93,9 +95,9 @@ class Home : ComponentActivity() {
                     w[0] == "setup" -> { val first = stack.first() == "setup"; val done = { Store.app(this@Home, Settings.SETUP, "1"); if (first) stack[0] = "" else back() }; SetupPage(first, done, if (live.known && live.devices.isEmpty() && Installer.jobs.isEmpty()) ({ done(); open("new") }) else null) }
                     w[0] == "packages" -> PackagesPage(back) { k -> open("new/pkg/$k") }
                     w[0] == "new" -> CreatePage(if (id == "pkg") null else live.device(id), back, if (id == "pkg") w.getOrNull(2) else null) { j -> back(); open("job/${j.number}") }
-                    w[0] == "job" -> { val j = Installer.jobs.firstOrNull { "${it.number}" == id }; if (j == null) LaunchedEffect(Unit) { if (stack.last() == st.last()) back() } else JobPage(j, back) { r -> back(); open(r) } }
+                    w[0] == "job" -> { val j = Installer.jobs.firstOrNull { "${it.number}" == id }; if (j == null) LaunchedEffect(Unit) { if (stack.last() == st.last()) back() } else if (j.apps) live.device(j.device!!)?.let { PreloadPage(it, back) } else JobPage(j, back) { r -> back(); open(r) } }
                     d == null -> LaunchedEffect(live.devices) { if (live.devices.isNotEmpty() && stack.last() == st.last()) { while (stack.size > 1) stack.removeAt(stack.size - 1) } }
-                    else -> when (w.getOrNull(2)) { null -> DevicePage(d, back, open); "speed" -> SpeedPage(d, back); "net" -> NetPage(d, back); "apps" -> AppsPage(d, back); "logs" -> LogsPage(d, back); "files" -> FilesPage(d, back); "about" -> w.getOrNull(3)?.toIntOrNull()?.let { UpgradePage(d, it, back) } ?: AboutPage(d, back) { open("device/$id/about/$it") }; "system" -> SystemPage(d, back) { open("device/$id/$it") }; "para" -> ParametersPage(d, back); "shell" -> ShellPage(d, back) } } } }
+                    else -> when (w.getOrNull(2)) { null -> DevicePage(d, back, open); "speed" -> SpeedPage(d, back); "net" -> NetPage(d, back); "apps" -> if (w.getOrNull(3) == "more") PreloadPage(d, back) else AppsPage(d, back) { open("device/${d.id}/apps/more") }; "logs" -> LogsPage(d, back); "files" -> FilesPage(d, back); "about" -> w.getOrNull(3)?.toIntOrNull()?.let { UpgradePage(d, it, back) } ?: AboutPage(d, back) { open("device/$id/about/$it") }; "system" -> SystemPage(d, back) { open("device/$id/$it") }; "para" -> ParametersPage(d, back); "shell" -> ShellPage(d, back) } } } }
         }
     }
 

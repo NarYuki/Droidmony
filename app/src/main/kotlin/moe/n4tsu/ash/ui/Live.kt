@@ -24,7 +24,7 @@ class Live(private val c: Context) {
     enum class Asked { NOT, BUSY, DONE, FAILED }
     var asked by mutableStateOf(Asked.NOT); private set
     var news by mutableStateOf(false)
-    var pendingHaps by mutableStateOf<List<android.net.Uri>>(emptyList())
+    var pendingHaps by mutableStateOf<Pair<String, List<android.net.Uri>>?>(null)
     /** `wanted`: the user asks. At the start of the app a version that was put off does not come up again by itself. */
     suspend fun check(wanted: Boolean) { if (asked == Asked.BUSY) return; asked = Asked.BUSY
         try { val l = withContext(Dispatchers.IO) { Updates.ask(c) }; updates = l; asked = Asked.DONE; val r = l.firstOrNull() ?: return; if (wanted) news = true else { withContext(Dispatchers.IO) { Updates.tell(c, r) }; if (Store.app(c)[droidmony.Settings.LATER] != "${r.version}") news = true } }
@@ -40,7 +40,7 @@ class Live(private val c: Context) {
         val d = if (all || devices.isEmpty()) withContext(Dispatchers.IO) { Store.all(c).also { free = Installer.free(c) } } else devices
         val r = withContext(Dispatchers.IO) { Store.running() }; val s = withContext(Dispatchers.IO) { r.keys.filter { Fleet.valid(it) }.associateWith { Store.watch(c, it); Store.state(c, it) } }
         val now = System.currentTimeMillis(); for ((id, p) in pending.toMap()) if (now - p.second > 15000 || p.first == Stage.PREPARE && s[id]?.stage.let { it != null && it != Stage.OFF } || p.first == Stage.STOPPING && id !in r) pending.remove(id)
-        known = true; devices = d; running = r; states = s; for ((id, x) in s) if (x.stage == Stage.READY || x.stage == Stage.PICTURE) past[id] = ((past[id] ?: emptyList()) + x.meter).takeLast(90)
+        known = true; devices = d; running = r; states = s; for (x in d) if (s[x.id]?.stage == Stage.READY && x.conf[droidmony.Settings.APPS].isNotEmpty()) Installer.first(c, x.id, say); for ((id, x) in s) if (x.stage == Stage.READY || x.stage == Stage.PICTURE) past[id] = ((past[id] ?: emptyList()) + x.meter).takeLast(90)
         for (id in sessions.keys.toList()) if (id !in r) { sessions.remove(id)?.close() }
         if (last.isEmpty()) last = withContext(Dispatchers.IO) { Store.last(c) }
     }

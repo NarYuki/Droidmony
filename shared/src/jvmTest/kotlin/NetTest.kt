@@ -27,6 +27,7 @@ class NetTest {
     @Test fun whole() { val s = source(); assertEquals(data.size.toLong(), s.size); meet = CountDownLatch(5); assertContentEquals(data, s.open(0).use { it.readBytes() }); assertTrue(most.get() > 4, "side by side: $most"); assertContentEquals(data.copyOfRange(12_345_678, data.size), s.open(12_345_678).use { it.readBytes() }) }
     @Test fun broken() { val s = source(); bad = true; assertContentEquals(data, s.open(0).use { it.readBytes() }) }
     @Test fun littleLook() { val s = source(); val k = asked.get(); val b = ByteArray(56); s.open(20_000_000).use { var n = 0; while (n < 56) n += it.read(b, n, 56 - n) }; Thread.sleep(300); assertEquals(1, asked.get() - k); assertContentEquals(data.copyOfRange(20_000_000, 20_000_056), b) }
+    @Test fun upTo() { val s = source(); assertContentEquals(data.copyOfRange(1_000_000, 9_000_001), s.open(1_000_000, 9_000_001).use { it.readBytes() }); Thread.sleep(300); val k = asked.get(); s.open(5, 105).use { assertEquals(100, it.readBytes().size) }; Thread.sleep(300); assertEquals(1, asked.get() - k) }
     @Test fun changed() { val s = source(); s.open(0).use { it.read(ByteArray(300_000)); tag = "\"b\""; assertFailsWith<IOException> { it.readBytes() } } }
     @Test fun stopped() { var x = false; val s = source({ x }); s.open(0).use { it.read(ByteArray(1000)); x = true; assertFailsWith<InterruptedIOException> { it.readBytes() } }; Thread.sleep(700); assertEquals(0, Thread.getAllStackTraces().keys.count { it.name == "part" && it.isAlive }) }
     @Test fun outage() { val told = mutableListOf<Boolean>(); val s = source(wait = { told.add(it) }); s.open(0).use { i -> val n = i.read(ByteArray(1000)); down = true; Thread { Thread.sleep(2500); down = false }.start(); assertEquals(data.size - n, i.readBytes().size) }; assertEquals(listOf(true, false), told) }
@@ -37,7 +38,7 @@ class NetTest {
         java.util.zip.ZipOutputStream(baos).use { z ->
             z.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
             z.putNextEntry(java.util.zip.ZipEntry("package_info"))
-            z.write("deviceModel=HBN-AL00\nversionCode=20700107\n".toByteArray())
+            z.write("deviceModel=HBN-AL00\nversionCode=20700130\n".toByteArray())
             z.closeEntry()
             val u = java.util.zip.ZipEntry("update.bin").apply { method = java.util.zip.ZipEntry.DEFLATED }
             z.putNextEntry(u)
@@ -51,7 +52,7 @@ class NetTest {
     @Test fun resumeEtagAndVerify() {
         val dir = java.io.File(System.getProperty("java.io.tmpdir"), "fw-resume-" + System.nanoTime()); dir.mkdirs()
         try {
-            assertEquals("Droidmony_pura70-7.0.0.107_update_full_base.zip", Firmware.cacheName(Firmware.offers.first(), null, ""))
+            assertEquals("Droidmony_pura70-7.0.0.130_update_full_base.zip", Firmware.cacheName(Firmware.offers.first(), null, ""))
             data = makeValidFirmwareZip(18 * 1024 * 1024)
             val part = java.io.File(dir, "fw.zip.part"); val dest = java.io.File(dir, "fw.zip"); val meta = java.io.File(dir, "fw.zip.meta")
             val url = "https://update.dbankcdn.com/x.zip"
@@ -75,7 +76,9 @@ class NetTest {
                 Firmware.download(s2, sink, meta, url, s2.etag)
             }
             assertTrue(minFrom.get() >= (8 shl 20), "resumed at ${minFrom.get()} instead of >= 8 MiB")
-            assertEquals("pura70-7.0.0.107", pack.offer?.id)
+            assertEquals("pura70-7.0.0.130", pack.offer?.id)
+            assertEquals("pura70-7.0.0.130", pack.exactOffer?.id)
+            assertEquals("7.0.0.130 SP6", pack.offerVersion)
             assertTrue(dest.isFile); assertFalse(part.exists()); assertFalse(meta.exists())
             assertContentEquals(data, dest.readBytes())
 
@@ -116,7 +119,8 @@ class NetTest {
                 override fun close() { try { fos.close() } catch (_: IOException) {} }
             }
             val woPack = woSink.use { Firmware.download(s5, it, woMeta, url, s5.etag) }
-            assertEquals("pura70-7.0.0.107", woPack.offer?.id)
+            assertEquals("pura70-7.0.0.130", woPack.offer?.id)
+            assertEquals("pura70-7.0.0.130", woPack.exactOffer?.id)
             assertTrue(woDest.isFile); assertFalse(woPart.exists())
             val customA = "https://update.dbankcdn.com/a/update_full_base.zip"
             val customB = "https://update.dbankcdn.com/b/update_full_base.zip"
@@ -125,6 +129,12 @@ class NetTest {
             assertFalse("_update_full_base_update_full_base" in customName)
             val customPack = droidmony.Pack("ALN-AL00", "20500100", 0L, 0L, 0L)
             assertEquals(customName, Firmware.cacheName(null, customPack, customA))
+            val oldP70 = droidmony.Pack("HBN-AL00;HBN-AL10;HBN-AL80", "20700107", 0L, 0L, 0L)
+            assertEquals("Pura 70 Pro+", oldP70.offer?.name)
+            assertEquals("phone", oldP70.offer?.kind)
+            assertNull(oldP70.exactOffer)
+            assertEquals("7.0.0.107", oldP70.offerVersion)
+            assertEquals(customName, Firmware.cacheName(null, oldP70, customA))
 
             // 6. FileSource.close() closes underlying channel and closer
             val tmp = java.io.File(dir, "close.bin").apply { writeBytes(byteArrayOf(1, 2, 3)) }

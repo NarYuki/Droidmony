@@ -180,7 +180,7 @@ object FirmwareStore {
     }
 
     fun findMatch(scan: ScanResult, offer: Offer?, url: String): LocalZip? {
-        if (offer != null) scan.packages.firstOrNull { it.pack.offer?.id == offer.id }?.let { return it }
+        if (offer != null) scan.packages.firstOrNull { it.pack.exactOffer?.id == offer.id }?.let { return it }
         if (url.isNotBlank()) {
             val clean = try { NetSource.clean(url) } catch (_: IOException) { url.trim() }
             val expected = Firmware.cacheName(offer, null, clean)
