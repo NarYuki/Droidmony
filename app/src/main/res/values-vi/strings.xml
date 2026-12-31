@@ -12,6 +12,7 @@
     <string name="create_a_container">Tạo container</string>
     <string name="done">Xong</string>
     <string name="welcome_to_droidmony">Chào mừng đến với Droidmony</string>
+    <string name="free_and_open_source_note">Miễn phí và mã nguồn mở · %1$s</string>
     <string name="requirements">Yêu cầu</string>
     <string name="what_it_takes_to_run">Những gì cần có để chạy HarmonyOS.</string>
     <string name="chip">Chip</string>
@@ -629,7 +630,8 @@
     <string name="shizuku_not_running">Chưa chạy</string>
     <string name="all_in_androids_settings">Tất cả trong Cài đặt Android</string>
     <string name="about_droidmony">Giới thiệu về Droidmony</string>
-    <string name="runs_harmonyos_own_programs_as">Chạy các chương trình gốc của HarmonyOS như tiến trình thông thường của một ứng dụng Android: không máy ảo, không root. Firmware thuộc về HUAWEI và không nằm trong ứng dụng. Ứng dụng này không do HUAWEI tạo ra hay bảo trợ.</string>
+    <string name="runs_harmonyos_own_programs_as">Chạy các chương trình gốc của HarmonyOS như tiến trình thông thường của một ứng dụng Android: không máy ảo, không root. Firmware thuộc về HUAWEI và không nằm trong ứng dụng. Ứng dụng này không do HUAWEI tạo ra hay bảo trợ. Phần mềm miễn phí và mã nguồn mở (AGPL-3.0); bản chính thức được phát hành miễn phí trên GitHub.</string>
+    <string name="unofficial_package">Gói không chính thức</string>
     <string name="licenses">Giấy phép</string>
     <string name="go_through_the_setup_again">Thiết lập lại từ đầu</string>
 

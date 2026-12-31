@@ -12,6 +12,7 @@
     <string name="create_a_container">إنشاء حاوية</string>
     <string name="done">تم</string>
     <string name="welcome_to_droidmony">مرحبًا بك في Droidmony</string>
+    <string name="free_and_open_source_note">مجاني ومفتوح المصدر · %1$s</string>
     <string name="requirements">المتطلبات</string>
     <string name="what_it_takes_to_run">ما يلزم لتشغيل HarmonyOS.</string>
     <string name="chip">المعالج</string>
@@ -572,7 +573,8 @@
     <string name="shizuku_not_running">غير قيد التشغيل</string>
     <string name="all_in_androids_settings">الكل في إعدادات Android</string>
     <string name="about_droidmony">حول Droidmony</string>
-    <string name="runs_harmonyos_own_programs_as">يشغّل برامج HarmonyOS الأصلية كعمليات عادية لتطبيق Android؛ دون آلة افتراضية ودون root. الـ firmware خاص بـ HUAWEI وليس جزءًا من التطبيق، والتطبيق غير مطوّر أو معتمد من HUAWEI.</string>
+    <string name="runs_harmonyos_own_programs_as">يشغّل برامج HarmonyOS الأصلية كعمليات عادية لتطبيق Android؛ دون آلة افتراضية ودون root. الـ firmware خاص بـ HUAWEI وليس جزءًا من التطبيق، والتطبيق غير مطوّر أو معتمد من HUAWEI. برنامج مجاني ومفتوح المصدر (AGPL-3.0)، والإصدارات الرسمية متاحة مجانًا على GitHub.</string>
+    <string name="unofficial_package">حزمة غير رسمية</string>
     <string name="licenses">التراخيص</string>
     <string name="go_through_the_setup_again">إعادة خطوات الإعداد</string>
 

@@ -12,6 +12,7 @@
     <string name="create_a_container">コンテナを作成</string>
     <string name="done">完了</string>
     <string name="welcome_to_droidmony">Droidmonyへようこそ</string>
+    <string name="free_and_open_source_note">無料のオープンソース · %1$s</string>
     <string name="requirements">動作要件</string>
     <string name="what_it_takes_to_run">HarmonyOSを動かすために必要な条件です。</string>
     <string name="chip">チップ</string>
@@ -604,7 +605,8 @@
     <string name="shizuku_not_running">未起動</string>
     <string name="all_in_androids_settings">Androidの設定で見る</string>
     <string name="about_droidmony">Droidmonyについて</string>
-    <string name="runs_harmonyos_own_programs_as">HarmonyOS本来のプログラムを、Androidアプリの普通のプロセスとして動かします。仮想マシンもAndroidのroot化も使いません。ファームウェアはHUAWEIのもので、アプリには含まれません。HUAWEIが作成・承認したアプリではありません。</string>
+    <string name="runs_harmonyos_own_programs_as">HarmonyOS本来のプログラムを、Androidアプリの普通のプロセスとして動かします。仮想マシンもAndroidのroot化も使いません。ファームウェアはHUAWEIのもので、アプリには含まれません。HUAWEIが作成・承認したアプリではありません。AGPL-3.0の無料オープンソースソフトウェアであり、公式版はGitHubで無料公開されています。</string>
+    <string name="unofficial_package">非公式パッケージ</string>
     <string name="licenses">ライセンス</string>
     <string name="go_through_the_setup_again">初回セットアップをもう一度</string>
 

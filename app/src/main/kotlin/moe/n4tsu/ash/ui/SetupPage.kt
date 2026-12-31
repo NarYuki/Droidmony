@@ -50,7 +50,9 @@ fun askWifi(h: Home?) = h?.ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifes
         else -> Onward(t(R.string.next), h) { on() } } }) { i -> when (steps[i + 1]) {
         "hello" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(32.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Logo(176.dp)
-            Text(t(R.string.welcome_to_droidmony), style = MaterialTheme.typography.headlineLargeEmphasized, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t(R.string.welcome_to_droidmony), style = MaterialTheme.typography.headlineLargeEmphasized, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(t(R.string.free_and_open_source_note, Release.SOURCE.removePrefix("https://")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
         "phone" -> { val room = Firmware.room("phone").first; val much = l.free == 0L || l.free > room; Question(R.drawable.ic_phone_android, t(R.string.requirements), t(R.string.what_it_takes_to_run)) {
             Group {
                 line(R.drawable.ic_memory, l.t(R.string.chip), l.t(R.string.needs_adreno_or_mali, Limits.chip.ifEmpty { "—" })) { State(Limits.gpu) }

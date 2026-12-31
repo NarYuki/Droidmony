@@ -55,6 +55,7 @@ import kotlinx.coroutines.*
             }
             tap(R.drawable.ic_settings, l.t(R.string.all_in_androids_settings)) { Limits.details(c) } }
         Group(t(R.string.about_droidmony), t(R.string.runs_harmonyos_own_programs_as)) {
+            if (!Release.official(c.packageName)) tap(R.drawable.ic_info, l.t(R.string.unofficial_package), "${c.packageName} · ${Release.SOURCE.removePrefix("https://")}") { web(c, Release.SOURCE) }
             tap(R.drawable.ic_open_in_new, l.t(R.string.source_code), Release.SOURCE.removePrefix("https://")) { web(c, Release.SOURCE) }
             tap(R.drawable.ic_license, l.t(R.string.licenses), "AGPL-3.0") { open("licenses") }
             tap(R.drawable.ic_restart_alt, l.t(R.string.go_through_the_setup_again)) { open("setup") } }

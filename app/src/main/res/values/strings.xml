@@ -12,6 +12,8 @@
     <string name="create_a_container">Create a container</string>
     <string name="done">Done</string>
     <string name="welcome_to_droidmony">Welcome to Droidmony</string>
+    <!-- %1$s: repository URL without https://, such as github.com/NarYuki/Droidmony -->
+    <string name="free_and_open_source_note">Free and open source · %1$s</string>
     <string name="requirements">Requirements</string>
     <string name="what_it_takes_to_run">What it takes to run HarmonyOS.</string>
     <string name="chip">Chip</string>
@@ -660,7 +662,8 @@
     <string name="shizuku_not_running">Not running</string>
     <string name="all_in_androids_settings">All in Android\'s settings</string>
     <string name="about_droidmony">About Droidmony</string>
-    <string name="runs_harmonyos_own_programs_as">Runs HarmonyOS\' own programs as ordinary processes of an Android app: no virtual machine, no root. The firmware is HUAWEI\'s and not part of the app. Not made or endorsed by HUAWEI.</string>
+    <string name="runs_harmonyos_own_programs_as">Runs HarmonyOS\' own programs as ordinary processes of an Android app: no virtual machine, no root. The firmware is HUAWEI\'s and not part of the app. Not made or endorsed by HUAWEI. Free and open-source software (AGPL-3.0); official builds are free on GitHub.</string>
+    <string name="unofficial_package">Unofficial package</string>
     <string name="licenses">Licenses</string>
     <string name="go_through_the_setup_again">Go through the setup again</string>
 

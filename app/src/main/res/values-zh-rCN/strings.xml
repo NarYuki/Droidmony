@@ -12,6 +12,7 @@
     <string name="create_a_container">创建容器</string>
     <string name="done">完成</string>
     <string name="welcome_to_droidmony">欢迎使用Droidmony</string>
+    <string name="free_and_open_source_note">免费开源软件 · %1$s</string>
     <string name="requirements">运行要求</string>
     <string name="what_it_takes_to_run">运行HarmonyOS需要满足以下条件。</string>
     <string name="chip">芯片</string>
@@ -606,7 +607,8 @@
     <string name="shizuku_not_running">未运行</string>
     <string name="all_in_androids_settings">在Android设置中查看</string>
     <string name="about_droidmony">关于Droidmony</string>
-    <string name="runs_harmonyos_own_programs_as">Droidmony将HarmonyOS原本的程序作为Android应用的普通进程运行，不使用虚拟机，也不需要在Android上获取root权限。固件属于HUAWEI，不包含在应用中。本应用并非由HUAWEI开发或认可。</string>
+    <string name="runs_harmonyos_own_programs_as">Droidmony将HarmonyOS原本的程序作为Android应用的普通进程运行，不使用虚拟机，也不需要在Android上获取root权限。固件属于HUAWEI，不包含在应用中。本应用并非由HUAWEI开发或认可。本软件为免费开源软件（AGPL-3.0），官方版本在 GitHub 免费发布。</string>
+    <string name="unofficial_package">非官方包名</string>
     <string name="licenses">许可证</string>
     <string name="go_through_the_setup_again">重新进行初次设置</string>
 
