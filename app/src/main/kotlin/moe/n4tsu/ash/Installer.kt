@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /** Something long that a page shows: its steps, how far it is, how it ended. */
-class Job(val title: String, val device: String?, val steps: List<String>, private val shares: List<Float>? = null, val pc: Boolean = false) {
+class Job(val title: String, val device: String?, val steps: List<String>, private val shares: List<Float>? = null, val pc: Boolean = false, val apps: Boolean = false) {
     val number = ++count
     /** Long enough for a page and a notification of its own. */
     val big get() = shares != null
@@ -75,14 +75,14 @@ object Installer {
      * A new container out of an update package. The package is read once from front to back, from the server or the file, and never stored: each image lies on the phone only until its files are taken out,
      * and while that happens the next one already comes in.
      */
-    fun install(c: Context, from: Firm, name: String, kind: String, say: Say, keepZip: Boolean = false): Job {
+    fun install(c: Context, from: Firm, name: String, kind: String, say: Say, keepZip: Boolean = false, apps: List<String> = emptyList()): Job {
         val id = Fleet.fresh(Store.all(c).map { it.id } + jobs.filter { it.running }.mapNotNull { it.device } + (c.filesDir.list()?.toList() ?: emptyList())); val part = File(c.filesDir, "part.$id"); val net = from.url != null
         val cachedFlow = net && keepZip
         val steps = if (cachedFlow) listOf(say(R.string.check_the_firmware), say(R.string.download_and_save_package), say(R.string.unpack), say(R.string.unpack_the_rest), say(R.string.adapt_it_to_the_phone), say(R.string.make_the_security_chip), say(R.string.finish))
             else listOf(say(R.string.check_the_firmware), if (net) say(R.string.download_and_unpack) else say(R.string.unpack), say(R.string.unpack_the_rest), say(R.string.adapt_it_to_the_phone), say(R.string.make_the_security_chip), say(R.string.finish))
         val shares = if (cachedFlow) listOf(1f, 60f, 30f, 5f, 2f, 1f, 1f) else if (net) listOf(1f, 90f, 5f, 2f, 1f, 1f) else listOf(1f, 80f, 15f, 2f, 1f, 1f)
         val j = Job(name, id, steps, shares, kind == "pc")
-        j.again = { install(c, from, name, kind, say, keepZip) }; val hands = java.util.concurrent.Executors.newSingleThreadExecutor()
+        j.again = { install(c, from, name, kind, say, keepZip, apps) }; val hands = java.util.concurrent.Executors.newSingleThreadExecutor()
         return go(j, { hands.shutdownNow(); hands.awaitTermination(60, TimeUnit.SECONDS); if (part.exists()) wipe(part) }) {
             at(0); val root = File(part, "root"); var now: java.util.concurrent.Future<*>? = null; var what = ""
             fun rest() { try { now?.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e } }
@@ -109,13 +109,13 @@ object Installer {
                 } else {
                     NetSource(url, { stop }, { w -> main.post { waiting = w } }).use { ns ->
                         val p = Firmware.look(ns)
-                        val already = FirmwareStore.findPartial(scan, offer ?: p.offer, url)?.downloaded ?: 0L
+                        val already = FirmwareStore.findPartial(scan, offer ?: p.exactOffer, url)?.downloaded ?: 0L
                         val need = Firmware.room(p.offer?.kind ?: kind).first + maxOf(0L, ns.size - already)
                         if (free(c) < need) throw IOException(say(R.string.not_enough_space_needed, Meter.size(need)))
                         at(1)
                         if (already > 0L) on(already.toFloat() / ns.size.coerceAtLeast(1), "${Meter.size(already)} / ${Meter.size(ns.size)}")
                         var seen = already; var then = System.nanoTime(); var pace = 0.0
-                        val saved = FirmwareStore.downloadToCache(c, ns, url, offer ?: p.offer, p, { stop }) { done, total ->
+                        val saved = FirmwareStore.downloadToCache(c, ns, url, offer ?: p.exactOffer, p, { stop }) { done, total ->
                             if (stop) throw Stopped()
                             val t = System.nanoTime()
                             if (t - then > 700_000_000L) {
@@ -139,7 +139,7 @@ object Installer {
             main.post { speed = 0; left = null }; at(2 + baseStep); while (now?.isDone == false) { on(null, what); Thread.sleep(300) }; rest(); hands.shutdown(); if (!File(part, "recovery/bin/updater").exists()) log("no recovery program")
             at(3 + baseStep); val k = pack.offer?.kind ?: Firmware.kind(root); val mine = { java.util.zip.GZIPInputStream(c.assets.open("msh.bin").buffered()) }; Firmware.adjust(part, k, mine); mine().use { Firmware.lay(it, "recovery", File(part, "recovery")) }
             at(4 + baseStep); Chip.provision(File(root, "dev/msh_tee"))
-            at(5 + baseStep); val conf = Fleet.adopt("", k, name); conf[Fleet.VERSION] = pack.offer?.version ?: pack.version; conf[Fleet.MODEL] = pack.offer?.name ?: pack.model.substringBefore(';'); val r = born(c, k, if (usedLocal) "file" else "net"); r[Record.VERSION] = conf[Fleet.VERSION]; r[Record.MODEL] = conf[Fleet.MODEL]; r[Record.PACKAGE] = pack.version; r[Record.CODES] = pack.model; r[Record.SOURCE] = pack.offer?.id ?: from.name; r[Record.SIZE] = "${pack.size}"; Record.write(part, r); val to = Store.folder(c, id); if (!part.renameTo(to)) throw IOException("$to"); Store.write(Store.confFile(c, id), conf.toString())
+            at(5 + baseStep); val conf = Fleet.adopt("", k, name); conf[Fleet.VERSION] = pack.offerVersion; conf[Settings.APPS] = apps.joinToString(","); conf[Fleet.MODEL] = pack.offer?.name ?: pack.model.substringBefore(';'); val r = born(c, k, if (usedLocal) "file" else "net"); r[Record.VERSION] = conf[Fleet.VERSION]; r[Record.MODEL] = conf[Fleet.MODEL]; r[Record.PACKAGE] = pack.version; r[Record.CODES] = pack.model; r[Record.SOURCE] = pack.exactOffer?.id ?: from.name; r[Record.SIZE] = "${pack.size}"; Record.write(part, r); val to = Store.folder(c, id); if (!part.renameTo(to)) throw IOException("$to"); Store.write(Store.confFile(c, id), conf.toString())
         }
     }
     private fun Job.log(t: String) { main.post { log.add(t) } }
@@ -148,7 +148,7 @@ object Installer {
      * A new device. The system files are the ones of `from`, through links; what is changed for each device is copied. Without `data` it starts with the setup guide and gets a security chip of its own;
      * with `data` it is a copy of `from` as it is now, and then the copy of the chip's secrets has to go with it: they open what is stored there.
      */
-    fun create(c: Context, from: Device, name: String, data: Boolean, say: Say): Job {
+    fun create(c: Context, from: Device, name: String, data: Boolean, say: Say, apps: List<String> = emptyList()): Job {
         val all = Store.all(c); val id = Fleet.fresh(all.map { it.id } + (c.filesDir.list()?.toList() ?: emptyList())); val base = all.first { it.id == (from.base ?: from.id) }; val part = File(c.filesDir, "part.$id")
         val j = Job(name, id, listOf(say(R.string.check), say(R.string.link_the_system), say(R.string.prepare_its_own_files), if (data) say(R.string.copy_apps_and_data) else say(R.string.make_the_security_chip), say(R.string.finish)))
         return go(j, { if (part.exists()) wipe(part) }) {
@@ -161,7 +161,7 @@ object Installer {
                 for (f in dir.listFiles() ?: throw IOException("$dir")) { val p = if (path.isEmpty()) f.name else "$path/${f.name}"; if (link(f)) { Os.symlink(Os.readlink(f.path), File(root, p).path); continue }
                     when (Fleet.how(p, f.isDirectory)) { Fleet.How.SKIP -> {}; Fleet.How.DESCEND -> lay(p); Fleet.How.COPY -> copies += p; Fleet.How.LINK -> { Os.symlink(f.path, File(root, p).path); links++ } } } }
             lay(""); on(1f, "$links")
-            at(2); copies.forEachIndexed { i, p -> on(i / copies.size.toFloat(), p.substringAfterLast('/')); val f = File(source, "root/$p"); if (f.isDirectory) copy(f, File(root, p).parentFile!!) else { copy(f, File(root, p)) } }
+            at(2); copies.forEachIndexed { i, p -> on(i / copies.size.toFloat(), p.substringAfterLast('/')); val f = File(source, "root/$p"); reach(f); if (f.isDirectory) copy(f, File(root, p).parentFile!!) else { copy(f, File(root, p)) } }
             // the firmware's untouched files, kept beside the root folder, and the recovery program
             for (n in listOf("hw_defaults.para", "display_manager_config.xml")) File(source, n).let { if (it.exists()) { copy(it, File(part, n)); copy(it, File(root, if (n.endsWith(".para")) "sys_prod/etc/param/$n" else "sys_prod/etc/window/resources/$n")) } }
             File(source, "recovery").let { if (it.isDirectory) { on(null, "recovery"); copy(it, part); for (n in listOf("log", "tmp")) File(part, "recovery/$n").listFiles()?.forEach { x -> wipe(x) } } }
@@ -170,7 +170,7 @@ object Installer {
             if (data) { val was = free(c); val full = need - (400L shl 20); val t = java.util.Timer(true); t.schedule(object : java.util.TimerTask() { override fun run() { try { val n = was - free(c); on(if (full > 0) (n.toFloat() / full).coerceIn(0f, .99f) else null, "${Meter.size(n.coerceAtLeast(0))} / ${Meter.size(full)}") } catch (e: Stopped) { cancel() } } }, 500, 500)
                 try { reach(File(mine, "root/data")); copy(File(mine, "root/data"), root); File(root, "dev").mkdirs(); copy(File(mine, "root/dev/msh_tee"), File(root, "dev")) } finally { t.cancel() } }
             else { on(null, ""); File(root, "data").mkdirs(); File(root, "dev").mkdirs(); File(root, ".fake/proc/dsmm/developer").delete(); Chip.provision(File(root, "dev/msh_tee")); for (n in listOf("dev/bus/usb/001")) File(root, n).mkdirs() }
-            at(4); val conf = Fleet.beside(Device(from.id, Store.conf(c, from.id)), name)
+            at(4); val conf = Fleet.beside(Device(from.id, Store.conf(c, from.id)), name); if (!data) conf[Settings.APPS] = apps.joinToString(",")
             // its files are those of the container it is built on, and so is their state
             val r = born(c, conf[Settings.KIND], if (data) "copy" else "shared"); val b = Record.read(source); r[Record.FROM] = from.id; for (k in listOf(Record.LEVEL, Record.PARTS, Record.APP, Record.VERSION, Record.MODEL, Record.PACKAGE, Record.CODES, Record.SOURCE, Record.SIZE)) r[k] = b[k]; for (n in listOf("laid", "original")) File(source, n).let { if (it.exists()) copy(it, part) }; Record.write(part, r); val to = Store.folder(c, id); if (!part.renameTo(to)) throw IOException("$to"); Store.write(Store.confFile(c, id), conf.toString())
         }
@@ -276,6 +276,37 @@ object Installer {
             onSuccess()
         }
     }
+    /** The type of device as HarmonyOS' packages name it. */
+    fun type(d: Device) = type(d.conf[Settings.KIND])
+    fun type(kind: String) = when (kind) { "pc" -> "2in1"; "tablet" -> "tablet"; else -> "phone" }
+
+    private var tried = ""
+    /** Installs what was chosen when the container was made, once a start, as soon as HarmonyOS runs and the network costs nothing. On the main thread. */
+    fun first(c: Context, id: String, say: Say) { val d = Device(id, Store.conf(c, id)); val want = d.conf[Settings.APPS].split(',').filter { it.isNotEmpty() }; val s = Store.state(c, id)
+        if (want.isEmpty() || s.stage != Stage.READY || tried == "$id ${s.since}" || jobs.any { it.apps && it.running } || c.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered) return
+        tried = "$id ${s.since}"; val l = Updates.preload(c).of(type(d), d.conf[Fleet.VERSION]).filter { it.bundle in want }; settled(c, id, want - l.map { it.bundle }.toSet()); if (l.isNotEmpty()) addPreload(c, id, l, emptyMap(), say) }
+    /** These need not be installed by themselves any more. */
+    private fun settled(c: Context, id: String, apps: List<String>) { val was = Store.conf(c, id)[Settings.APPS]; val now = was.split(',').filter { it !in apps }.joinToString(","); if (now != was) Store.change(c, id, Settings.APPS, now) }
+    private class Refused(m: String) : IOException(m)
+
+    /** Fetches these apps and has HarmonyOS install them, each as its maker signed it. `zips`: packages the user has, by their address. One that fails does not keep the others back. */
+    fun addPreload(c: Context, id: String, apps: List<Preload.App>, zips: Map<String, Uri>, say: Say): Job { val dir = File(Store.root(c, id), "data/local/tmp/droidmony-" + System.currentTimeMillis().toString(36)); val image = File(c.filesDir, "preload.image"); val bad = LinkedHashMap<Preload.App, String>()
+        lateinit var j: Job; j = go(Job(say(R.string.preload_apps), id, apps.map { it.name }, apps.map { it.load + 8e6f }, apps = true), { image.delete(); if (dir.exists()) wipe(dir) }) {
+            apps.forEachIndexed { k, a -> at(k); try { add(c, id, a, zips[a.pack.url], dir, image, say); settled(c, id, listOf(a.bundle)) } catch (e: IOException) { if (stop || e is Stopped) { settled(c, id, apps.map { it.bundle }); throw Stopped() }; if (e is Refused && Store.running().containsKey(id)) settled(c, id, listOf(a.bundle)); android.util.Log.w("msh", a.bundle, e); bad[a] = e.message ?: "$e" } finally { image.delete(); if (dir.exists()) wipe(dir); main.post { speed = 0; waiting = false } } }
+            if (bad.isNotEmpty()) { main.post { j.again = { addPreload(c, id, bad.keys.toList(), zips, say) } }; throw IOException(say(R.string.preload_failed, bad.keys.joinToString { it.name }) + "\n" + bad.values.first()) }
+        }; return j }
+    private fun Job.add(c: Context, id: String, a: Preload.App, zip: Uri?, dir: File, image: File, say: Say) {
+        fun there() { if (!Store.running().containsKey(id)) throw IOException(say(R.string.start_harmonyos_first)) }
+        there(); if (free(c) < a.load + 3 * a.size + KEEP_FREE_BYTES) throw IOException(say(R.string.android_has_too_little_free))
+        Firm(a.name, if (zip == null) a.pack.url else null, zip).source(c, { stop }) { w -> main.post { waiting = w } }.use { s -> java.io.RandomAccessFile(image, "rw").use { f -> var then = System.nanoTime(); var seen = 0L
+            Preload.take(a, s, f) { n -> val t = System.nanoTime(); if (stop) throw Stopped(); if (t - then > 700_000_000L) { there(); val v = ((n - seen) / ((t - then) / 1e9)).toLong(); seen = n; then = t; main.post { speed = v }; on(n * .9f / a.load, "${Meter.size(n)} / ${Meter.size(a.load)}") } } } }
+        main.post { speed = 0 }; on(.9f, say(R.string.check_the_signature)); if (!dir.mkdirs()) throw IOException("$dir"); Os.chmod(dir.path, 511)
+        val e = android.os.ParcelFileDescriptor.open(image, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { Image.unpack(it.fd, "app/${a.folder}", "", dir.path, "", object : Image.Ear { override fun at(bytes: Long, name: String) = !stop }) }; if (stop) throw Stopped(); if (e.isNotEmpty()) throw IOException(e); image.delete()
+        val own = File(dir, "app/${a.folder}"); Os.chmod(own.parent!!, 493); Os.chmod(own.path, 493); own.listFiles()?.filter { it.name !in a.files }?.forEach { wipe(it) }
+        for ((n, sum) in a.files) { val f = File(own, n); if (!f.isFile || Preload.sum(f) != sum) throw IOException("$n: another file than the one in the list"); Os.chmod(f.path, 420) }
+        there(); on(.95f, say(R.string.harmonyos_installs)); ensureProfileDirs(Store.root(c, id)); val r = Store.shell(c, id, "bm install -r -p " + Store.quote("/data/local/tmp/${dir.name}/app/${a.folder}"), 300).text; main.post { log.addAll(r.lines()) }
+        if ("successfully" !in r) throw Refused((if (other.containsMatchIn(r)) say(R.string.the_same_app_is_there) + " " else "") + r.lines().filter { it.isNotBlank() }.joinToString(" ").take(300)) }
+
     private val untrusted = Regex("signature|not trusted|pkcs7|provision|unauthorized|certificate|95682(5[7-9]|6[0-6])|956832[0-9]|9568404|9568423", RegexOption.IGNORE_CASE); private val deliveryProfileFail = Regex("9568404|delivery sign profile", RegexOption.IGNORE_CASE); private val profileBad = Regex("provision|udid|device|unauthorized|certificate|not trusted|signature|95682(5[7-9]|6[0-6])|956832[0-9]|9568423", RegexOption.IGNORE_CASE); private val other = Regex("9568332|sign info inconsistent", RegexOption.IGNORE_CASE)
     /** Ensures `/data/service/el1/public/profiles/{debug,release}` exist and stay owner-writable (`u+rwx`). HarmonyOS init may leave `profiles` without owner `+x` (e.g. `0555`/`0655`), which fails `CODE_SIGN` (`9568404`) under an unprivileged Android uid. */
     private fun ensureProfileDirs(root: File) { try {
@@ -353,6 +384,11 @@ object Installer {
 
     class App(val bundle: String)
     fun apps(c: Context, id: String): Pair<List<App>, String> { val a = Store.shell(c, id, "bm dump -a", 20); val l = a.text.lines().map { it.trim() }.filter { Regex("[A-Za-z][\\w]*(\\.[\\w-]+)+").matches(it) }.distinct().sorted().map { App(it) }; return l to if (l.isEmpty()) a.text.take(300).ifEmpty { "bm: ${a.code}" } else "" }
+    /** The version of each installed app, out of its package on the disk: number and name. */
+    fun versions(c: Context, id: String): Map<String, Pair<Long, String>> = apps(c, id).first.associate { a -> Pair(a.bundle, try {
+        val f = File(Store.root(c, id), "data/app/el1/bundle/public/${a.bundle}").listFiles { x -> x.name.endsWith(".hap") }!!.first()
+        val m = (Json.parse(java.util.zip.ZipFile(f).use { z -> z.getInputStream(z.getEntry("module.json")).use { it.readBytes().decodeToString() } }) as Map<*, *>)["app"] as Map<*, *>
+        Pair("${m["versionCode"]}".toLong(), "${m["versionName"]}") } catch (e: Exception) { Pair(Long.MAX_VALUE, "") }) }
     /** Opens an app by the ability its package names as the main one. */
     fun open(c: Context, id: String, bundle: String): String { val t = Store.shell(c, id, "bm dump -n " + Store.quote(bundle), 15).text; val ab = Regex("\"mainAbility\"\\s*:\\s*\"([^\"]+)\"").findAll(t).map { it.groupValues[1] }.firstOrNull() ?: Regex("\"mainElementName\"\\s*:\\s*\"([^\"]+)\"").findAll(t).map { it.groupValues[1] }.firstOrNull() ?: "EntryAbility"; return Store.shell(c, id, "aa start -b ${Store.quote(bundle)} -a ${Store.quote(ab)}", 15).text }
     fun uninstall(c: Context, id: String, bundle: String) = Store.shell(c, id, "bm uninstall -n " + Store.quote(bundle), 60).text
