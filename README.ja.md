@@ -85,3 +85,12 @@ Droidmonyは[iDroid](https://github.com/tiann/iDroid)に着想を得ました。
 Mali GPUへの移植は[adamk324](https://github.com/adamk324)によるものです。MesaのPanVKと、Armのカーネルドライバ向けの[panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android)のパッチを土台にしています。
 
 オプションの特権ブリッジ（システムレベルのWLANスキャンや切り替えなど）はRikkaAppsの[Shizuku-API](https://github.com/RikkaApps/Shizuku-API)を使用し、[HSSkyBoy/Shizuku](https://github.com/HSSkyBoy/Shizuku)を設計基準および推奨バージョンとしています。
+
+## スターの推移
+
+<a href="https://www.star-history.com/?repos=NarYuki%2FDroidmony&type=date&legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=NarYuki/Droidmony&type=date&legend=top-left&theme=dark">
+    <img alt="Droidmonyのスターの推移" src="https://api.star-history.com/chart?repos=NarYuki/Droidmony&type=date&legend=top-left" width="640">
+  </picture>
+</a>
