@@ -121,7 +121,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       folding(); if (fold != null) { f.setBackgroundColor(0xff000000); asks(); }
       posture(pose());
       if (getDisplay().getDisplayId() == Display.DEFAULT_DISPLAY) orientation = new OrientationEventListener(this) {
-        public void onOrientationChanged(int degrees) { int r = Panel.Companion.posture(degrees); if (r >= 0 && !lying()) posture((r + natural) % 4); }
+        public void onOrientationChanged(int degrees) { int r = Panel.Companion.posture(degrees); if (r < 0) return; if (r != read) h.removeCallbacks(settle); read = r; if (!h.hasCallbacks(settle)) h.postDelayed(settle, fold == null ? 0 : 250); }
       };
     } else { natural = natural(); posture(1); if (pad) asks(); } // a tablet's HarmonyOS counts from the upright picture: this is the one that lies on its side, as the window does while it starts
     // the name of the Wi-Fi network is a location matter for Android: asked for once, and without it the network has a made-up name
@@ -164,6 +164,9 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     try { put(new File(dir, "rotation"), Integer.toString(r)); pose = r; }
     catch (IOException e) { android.util.Log.w("msh", "rotation", e); }
   }
+  int read = -1;
+  /** A phone that is shaken to fold swings to both sides: only a side it stays on counts. */
+  final Runnable settle = new Runnable() { public void run() { if (Flip.plays()) h.postDelayed(this, 250); else if (!lying()) posture((read + natural) % 4); } };
   /** How the phone is held, and how the panel stands in the window: the inner one of a phone that folds is built in on its side. */
   int pose() { return pad ? free ? held() : pose : lying() ? 0 : held(); }
   int held() { return (getDisplay().getRotation() + natural) % 4; }
