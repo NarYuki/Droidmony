@@ -7,6 +7,7 @@
 #include <linux/futex.h>
 #include <math.h>
 #include <pthread.h>
+#include <sys/inotify.h>
 #include <sys/time.h>
 #include <sys/syscall.h>
 extern "C" int HiLogPrint(int type,int level,unsigned domain,const char*tag,const char*fmt,...);
@@ -30,7 +31,8 @@ static ssize_t cam_ask(int s,const CMsg&q,void*a,size_t n,int*fd){ if(send(s,&q,
 static CamInfo cams[4]; static int ncam; static Lock caml;
 // the back camera goes ten times closer than its lenses do, by cutting out the middle (10x to 100x on the S26)
 static float far(const CamInfo&c){ return c.front?c.zmax:c.zmax*10>100?100:c.zmax*10; }
-static void list(){ caml.lock(); if(!ncam){ int s=cam_connect(); if(s>=0){ CMsg q; memset(&q,0,sizeof q); q.op=C_LIST; ssize_t r=cam_ask(s,q,cams,sizeof cams,nullptr); ncam=r>0?(int)(r/(ssize_t)sizeof(CamInfo)):0; close(s); } LOG(4,"Android has %{public}d cameras",ncam); for(int i=0;i<ncam;i++)LOG(4,"camera %{public}d: %{public}s, turned %{public}d, zoom %{public}d-%{public}d/100, %{public}d sizes",cams[i].id,cams[i].front?"front":"back",cams[i].turn,(int)(cams[i].zmin*100),(int)(cams[i].zmax*100),cams[i].nsize); } caml.unlock(); }
+static int cam_list(CamInfo*to,size_t n){ int s=cam_connect(); if(s<0)return 0; CMsg q; memset(&q,0,sizeof q); q.op=C_LIST; ssize_t r=cam_ask(s,q,to,n,nullptr); close(s); return r>0?(int)(r/(ssize_t)sizeof(CamInfo)):0; }
+static void list(){ caml.lock(); if(!ncam){ ncam=cam_list(cams,sizeof cams); LOG(4,"Android has %{public}d cameras",ncam); for(int i=0;i<ncam;i++)LOG(4,"camera %{public}d: %{public}s, turned %{public}d, zoom %{public}d-%{public}d/100, %{public}d sizes",cams[i].id,cams[i].front?"front":"back",cams[i].turn,(int)(cams[i].zmin*100),(int)(cams[i].zmax*100),cams[i].nsize); } caml.unlock(); }
 static CamInfo*cam_named(const char*n){ if(!n||strncmp(n,"lcam00",6))return nullptr; int i=n[6]-'1'; return i>=0&&i<ncam?&cams[i]:nullptr; }
 static void cam_name(int i,char*n){ strcpy(n,"lcam001"); n[6]=(char)('1'+i); }
 // ---- what a camera can do (camera_device_ability_items.h) ----
@@ -183,6 +185,11 @@ static int torch(const char*id,float level){ if(!ncam)list(); CamInfo*i=nullptr;
   char cid[16]; if(id)snprintf(cid,sizeof cid,"%s",id); else cam_name((int)(i-cams),cid); LOG(4,"flashlight %{public}s: %{public}d (%{public}d/100)",cid,level>0?1:0,(int)(level*100+.5f));
   if(hostcb.r){ u64 st=level>0?1:0; Call c1(hostcb.r); if(c1.b){ HdfSbufWriteString(c1.b,cid); HdfSbufWriteUint64(c1.b,st); c1.send(2); } if(hostcb_v12){ Call c2(hostcb.r,D_HOSTCB2,D_HOSTCB); if(c2.b){ HdfSbufWriteUint64(c2.b,st); c2.send(4); } } }
   return 0; }
+// The Mate X7's unfolded screen lies on its side in an ordinary phone or stands: the cameras for it are then built in another way. HarmonyOS asks for that once, and again when a camera was taken away and has come back
+static void*turned(void*){ static const char*p="/dev/msh/cameras"; int f=inotify_init1(IN_CLOEXEC); if(f<0||inotify_add_watch(f,p,IN_CLOSE_WRITE)<0){ if(f>=0)close(f); return nullptr; }
+  for(inotify_event e;;){ ssize_t n; do n=read(f,&e,sizeof e); while(n<0&&errno==EINTR); if(n!=sizeof e||(e.mask&IN_IGNORED))break; static CamInfo now[4]; int c=cam_list(now,sizeof now); Hold k(kl); if(!ncam||c!=ncam)continue;
+    for(int i=0;i<c;i++)if(now[i].turn!=cams[i].turn){ cams[i].turn=now[i].turn; char id[16]; cam_name(i,id); LOG(4,"camera %{public}s: turned %{public}d now",id,cams[i].turn); if(hostcb.r)for(int what=1;what>=0;what--){ Call to(hostcb.r); if(to.b){ HdfSbufWriteString(to.b,id); HdfSbufWriteUint64(to.b,(u64)what); to.send(3); } } } } // 1: taken away, 0: there
+  close(f); return nullptr; }
 static int host(Client*c,int code,Sbuf*d,Sbuf*r){ if(!c||(!HdfDeviceObjectCheckInterfaceDesc(c->device,d)&&code<6))return -3; bool ours=c->device!=parent; Hold k(kl); switch(code){ case 0: return version(r);
     case 1: case 10: if(ours){ hostcb.take(d,D_HOSTCB); hostcb_v12=code==10; } return 0;
     case 2:{ if(ours)list(); int n=ours?ncam:0; HdfSbufWriteUint32(r,(u32)n); for(int i=0;i<n;i++){ char s[16]; cam_name(i,s); HdfSbufWriteString(r,s); } return 0; }
@@ -197,7 +204,7 @@ static Ios ios[2];
 static int bind(Dev*d){ if(!parent)parent=d; Ios&i=ios[d!=parent]; i.dispatch=host; i.open=nullptr; i.release=nullptr; d->service=&i; return HdfDeviceObjectSetInterfaceDesc(d,"ohos.hdi.camera.v1_0.ICameraHost"); }
 // The list of drivers has only the name for other devices' cameras; the phone's own ones get theirs here, once this driver has started
 static void*publish(void*){ Dev*d=nullptr; for(int i=0;i<100&&!d;i++){ usleep(50000); d=HdfDeviceObjectAlloc(parent,"libdistributed_camera_host_config.z.so"); } if(!d){ LOG(6,"no second service"); return nullptr; } HdfDeviceSetClass(d,1<<6); int e=HdfDeviceObjectRegister(d); int f=e?0:HdfDeviceObjectPublishService(d,"camera_service",2,0664); LOG(e||f?6:4,"camera_service: %{public}d %{public}d",e,f); return nullptr; }
-static int init(Dev*d){ if(d==parent){ pthread_t t; pthread_create(&t,nullptr,publish,nullptr); pthread_detach(t); } return 0; }
+static int init(Dev*d){ if(d==parent){ pthread_t t; pthread_create(&t,nullptr,publish,nullptr); pthread_detach(t); pthread_create(&t,nullptr,turned,nullptr); pthread_detach(t); } return 0; }
 static void release(Dev*){}
 static Entry entry={1,"distributed_camera_service",bind,init,release};
 EXPORT Entry*driverDesc; Entry*driverDesc=&entry;

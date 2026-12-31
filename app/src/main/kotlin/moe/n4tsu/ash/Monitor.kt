@@ -24,7 +24,7 @@ class Monitor(private val c: Context, private val id: String, private val frames
     @Volatile var done = false; private set
     private var asked = 0L; @Volatile private var over = false
 
-    private val known = HashMap<String, String>()
+    private val known = HashMap<String, String>(); @Volatile private var tracked = emptyList<Int>(); @Volatile private var scannedAt = 0L
     private var ticks = emptyMap<Int, Long>(); private var ticksAt = 0L; private var memory = 0L; private var memoryAt = 0L; private var last = Meter.Sample(); private var drawn = 0L; private var drawnAt = 0L; private var rx = 0L; private var tx = 0L; private var netAt = 0L; private var said = ""; private var slept = false
 
     private val power = Meter.Power(); private var chip = 0f; private var chipAt = 0L
@@ -33,7 +33,7 @@ class Monitor(private val c: Context, private val id: String, private val frames
 
     // ---- the start, out of the logs it writes ----
     private val kmsg = File(run, "kmsg"); private val mesa = File(root, "data/log/mesa.log"); private var start = Startup(); private var read = 0L; private var mesaFrom = 0L; private var looked = 0L; private val began = System.currentTimeMillis()
-    @Synchronized private fun fresh() { start = Startup(); read = 0; mesaFrom = mesa.length() } // the driver's log goes on over the starts, the kernel's begins anew
+    @Synchronized private fun fresh() { start = Startup(); read = 0; mesaFrom = mesa.length(); scannedAt = 0; tracked = emptyList() } // the driver's log goes on over the starts, the kernel's begins anew
     private fun more(f: File, from: Long): String = try { RandomAccessFile(f, "r").use { r -> val n = r.length(); if (n <= from) "" else { r.seek(from); ByteArray(minOf(n - from, 1L shl 20).toInt()).also { r.readFully(it) }.toString(Charsets.ISO_8859_1) } } } catch (e: IOException) { "" }
     /** Why this start cannot succeed, as soon as the system says so; null as long as it can. */
     @Synchronized fun fault(): Fault? { val now = SystemClock.elapsedRealtime(); if (phase != Stage.INIT || start.up || start.fault != null || now - looked < 400) return start.fault; looked = now
@@ -49,14 +49,22 @@ class Monitor(private val c: Context, private val id: String, private val frames
     fun end() { over = true; interrupt(); try { join(300) } catch (e: InterruptedException) { }; File(run, "state").delete() }
 
     override fun run() {
-        while (!over) try { round(); sleep(1000) } catch (e: InterruptedException) { } catch (e: Exception) { android.util.Log.w("msh", "monitor", e); try { sleep(2000) } catch (x: InterruptedException) { } }
+        while (!over) try { sleep(round()) } catch (e: InterruptedException) { } catch (e: Exception) { android.util.Log.w("msh", "monitor", e); try { sleep(2000) } catch (x: InterruptedException) { } }
     }
 
-    private fun round() {
+    private fun round(): Long {
         val now = SystemClock.elapsedRealtime(); val seen = overlay || now0() - File(run, "watch").lastModified() < 5000
         val pids = ArrayList<Int>(); var stage = phase; val starting = stage == Stage.INIT && !done; val names = ArrayList<String>()
-        if (seen || starting) { val there = (File("/proc").list() ?: emptyArray()).filter { it[0].isDigit() }; if (starting) known.clear() else known.keys.retainAll(there.toHashSet()) // while it starts, programs still change into others; afterwards each is looked at once
-            for (p in there) { val w = known.getOrPut(p) { Store.read(File("/proc/$p/cmdline")).let { if (it.startsWith("msh\u0000")) it.split('\u0000').getOrNull(2)?.substringAfterLast('/') ?: "" else NONE } }; if (w == NONE) continue; pids += p.toInt(); if (starting && w.isNotEmpty()) names += w } }
+        if (seen || starting) {
+            var cur = tracked
+            if (starting || cur.isEmpty() || now - scannedAt >= 4000) {
+                val there = (File("/proc").list() ?: emptyArray()).filter { it[0].isDigit() }; if (starting) known.clear() else known.keys.retainAll(there.toHashSet()) // while it starts, programs still change into others; afterwards each is looked at once
+                val found = ArrayList<Int>()
+                for (p in there) { val w = known.getOrPut(p) { Store.read(File("/proc/$p/cmdline")).let { if (it.startsWith("msh\u0000")) it.split('\u0000').getOrNull(2)?.substringAfterLast('/') ?: "" else NONE } }; if (w == NONE) continue; found += p.toInt(); if (starting && w.isNotEmpty()) names += w }
+                cur = found; tracked = found; scannedAt = now
+            }
+            pids.addAll(cur)
+        }
         if (stage == Stage.INIT) { // phase INIT stands for "HarmonyOS has been started": how far it is, its programs tell
             stage = if (recovery()) Stage.RECOVERY else Stage.of(names, frames() > 0, done)
             if (!done && frames() > 0 && now - asked > 2500) { asked = now; Thread { if (Store.shell(c, id, "param get bootevent.boot.completed", 5).text.trim() == "true") done = true }.start() }
@@ -68,6 +76,7 @@ class Monitor(private val c: Context, private val id: String, private val frames
         if (!over && t != said) { said = t; try { Store.write(File(run, "state"), t) } catch (e: IOException) { } }
         if (fresh && stage == Stage.READY && Store.conf(c, id)[Settings.APPS].isNotEmpty()) Work.begin(c, id)
         if (overlay) show(s)
+        return if (seen || stage != Stage.READY) 1000L else if (sleeps) 4000L else 2000L
     }
     private fun now0() = System.currentTimeMillis()
     private companion object { const val NONE = "-" }

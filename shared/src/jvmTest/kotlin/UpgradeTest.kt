@@ -252,4 +252,15 @@ class UpgradeTest {
         val other = changed().also { it[body + 50] = 1 }; lies("k3", other).let { assertFalse(Firmware.keyboard(it)); assertContentEquals(other, it.readBytes()) } // the user has changed something else too
         val n = firmware("k4"); val g = lies("k4", whole); Firmware.adjust(n, "pc", old); assertContentEquals(whole, g.readBytes()) // a new container: not touched
         val base = lies("k5", changed()); val l = firmware("k6"); File(l, "root/system/app").mkdirs(); Files.createSymbolicLink(File(l, "root/system/app/CeliaKeyboard").toPath(), base.parentFile.toPath()); born(l, "old"); Record.write(l, Record.read(l).also { it[Record.LEVEL] = "1" }); Upgrade.run(Upgrade.Box(l, "pc", conf("k6")), null, "1.1", "old", 1, mine = old); assertContentEquals(changed(), base.readBytes()) }
+
+    @Test fun archiveFormats() {
+        val raw = new().use { it.readBytes() }
+        val gz = ByteArrayOutputStream().also { out -> java.util.zip.GZIPOutputStream(out).use { it.write(raw) } }.toByteArray()
+        val xz = ByteArrayOutputStream().also { out -> org.tukaani.xz.XZOutputStream(out, arrayOf<org.tukaani.xz.FilterOptions>(org.tukaani.xz.ARM64Options(), org.tukaani.xz.LZMA2Options(3))).use { it.write(raw) } }.toByteArray()
+        for ((tag, packed) in listOf("raw" to raw, "gz" to gz, "xz" to xz)) {
+            assertContentEquals(raw, Firmware.openArchive(ByteArrayInputStream(packed)).use { it.readBytes() })
+            val c = firmware("fmt-$tag"); Firmware.adjust(c, "phone") { Firmware.openArchive(ByteArrayInputStream(packed)) }
+            assertEquals("two", c.text("root/vendor/etc/fstab"))
+        }
+    }
 }

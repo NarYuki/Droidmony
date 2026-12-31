@@ -77,8 +77,11 @@ static bool data(Job&j,const Node&n,Out&o){ return j.im.ext?x_data(j,n,o):e_data
 // ---- the tree ----
 static bool fine(const char*s,int n){ if(n<1||n>255||n==1&&s[0]=='.'||n==2&&s[0]=='.'&&s[1]=='.')return false; for(int k=0;k<n;k++)if(s[k]=='/'||!s[k])return false; return true; }
 static bool folder(Job&j,u64 nid,char*path,int len,char*in,int il,int depth);
+static bool under(const char*a,const char*b){ size_t n=strlen(a); return !strncmp(b,a,n)&&(!b[n]||b[n]=='/'); }
+static bool skipped(const char*skip,const char*in){ bool s=false; for(const char*k=skip;*k;k+=strlen(k)+1)if(*k!='!'&&under(k,in)){ s=true; break; }
+  if(!s)return false; for(const char*k=skip;*k;k+=strlen(k)+1)if(*k=='!'&&k[1]&&(under(k+1,in)||under(in,k+1)))return false; return true; }
 static bool entry(Job&j,u64 nid,const char*s,int sl,char*path,int len,char*in,int il,int depth){ if(!fine(s,sl))BAD("a name that can not be"); if(len+sl+2>1000||il+sl+2>1000)BAD("a path that is too long"); path[len]='/'; memcpy(path+len+1,s,sl); int l=len+1+sl; path[l]=0; in[il]='/'; memcpy(in+il+1,s,sl); int m=il+1+sl; in[m]=0;
-  for(const char*k=j.skip;*k;k+=strlen(k)+1)if(!strcmp(k,in))return true; Node n; if(!node(j.im,nid,n))BAD("%s: no description",in); u32 t=n.mode&0170000;
+  if(skipped(j.skip,in))return true; Node n; if(!node(j.im,nid,n))BAD("%s: no description",in); u32 t=n.mode&0170000;
   if(t==040000)return folder(j,nid,path,l,in,m,depth+1); j.files++; if(!j.tell(j.arg,j.bytes,in))BAD("stopped");
   if(t==0120000){ char to[4100],rel[4600]; if(n.size>4096)BAD("%s: a link that is too long",in); Out o{-1,(u8*)to,4096,0}; if(!data(j,n,o))return false; to[o.len]=0; const char*w=to; if(to[0]=='/'){ // links from the top would leave HarmonyOS' folder: the same place, told from here
       int q=0; for(const char*c=in+1;*c;c++)if(*c=='/'){ if(q>300)break; memcpy(rel+q,"../",3); q+=3; } const char*c=to; while(*c=='/')c++; snprintf(rel+q,sizeof rel-q,"%s",*c?c:"."); w=rel; }
@@ -92,7 +95,7 @@ static bool folder(Job&j,u64 nid,char*path,int len,char*in,int il,int depth){ if
     for(u32 k=0;k<c;k++){ u64 id; u16 no,nx; memcpy(&id,p+12*k,8); memcpy(&no,p+12*k+8,2); if(k+1<c)memcpy(&nx,p+12*k+20,2); else nx=room; if(no>=nx||nx>room){ ok=false; snprintf(j.err,sizeof j.err,"%s: a damaged folder",in); break; } int nl=strnlen((char*)p+no,nx-no); if(nl==1&&p[no]=='.'||nl==2&&p[no]=='.'&&p[no+1]=='.')continue; if(!(ok=entry(j,id,(char*)p+no,nl,path,len,in,il,depth)))break; } }
   free(b); path[len]=0; in[il]=0; chmod(path,(n.mode&0777)|0700); return ok; }
 
-/** `from`: the folder in the image to begin with ("" or "system"); `as`: where it lies in HarmonyOS ("", "/vendor"), which the links need; skip: paths in HarmonyOS, each ending with 0, one more 0 at the end. "" or what went wrong. */
+/** `from`: the folder in the image to begin with ("" or "system"); `as`: where it lies in HarmonyOS ("", "/vendor"), which the links need; skip: paths in HarmonyOS (a leading `!` keeps a subpath below a skipped folder), each ending with 0, one more 0 at the end. "" or what went wrong. */
 static void unpack(int fd,const char*from,const char*as,const char*out,const char*skip,bool (*tell)(void*,u64,const char*),void*arg,char*err,u64*bytes){ struct stat st; Job*jp=new Job{}; Job&j=*jp; j.skip=skip; j.tell=tell; j.arg=arg; Image&i=j.im;
   if(fstat(fd,&st)||st.st_size<4096){ strcpy(err,"no image"); delete jp; return; } i.fd=fd; i.n=st.st_size;
   const u8*h=ip(i,1024,512); if(!h){ snprintf(err,200,"read: %s",strerror(errno)); delete jp; return; }

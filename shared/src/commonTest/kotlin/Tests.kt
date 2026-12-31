@@ -299,6 +299,11 @@ class Tests {
         assertTrue(WifiScan.isRawHexPsk(hex64))
         assertFalse(WifiScan.isRawHexPsk(hex64.drop(1)))
         assertFalse(WifiScan.isRawHexPsk(hex64.drop(1) + "g"))
+        assertTrue(WifiScan.isRawWepHexKey("0123456789"))
+        assertTrue(WifiScan.isRawWepHexKey("0123456789abcdef0123456789"))
+        assertTrue(WifiScan.isRawWepHexKey("0123456789abcdef".repeat(3) + "0123456789"))
+        assertFalse(WifiScan.isRawWepHexKey(hex64))
+        assertFalse(WifiScan.isRawWepHexKey("012345678g"))
         assertTrue(WifiScan.validSecret(0, ""))
         assertTrue(WifiScan.validSecret(6, ""))
         assertFalse(WifiScan.validSecret(2, "msh-no-password"))
@@ -338,8 +343,11 @@ class Tests {
             00:07:46:70:08:df  5200       -87(0:-92/1:-89)  2.062  Skyworth6676                [WPA2-PSK-CCMP-128][RSN-PSK-CCMP-128][ESS]
             da:31:2c:73:78:b1  5200       -86(0:-88/1:-90)  2.113                              [WPA2-PSK-CCMP-128][RSN-PSK+SAE-CCMP-128][ESS][MFPC]
             b6:6b:11:32:47:e3  5745       -71(0:-72/1:-81)  2.552  智慧平板显示终端              [WPA2-PSK-CCMP-128][RSN-PSK-CCMP-128][ESS]
+            12:34:56:78:9a:bc  5220       -60   1.00      My Home [5G]                         [WPA2-PSK-CCMP][ESS]
+            fe:dc:ba:98:76:54  5240       -61   1.00      No Flags [5G]
+            ab:cd:ef:01:23:45  5260       -62   1.00      Has [ESS]                            [WPA2-PSK-CCMP][ESS]
         """.trimIndent())
-        assertEquals(6, parsed.size)
+        assertEquals(9, parsed.size)
         assertEquals(WifiScan.Ap("My [5G] Home", "11:22:33:44:55:66", 5180, -48, 2, 5), parsed[0])
         assertEquals(WifiScan.Ap("客厅 Wi-Fi", "aa:bb:cc:dd:ee:ff", 2437, -62, 4, 4), parsed[1])
         assertEquals(WifiScan.Ap("Open Cafe", "00:11:22:33:44:55", 2412, -70, 0, 4), parsed[2])
@@ -350,6 +358,10 @@ class Tests {
         assertTrue(WifiScan.isSyntheticBssid("02:00:00:00:00:00"))
         assertEquals(WifiScan.Ap("Skyworth6676", "00:07:46:70:08:df", 5200, -87, 2, 5), parsed[4])
         assertEquals(WifiScan.Ap("智慧平板显示终端", "b6:6b:11:32:47:e3", 5745, -71, 2, 5), parsed[5])
+        assertEquals(WifiScan.Ap("My Home [5G]", "12:34:56:78:9a:bc", 5220, -60, 2, 5), parsed[6])
+        assertEquals(WifiScan.Ap("No Flags [5G]", "fe:dc:ba:98:76:54", 5240, -61, 0, 5), parsed[7])
+        assertEquals(WifiScan.Ap("Has [ESS]", "ab:cd:ef:01:23:45", 5260, -62, 2, 5), parsed[8])
+        assertEquals("  edge  ", WifiScan.cleanSsid("  edge  "))
 
         val status = WifiScan.parseCmdStatus("""
             Wifi is enabled
@@ -362,6 +374,33 @@ class Tests {
         assertEquals(
             "ssid=Home 5G\nbssid=02:00:00:00:00:00\nrssi=-51\nfreq=5180\nspeed=866\nsecurity=4\nstandard=6\n",
             status
+        )
+        val primaryDisconnected = WifiScan.parseCmdStatus("""
+            Wifi is enabled
+            ==== ClientModeManager instance: ConcreteClientModeManager{id=1 iface=wlan0 role=ROLE_CLIENT_PRIMARY} ====
+            Wifi is not connected
+            ==== ClientModeManager instance: ConcreteClientModeManager{id=2 iface=wlan1 role=ROLE_CLIENT_SECONDARY} ====
+            Wifi is connected to "Secondary"
+            WifiInfo: SSID: "Secondary", BSSID: 11:22:33:44:55:66, Security type: 2, Wi-Fi standard: Wi-Fi 7, RSSI: -40, Link speed: 1200Mbps, Frequency: 5200MHz
+        """.trimIndent())
+        assertEquals("", primaryDisconnected)
+        val quotedAndWifi7 = WifiScan.parseCmdStatus("""
+            Wifi is enabled
+            ==== ClientModeManager instance: ConcreteClientModeManager{id=2 iface=wlan0 role=ROLE_CLIENT_PRIMARY} ====
+            Wifi is connected to "Bob's "5G" Net"
+            WifiInfo: SSID: "Bob's "5G" Net", BSSID: 11:22:33:44:55:66, Security type: 4, Wi-Fi standard: Wi-Fi 7, RSSI: -42, Link speed: 2400Mbps, Frequency: 5955MHz
+        """.trimIndent())
+        assertEquals(
+            "ssid=Bob's \"5G\" Net\nbssid=11:22:33:44:55:66\nrssi=-42\nfreq=5955\nspeed=2400\nsecurity=4\nstandard=8\n",
+            quotedAndWifi7
+        )
+        val wifi6 = WifiScan.parseCmdStatus("""
+            Wifi is enabled
+            WifiInfo: SSID: "Lab", BSSID: 11:22:33:44:55:66, Security type: 2, Wi-Fi standard: Wi-Fi 6, RSSI: -55, Link speed: 600Mbps, Frequency: 5180MHz
+        """.trimIndent())
+        assertEquals(
+            "ssid=Lab\nbssid=11:22:33:44:55:66\nrssi=-55\nfreq=5180\nspeed=600\nsecurity=2\nstandard=6\n",
+            wifi6
         )
         assertEquals("", WifiScan.parseCmdStatus("Wifi is enabled\nWifi is not connected\n"))
     }

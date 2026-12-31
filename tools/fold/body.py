@@ -89,7 +89,7 @@ def build(M):
         n=len(path); v=[(x-nx*i,y-ny*i,z) for i,z in pr for x,y,nx,ny in path]; f=[(k*n+j,k*n+j+1,(k+1)*n+j+1,(k+1)*n+j) for k in range(len(pr)-1) for j in range(n-1)]
         mesh('rim',v,f,M['rim'],parent=par)
         if s<0: # the outer screen: glass with a round edge over the picture
-            ins=[(.62,-F+.12),(.62,-F-.02),(.7,-F-.13),(.95,-F-.24),(1.4,-F-.31),(2.2,-F-.335)]; rg=prof(o,ins); v,f=loft(rg,False,True); uv=[((-(x+HALF/2)/OUT[0])+.5,y/OUT[1]+.5) for x,y,_ in v]
+            ins=[(.62,-F+.12),(.62,-F-.02),(.7,-F-.13),(.95,-F-.24),(1.4,-F-.31),(2.2,-F-.335)]; rg=[[(min(x,-i),max(i-H/2,min(H/2-i,y)),z) for x,y,z in q] for q,(i,_) in zip(prof(o,ins),ins)]; v,f=loft(rg,False,True); uv=[((-(x+HALF/2)/OUT[0])+.5,y/OUT[1]+.5) for x,y,_ in v]
             mesh('glass',v,f,M['outer'],parent=par,uv=uv,angle=None)
     # ---- leather: from the edge of the back to the ring, which it climbs a little ----
     o=rect(1.35,HALF-.95,-H/2+.95,H/2-.95,4.6,R-.95,40); pts=[]

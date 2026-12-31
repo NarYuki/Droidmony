@@ -23,7 +23,7 @@ import kotlin.math.*
  */
 internal class Flip private constructor(private val m: Main, private val open: Boolean) : SurfaceHolder.Callback2 {
     private val view = SurfaceView(m); @Volatile private var width = 0; @Volatile private var height = 0; @Volatile private var turned = 0; @Volatile private var over = false; private val there = CountDownLatch(1); private val ask = Object(); private var wanted = 0; private var drawn = 0; private var moved = 0L
-    private val fold = Main.fold!!; private val starts = m.display?.rotation ?: 0
+    private val aside = Main.aside; private val fold = Main.fold!!; private val starts = m.display?.rotation ?: 0
     /** The side the phone lies on when it is open or was open: that of Android's window, else how it is held. */
     private val side = if (starts % 2 == 1) starts else if (m.natural == 0 && m.shake.side() != 0) m.shake.side() else Surface.ROTATION_90
 
@@ -82,9 +82,9 @@ internal class Flip private constructor(private val m: Main, private val open: B
                 if (!EGL14.eglSwapBuffers(d, s)) break; synchronized(ask) { drawn = max(drawn, need); ask.notifyAll() }
                 if (start == 0L) { Log.i("msh", "fold: first picture after ${SystemClock.uptimeMillis() - began} ms"); start = at; carrier = Thread { bring(d, y, none, new, arrived) }.apply { start() } }
                 bend(angle)
-                if (t >= 1f) { if (asked == 0L) { asked = at; Log.i("msh", "fold: $frames pictures in ${(at - start) / 1000000} ms, the longest took ${slow / 100000 / 10.0} ms"); m.h.post { change(); if (open) m.requestedOrientation = if (side == Surface.ROTATION_270) ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else m.turns() } }
+                if (t >= 1f) { if (asked == 0L) { asked = at; Log.i("msh", "fold: $frames pictures in ${(at - start) / 1000000} ms, the longest took ${slow / 100000 / 10.0} ms"); m.h.post { change(); if (open && aside) m.requestedOrientation = if (side == Surface.ROTATION_270) ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else m.turns() } }
                     // the window turns below the picture, or need not
-                    else if (at - max(asked, turnedAt) > 250000000 && (!open || w > h) || at - asked > 1200000000) break }
+                    else if (at - max(asked, turnedAt) > 250000000 && (!open || !aside || w > h) || at - asked > 1200000000) break }
             }
         } finally { over = true; carrier?.join(1000); EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); EGL14.eglDestroySurface(d, s); EGL14.eglDestroySurface(d, none); EGL14.eglDestroyContext(d, y); EGL14.eglDestroyContext(d, x); EGL14.eglReleaseThread() }
     }
@@ -113,12 +113,13 @@ internal class Flip private constructor(private val m: Main, private val open: B
         val b = floatArrayOf(1f, 0f, 0f, 1f); repeat(fold.mount) { val q = b.copyOf(); b[0] = -q[1]; b[1] = q[0]; b[2] = -q[3]; b[3] = q[2] }; glUniformMatrix2fv(u["built"]!!, 1, false, b, 0); return 180 * o
     }
     private class Pose(val fold: Float, val far: Float, val last: Float, val phone: FloatArray)
-    /** The movement: the phone goes away from the eye, once round so that its back is seen (only when it opens), lies down on its side while it unfolds, and comes near again until its inner screen fills the width. Closing it goes the short way. */
-    private fun path(s: Float, asp: Float, to: Int): Pose { val o: Float; val turn: Float; val roll: Float; val away: Float; val near: Float; val last: Float; val tilt: Float
-        if (open) { val p = ease(.02f, .86f, s); turn = 360 * (p - .55f / (2 * PI.toFloat()) * sin(2 * PI.toFloat() * (p - .5f))); o = ease(.36f, .95f, s); roll = 90 * ease(.42f, .98f, s); away = ease(0f, .2f, s) * (1 - ease(.78f, 1f, s)); near = ease(0f, .22f, s); last = ease(.8f, 1f, s); tilt = 9 * away }
-        else { o = ease(.42f, .99f, s); turn = -24 * ease(0f, .25f, s) + 30 * ease(.3f, .75f, s) - 6 * ease(.75f, 1f, s); roll = 90 * ease(.2f, .95f, s); away = ease(0f, .25f, s) * (1 - ease(.75f, 1f, s)); near = ease(0f, .25f, s); last = ease(.78f, 1f, s); tilt = 13 * away }
+    /** The movement: the phone goes away from the eye, once round so that its back is seen (only when it opens), lies down on its side while it unfolds (not if its picture is to stand as the phone is held), and comes near again until its inner screen fills the width. Closing it goes the short way. */
+    private fun path(s: Float, asp: Float, to: Int): Pose { val o: Float; val turn: Float; val down: Float; val away: Float; val near: Float; val last: Float; val tilt: Float
+        if (open) { val p = ease(.02f, .86f, s); turn = 360 * (p - .55f / (2 * PI.toFloat()) * sin(2 * PI.toFloat() * (p - .5f))); o = ease(.36f, .95f, s); down = 90 * ease(.42f, .98f, s); away = ease(0f, .2f, s) * (1 - ease(.78f, 1f, s)); near = ease(0f, .22f, s); last = ease(.8f, 1f, s); tilt = 9 * away }
+        else { o = ease(.42f, .99f, s); turn = -24 * ease(0f, .25f, s) + 30 * ease(.3f, .75f, s) - 6 * ease(.75f, 1f, s); down = 90 * ease(.2f, .95f, s); away = ease(0f, .25f, s) * (1 - ease(.75f, 1f, s)); near = ease(0f, .25f, s); last = ease(.78f, 1f, s); tilt = 13 * away }
+        val roll = if (aside) down else 0f
         val a = Math.toRadians(roll.toDouble()).toFloat(); val wide = mix(HALF, HALF * 2, ease(0f, .85f, o)); val x = cos(a) * wide + sin(a) * HIGH; val y = sin(a) * wide + cos(a) * HIGH; val fits = max(y / 2 / TAN, x / 2 / TAN / asp)
-        val d0 = OUT_W / 2 / TAN / asp; val d1 = IN_H / 2 / TAN / asp; val dm = min(fits * mix(1.2f, 1.07f, o), 985f); val far = mix(mix(d0, dm, near), d1, last); val cx = mix(HALF / 2, 0f, ease(0f, .9f, o)); val cz = mix(mix(AXIS * 2 + FACE + .335f, AXIS, near), mix(AXIS, FACE + .06f, o), ease(0f, .3f, o))
+        val d0 = OUT_W / 2 / TAN / asp; val d1 = IN_H * (if (aside) 1f else fold.innerW.toFloat() / fold.innerH) / 2 / TAN / asp; val dm = min(fits * mix(1.2f, 1.07f, o), 985f); val far = mix(mix(d0, dm, near), d1, last); val cx = mix(HALF / 2, 0f, ease(0f, .9f, o)); val cz = mix(mix(AXIS * 2 + FACE + .335f, AXIS, near), mix(AXIS, FACE + .06f, o), ease(0f, .3f, o))
         val f = FloatArray(16); Matrix.setIdentityM(f, 0); Matrix.rotateM(f, 0, tilt, 1f, 0f, 0f); Matrix.rotateM(f, 0, roll * to, 0f, 0f, 1f); Matrix.rotateM(f, 0, turn, 0f, 1f, 0f); Matrix.translateM(f, 0, -cx, 0f, -cz); return Pose(PI.toFloat() * (1 - o), far, last, f) }
 
     companion object {
