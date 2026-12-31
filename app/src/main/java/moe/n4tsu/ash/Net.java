@@ -19,6 +19,8 @@ class Net {
   Net(Context c, File run, File out, boolean pc, droidmony.Settings conf) {
     this.pc = pc; this.conf = conf; this.c = c; this.run = run; this.out = out; out.mkdirs();
     new File(out, "hotspot").delete();
+    new File(out, "hotspot_coex").delete();
+    new File(out, "hotspot_clients").delete();
     cm = c.getSystemService(ConnectivityManager.class);
     wm = c.getSystemService(WifiManager.class);
     try { android.net.Network n = cm.getActiveNetwork(); lp = cm.getLinkProperties(n); nc = cm.getNetworkCapabilities(n); save(); } catch (Exception e) { android.util.Log.w("msh", "network", e); }
@@ -71,6 +73,7 @@ class Net {
         try { hotspot = new HotspotSync(this); }
         catch (IOException | RuntimeException | LinkageError e) { android.util.Log.w("msh.ap", "No tethering callback", e); }
       }
+      if (hotspot != null) hotspot.monitorClients();
     } else if (hotspot != null) {
       hotspot.close();
       hotspot = null;

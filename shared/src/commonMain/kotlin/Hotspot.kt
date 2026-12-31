@@ -18,6 +18,12 @@ class Hotspot {
     private var mirroringUntil = 0L
     private var retried = false
 
+    val sharing: Boolean get() = active == true
+
+    /** Only the aggregate count reaches the guest. Anonymous station slots use one byte. */
+    fun clientCount(count: Int): String? =
+        if (sharing && count in 0..255) "$count\n" else null
+
     fun request(enable: Boolean, now: Long): Action {
         if (active == null || pending != null) return Action.WAIT
         if (active == enable) {

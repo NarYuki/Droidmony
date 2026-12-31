@@ -1,4 +1,4 @@
-// libwifi_hal_hw.z.so, the Wi-Fi chip as HarmonyOS' chip service sees it: one chip with "wlan0" that hears exactly one network, the one Android is connected to.
+// The Wi-Fi station follows Android on wlan0. A concurrent hotspot may use wlan1.
 #include "air.h"
 extern "C" void*_Znwm(size_t); extern "C" void _ZdlPv(void*);
 template<class T>struct Vec{ T*b,*e,*c; void set(const T*p,size_t n){ if(b)_ZdlPv(b); b=e=c=0; if(!n)return; b=(T*)_Znwm(n*sizeof(T)); memcpy((void*)b,p,n*sizeof(T)); e=c=b+n; } }; // std::vector as HarmonyOS' libc++ lays it out
@@ -16,12 +16,15 @@ static int chipset(void*,uint64_t*s){ *s=0x3; return OK; }
 static int ifaces(void*,int*n,void***l){ *n=1; *l=wlans; return OK; }
 static int ifname(void*,char*n,size_t l){ if(l<6)return -5; memcpy(n,"wlan0",6); return OK; }
 static int channels(void*,int band,Vec<uint32_t>&v){ uint32_t f[64]; int n=0; if(band&1)for(int i=2412;i<=2472;i+=5)f[n++]=i; if(band&2){ for(int i=5180;i<=5240;i+=20)f[n++]=i; for(int i=5745;i<=5825;i+=20)f[n++]=i; } if(band&4){ for(int i=5260;i<=5320;i+=20)f[n++]=i; for(int i=5500;i<=5720;i+=20)f[n++]=i; } if(band&~7&&n<30)for(int i=5955;i<=6415;i+=20)f[n++]=i; v.set(f,n); return OK; }
-static int create(void*,const char*n,int type){ return type==0&&!strcmp(n,"wlan0")?OK:NO; }
+static int create(void*,const char*n,int type){
+  if(!strcmp(n,"wlan1")&&!access("/dev/msh/hotspot_coex",R_OK))return OK;
+  return type==0&&!strcmp(n,"wlan0")?OK:NO;
+}
 static int drop(void*,const char*){ return OK; }
 static int restart(void*,void*){ return OK; }
 static uint32_t caps(const char*){ return 0x3; }
 static int country(void*,const char*){ return OK; }
-static int coex(bool&b){ b=false; return OK; }
+static int coex(bool&b){ b=!access("/dev/msh/hotspot_coex",R_OK); return OK; }
 static void*heard(void*kind){ int k=(int)(long)kind; if(k==34){ if(wifi_cmd(WIFI_OP_SCAN,0,"","","",7000)<0)usleep(120000); } else usleep(120000); pthread_mutex_lock(&mu); auto f=hear.scan; pthread_mutex_unlock(&mu); if(f)f(k); return 0; }
 static bool has_air(){ Air a[1]; return air_scan(a,1)>0; }
 static int look(long kind){ pthread_t t; if(pthread_create(&t,0,heard,(void*)kind))return -1; pthread_detach(t); return OK; } static int scan(void*,const void*){ return look(34); } static int watch(void*,const void*){ return has_air()?look(77):OK; } // nl80211's numbers: new results of a scan, of the scan that goes on by itself while the screen is off

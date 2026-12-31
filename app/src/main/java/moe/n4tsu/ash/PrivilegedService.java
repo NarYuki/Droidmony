@@ -50,6 +50,14 @@ public class PrivilegedService extends IPrivilegedService.Stub {
     finally { android.os.Binder.restoreCallingIdentity(token); }
   }
 
+  @Override public boolean watchHotspotClients(android.os.ResultReceiver receiver) {
+    if (android.os.Build.VERSION.SDK_INT < droidmony.Hotspot.MIN_SDK || !isShell() || context == null) return false;
+    if (android.os.Binder.getCallingUid() != context.getApplicationInfo().uid) return false;
+    long token = android.os.Binder.clearCallingIdentity();
+    try { return HotspotControl.watch(context, receiver); }
+    finally { android.os.Binder.restoreCallingIdentity(token); }
+  }
+
   private boolean isShell() { return Os.getuid() == 2000; }
 
   private Context opContext() {

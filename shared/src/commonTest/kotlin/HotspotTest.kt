@@ -4,6 +4,34 @@ import kotlin.test.*
 import droidmony.Hotspot.Action.*
 
 class HotspotTest {
+    @Test fun onlyActiveSharingAcceptsClientCounts() {
+        val h = Hotspot()
+        assertNull(h.clientCount(1))
+        h.observed(false)
+        assertEquals(REQUEST, h.request(true, 10))
+        assertNull(h.clientCount(1))
+        h.observed(true)
+        assertEquals("0\n", h.clientCount(0))
+        assertEquals("1\n", h.clientCount(1))
+        assertEquals("0\n", h.clientCount(0))
+        h.observed(false)
+        assertNull(h.clientCount(1))
+    }
+
+    @Test fun aggregateCountCannotOverflowAnonymousSlotsOrDriveTheSwitch() {
+        val h = Hotspot()
+        h.observed(false)
+        assertEquals(REQUEST, h.request(true, 10))
+        assertEquals("on=1 local 2\n", h.completed(true, true))
+        assertNull(h.clientCount(-1))
+        assertNull(h.clientCount(256))
+        assertEquals("255\n", h.clientCount(255))
+        assertNull(h.observed(true))
+        assertEquals(REQUEST, h.request(false, 2000))
+        assertEquals("on=0 local 3\n", h.completed(false, true))
+        assertNull(h.clientCount(0))
+    }
+
     @Test fun optInIsPerContainerAndIndependentOfSimSupport() {
         for (kind in listOf("phone", "tablet", "pc")) {
             val original = Device("first", Settings("kind=$kind\n"))

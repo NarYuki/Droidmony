@@ -5,10 +5,15 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.net.TetheringInterface;
 import android.net.TetheringManager;
+import android.net.wifi.WifiManager;
 import android.os.Process;
+import android.os.ResultReceiver;
 import android.os.SystemClock;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executor;
 
 /** Only called in the Shizuku UserService on API 36+. A plain Wi-Fi tethering
  * request leaves Android's saved Soft AP configuration in charge. */
@@ -34,6 +39,46 @@ final class HotspotControl {
         context.getSystemService(AppOpsManager.class).checkPackage(Process.myUid(), name);
         return context.checkSelfPermission("android.permission.TETHER_PRIVILEGED") ==
                 PackageManager.PERMISSION_GRANTED ? context : null;
+    }
+
+    // SoftApCallback is a system API. Use it only under the same shell identity as
+    // tethering. The aggregate callback already includes every band of a bridged AP.
+    private static WifiManager owner;
+    private static Object listener;
+
+    static synchronized boolean watch(Context base, ResultReceiver receiver) {
+        try {
+            Class<?> callback = Class.forName("android.net.wifi.WifiManager$SoftApCallback");
+            if (listener != null) {
+                WifiManager.class.getMethod("unregisterSoftApCallback", callback).invoke(owner, listener);
+                listener = null;
+                owner = null;
+            }
+            if (receiver == null) return true;
+            Context c = shell(base);
+            if (c == null) return false;
+            WifiManager wifi = c.getSystemService(WifiManager.class);
+            Object next = Proxy.newProxyInstance(callback.getClassLoader(), new Class<?>[]{callback},
+                    (proxy, method, args) -> {
+                        switch (method.getName()) {
+                            case "hashCode": return System.identityHashCode(proxy);
+                            case "equals": return proxy == args[0];
+                            case "toString": return "HotspotClients";
+                            case "onConnectedClientsChanged":
+                                if (args != null && args.length == 1 && args[0] instanceof List<?> clients)
+                                    receiver.send(clients.size(), null);
+                        }
+                        return null;
+                    });
+            WifiManager.class.getMethod("registerSoftApCallback", Executor.class, callback)
+                    .invoke(wifi, (Executor)Runnable::run, next);
+            owner = wifi;
+            listener = next;
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            android.util.Log.w("msh.ap", "No client count: " + e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private static final class State implements TetheringManager.TetheringEventCallback {
