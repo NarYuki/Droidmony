@@ -133,6 +133,9 @@ class Tests {
         assertTrue(Fold.large(1968, 2184, 420)); assertTrue(Fold.large(2184, 1968, 420)); for ((w, h, n) in listOf(Triple(1440, 3200, 560), Triple(1080, 2520, 420), Triple(948, 1048, 420))) assertFalse(Fold.large(w, h, n))
         for (t in listOf("", "$type=\n", "$type=0,0,0,0\n", "$type=4,2,0,0\nconst.window.phyrotation.offset=0;270\n", "$type=1,2,0,0\n")) assertNull(Fold.of(t, xml, 1440, 3200, false)); assertNull(Fold.of(x7, "<dpi>500</dpi>", 1440, 3200, false))
     }
+    @Test fun side() { fun held(x: Float, y: Float) = Shake().apply { see(0, x, y, 0f) }.side()
+        assertEquals(listOf(1, 3, 0, 0, 0), listOf(held(9.8f, 0f), held(-9.8f, 1f), held(0f, 9.8f), held(5.5f, 8f), held(.2f, .1f))) }
+
     @Test fun shake() {
         fun count(ms: Int, f: (Int) -> Triple<Double, Double, Double>): Int { val s = Shake(); return (0 until ms step 20).count { val (x, y, z) = f(it); s.see(it.toLong(), x.toFloat(), y.toFloat(), z.toFloat()) } }
         fun wave(at: Int, hz: Double, high: Double) = high * kotlin.math.sin(at / 1000.0 * hz * 2 * kotlin.math.PI)

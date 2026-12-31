@@ -1,5 +1,6 @@
 package droidmony
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -74,6 +75,9 @@ class Shake {
         if (pushes < 4) return false
         pushes = 0; rest = t + 1500; return true
     }
+
+    /** Which side it is held on, as Android counts the turns of its screen (1 or 3); 0 upright or lying flat. */
+    fun side() = if (abs(gx) < 5 || abs(gx) < abs(gy)) 0 else if (gx > 0) 1 else 3
 
     companion object { const val PUSH = 14f }
 }
