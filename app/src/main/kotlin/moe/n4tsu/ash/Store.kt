@@ -42,7 +42,7 @@ object Store {
     /** All devices. The two folders of an older Droidmony get their settings here, once; nothing in them is touched, and the old file with the settings stays. */
     @Synchronized fun all(c: Context): List<Device> {
         for ((id, kind) in Fleet.old) if (installed(c, id) && !confFile(c, id).exists()) {
-val o = Firmware.offers.first { it.kind == kind }; write(confFile(c, id), Fleet.adopt(read(File(c.filesDir, "droidmony.conf")), kind, o.name).also { it[Fleet.VERSION] = o.version; it[Fleet.MODEL] = o.name }.toString()) // these two were put there from exactly these packages
+            val o = if (kind == "phone") Firmware.offers.firstOrNull { it.id.startsWith("pura70-") } ?: Firmware.offers.first { it.kind == kind } else Firmware.offers.first { it.kind == kind }; write(confFile(c, id), Fleet.adopt(read(File(c.filesDir, "droidmony.conf")), kind, o.name).also { it[Fleet.VERSION] = o.version; it[Fleet.MODEL] = o.name }.toString()) // these two were put there from exactly these packages
         }
         val ids = File(c.filesDir, "devices").list()?.filter { it.endsWith(".conf") }?.map { it.removeSuffix(".conf") }?.filter { Fleet.valid(it) } ?: emptyList()
         val order = Fleet.old.map { it.first }
