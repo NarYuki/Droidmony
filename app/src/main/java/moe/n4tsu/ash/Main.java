@@ -394,7 +394,11 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     // the sound of the boot picture: without these lines it is off, or played at 0 of 15. HarmonyOS reads no parameters from vendor, so they go where it does look
     String bs = "/sys_prod/variant/region_comm/china/resource/media/audio/animationsounds/bootSound.ogg"; int hdr = conf.on("hdr") && android.os.Build.VERSION.SDK_INT >= 34 ? 1 : 0;
     String log = conf.on(droidmony.Settings.JOURNAL) ? "" : "hilog.flowctrl.proc.on=true\nhilog.flowctrl.domain.on=true\nhilog.buffersize.global=131072\nhilog.buffersize.app=131072\nhilog.buffersize.core=131072\n";
-    if (new File(root, "sys_prod/etc/param").isDirectory()) put(new File(root, "sys_prod/etc/param/msh.para"), "const.bootanimation.bootsound=15\npersist.graphic.bootsound.enabled=1\n" + (pc ? "" : "const.sys.radio.vendorlib.path=/vendor/lib64/libmsh_ril.z.so\n") + "const.graphics.rgba_1010108_supported=false\npersist.sys.graphic.hdrimage.enabled=" + hdr + "\npersist.sys.graphic.hdrvideo.enabled=" + hdr + "\n" + log + Store.read(Store.parameters(this, id)));
+    if (new File(root, "sys_prod/etc/param").isDirectory()) {
+      String params = droidmony.Graphics.INSTANCE.bootParameters(pc, new File("/dev/mali0").exists(),
+          Build.HARDWARE, Build.SOC_MODEL, Store.read(Store.parameters(this, id)));
+      put(new File(root, "sys_prod/etc/param/msh.para"), "const.bootanimation.bootsound=15\npersist.graphic.bootsound.enabled=1\n" + (pc ? "" : "const.sys.radio.vendorlib.path=/vendor/lib64/libmsh_ril.z.so\n") + "const.graphics.rgba_1010108_supported=false\npersist.sys.graphic.hdrimage.enabled=" + hdr + "\npersist.sys.graphic.hdrvideo.enabled=" + hdr + "\n" + log + params);
+    }
     f = new File(root, "sys_prod/etc/bootanimation/bootanimation_custom_config.json"); if (f.exists() && new File(root + bs).exists()) java.nio.file.Files.write(f.toPath(), new String(java.nio.file.Files.readAllBytes(f.toPath())).replaceAll("(\"cust.bootanimation.sounds\"\\s*:\\s*\")\"", "$1" + bs + "\"").getBytes());
     // recordings without the treatment made for the microphones of Huawei's own machines: it makes the sound of a room ten to twenty times louder
     for (Map.Entry<String, String> e : droidmony.Firmware.INSTANCE.sound(root).entrySet()) { f = new File(root, ".fake/proc/device-tree/audio_hw_config/" + e.getKey()); f.getParentFile().mkdirs(); put(f, e.getValue()); }
