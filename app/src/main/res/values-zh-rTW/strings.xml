@@ -398,6 +398,10 @@
     <string name="preload_add">加入 %1$s 個 · %2$s</string>
     <string name="preload_there">已安裝</string>
     <string name="preload_failed">無法安裝：%1$s</string>
+    <string name="preload_which">要安裝哪些應用程式？</string>
+    <string name="preload_which_note">這些是華為裝置內建的第三方應用程式。也可以不選，直接繼續。</string>
+    <string name="preload_first">HarmonyOS 首次啟動完成後，Droidmony 會從華為伺服器下載所選應用程式並安裝。使用行動數據時，會等到連上 Wi-Fi 後再下載。</string>
+    <string name="preload_waiting">還有 %1$s 個所選應用程式尚未安裝。HarmonyOS 執行中且手機連上 Wi-Fi 時會自動安裝。</string>
     <string name="install_hap_apps">安裝 HAP</string>
     <string name="harmonyos_is_not_running">HarmonyOS 未在執行</string>
     <string name="its_own_bundle_manager_installs">應用程式由 HarmonyOS 本身的套件管理員安裝，因此需要先啟動它。</string>

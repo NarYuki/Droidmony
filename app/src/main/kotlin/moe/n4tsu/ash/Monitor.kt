@@ -59,11 +59,12 @@ class Monitor(private val c: Context, private val id: String, private val frames
             stage = if (recovery()) Stage.RECOVERY else Stage.of(names, frames() > 0, done)
             if (!done && frames() > 0 && now - asked > 2500) { asked = now; Thread { if (Store.shell(c, id, "param get bootevent.boot.completed", 5).text.trim() == "true") done = true }.start() }
         }
-        Main.unseen(stage.busy); took.putIfAbsent(stage, now - since); if (stage.busy) fault(); val load = if (stage.busy) load() else null; if (!over) Running.tell(c, stage, load)
+        Main.unseen(stage.busy); val fresh = took.putIfAbsent(stage, now - since) == null; if (stage.busy) fault(); val load = if (stage.busy) load() else null; if (!over) Running.tell(c, stage, load)
         if (seen) measure(now, pids)
         val sleeps = Main.asleep() != 0; if (sleeps && !slept) Main.now?.keep(true); slept = sleeps
         val s = droidmony.State(stage, since, took.toMap(), last, sleeps, load); val t = s.toString()
         if (!over && t != said) { said = t; try { Store.write(File(run, "state"), t) } catch (e: IOException) { } }
+        if (fresh && stage == Stage.READY && Store.conf(c, id)[Settings.APPS].isNotEmpty()) Work.begin(c, id)
         if (overlay) show(s)
     }
     private fun now0() = System.currentTimeMillis()

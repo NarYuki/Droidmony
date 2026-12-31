@@ -398,6 +398,10 @@
     <string name="preload_add">%1$s個を追加 · %2$s</string>
     <string name="preload_there">インストール済み</string>
     <string name="preload_failed">インストールできなかったアプリ：%1$s</string>
+    <string name="preload_which">どのアプリを入れますか？</string>
+    <string name="preload_which_note">HUAWEI製品に最初から入っている他社製アプリです。選ばずに次へ進むこともできます。</string>
+    <string name="preload_first">HarmonyOSの最初の起動が終わると、選んだアプリをHUAWEIのサーバーからダウンロードしてインストールします。モバイルデータ通信のときは、Wi-Fiにつながるまで待ちます。</string>
+    <string name="preload_waiting">選んだアプリのうち%1$s個はまだ入っていません。HarmonyOSの起動中にWi-Fiにつながるとインストールします。</string>
     <string name="install_hap_apps">HAPをインストール</string>
     <string name="harmonyos_is_not_running">HarmonyOSが動いていません</string>
     <string name="its_own_bundle_manager_installs">アプリの導入はHarmonyOS自身の仕組みで行うので、起動が必要です。</string>

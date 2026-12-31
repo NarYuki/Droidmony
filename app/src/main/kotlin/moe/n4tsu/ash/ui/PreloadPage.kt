@@ -19,7 +19,7 @@ import kotlinx.coroutines.*
 @Composable fun PreloadPage(d: Device, back: () -> Unit) { val l = LocalLive.current; val c = LocalContext.current; val scope = rememberCoroutineScope(); val up = l.answers(d.id); val bar = remember { SnackbarHostState() }
     val job = Installer.jobs.firstOrNull { it.apps && it.device == d.id }; var list by remember { mutableStateOf(Updates.preload(c)) }; val all = remember(list) { list.of(Installer.type(d), d.conf[Fleet.VERSION]) }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { try { Updates.askPreload(c) } catch (e: java.io.IOException) { android.util.Log.w("msh", "preload", e); null } }?.let { list = it } }
-    var there by remember { mutableStateOf<Map<String, Pair<Long, String>>?>(null) }; var want by remember { mutableStateOf(setOf<String>()) }; var zips by remember { mutableStateOf(mapOf<String, Uri>()) }; var mobile by remember { mutableStateOf(false) }
+    var there by remember { mutableStateOf<Map<String, Pair<Long, String>>?>(null) }; var want by remember { mutableStateOf(d.conf[droidmony.Settings.APPS].split(',').toSet()) }; var zips by remember { mutableStateOf(mapOf<String, Uri>()) }; var mobile by remember { mutableStateOf(false) }
     LaunchedEffect(up, job?.step, job?.running) { there = if (up) withContext(Dispatchers.IO) { Installer.versions(c, d.id) } else null }
     val left = all.filter { a -> there?.get(a.bundle).let { it == null || it.first < a.code } } // not there, or there in an older version
     val chosen = left.filter { it.bundle in want }; val fetch = chosen.filter { it.pack.url !in zips }.sumOf { it.load }
@@ -35,12 +35,14 @@ import kotlinx.coroutines.*
         else if (there == null) Box(Modifier.fillMaxWidth().padding(48.dp), Alignment.Center) { Busy(36.dp) }
         else if (job?.running != true) {
             Group(note = t(R.string.preload_about) + "\n" + t(R.string.preload_made, java.text.DateFormat.getDateInstance().format(java.util.Date(list.made * 1000)))) { tap(R.drawable.ic_upload_file, t(R.string.preload_zip), if (zips.isEmpty()) t(R.string.preload_zip_note) else t(R.string.preload_zip_used, "${all.count { it.pack.url in zips }}")) { pick.launch(arrayOf("*/*")) }
-                if (left.isNotEmpty()) tick(t(R.string.all), "${left.size} · ${Meter.size(left.sumOf { it.load })}", left.all { it.bundle in want }) { want = if (it) left.map { a -> a.bundle }.toSet() else emptySet() } }
+                every(t(R.string.all), left, want) { want = it } }
             Group { for (a in left) tick(a.name, (there?.get(a.bundle)?.let { if (it.second == a.version) "${it.second} (${it.first}) → ${a.version} (${a.code})" else "${it.second} → ${a.version}" } ?: a.version) + " · " + Meter.size(if (a.pack.url in zips) a.size else a.load), a.bundle in want) { want = if (it) want + a.bundle else want - a.bundle } }
             Group(t(R.string.preload_there)) { for (a in all - left.toSet()) line(R.drawable.ic_check_circle, a.name, there?.get(a.bundle)?.second?.ifEmpty { null } ?: a.version) } }
         Spacer(Modifier.height(72.dp))
     } } }
 
-private fun Rows.tick(title: String, below: String, on: Boolean, set: (Boolean) -> Unit) = row { s ->
+/** One tick for all of these. */
+fun Rows.every(title: String, all: List<Preload.App>, want: Set<String>, set: (Set<String>) -> Unit) { if (all.isNotEmpty()) tick(title, "${all.size} · ${Meter.size(all.sumOf { it.load })}", all.all { it.bundle in want }) { set(if (it) all.map { a -> a.bundle }.toSet() else emptySet()) } }
+fun Rows.tick(title: String, below: String, on: Boolean, set: (Boolean) -> Unit) = row { s ->
     SegmentedListItem(on, set, s.copy(selectedShape = s.shape), colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright, selectedContainerColor = MaterialTheme.colorScheme.surfaceBright, selectedContentColor = MaterialTheme.colorScheme.onSurface, selectedSupportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant),
         leadingContent = { Checkbox(on, null) }, supportingContent = { Text(below) }) { Text(title) } }

@@ -398,6 +398,10 @@
     <string name="preload_add">添加%1$s个 · %2$s</string>
     <string name="preload_there">已安装</string>
     <string name="preload_failed">未能安装：%1$s</string>
+    <string name="preload_which">要安装哪些应用？</string>
+    <string name="preload_which_note">这些是华为设备自带的第三方应用。也可以不选，直接继续。</string>
+    <string name="preload_first">HarmonyOS首次启动完成后，Droidmony会从华为服务器下载所选应用并安装。使用移动数据时，会等到连接Wi-Fi后再下载。</string>
+    <string name="preload_waiting">还有%1$s个所选应用未安装。HarmonyOS运行且手机连接Wi-Fi时会自动安装。</string>
     <string name="install_hap_apps">安装HAP</string>
     <string name="harmonyos_is_not_running">HarmonyOS未在运行</string>
     <string name="its_own_bundle_manager_installs">应用由HarmonyOS自己的包管理器安装，因此需要先启动它。</string>

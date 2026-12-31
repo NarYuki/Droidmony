@@ -434,6 +434,11 @@
     <string name="preload_there">Installed</string>
     <!-- %1$s: names of apps -->
     <string name="preload_failed">Could not be installed: %1$s</string>
+    <string name="preload_which">Which apps do you want?</string>
+    <string name="preload_which_note">Apps of other makers that HUAWEI\'s devices come with. You can go on without choosing any.</string>
+    <string name="preload_first">When HarmonyOS has started for the first time, Droidmony downloads the chosen apps from HUAWEI\'s server and installs them. Over mobile data it waits for Wi-Fi.</string>
+    <!-- %1$s: how many -->
+    <string name="preload_waiting">%1$s chosen apps are not installed yet. They are installed when HarmonyOS runs and the phone is on Wi-Fi.</string>
     <string name="install_hap_apps">Install HAP</string>
     <string name="harmonyos_is_not_running">HarmonyOS is not running</string>
     <string name="its_own_bundle_manager_installs">Its own bundle manager installs the apps, so it has to run.</string>

@@ -41,6 +41,8 @@ class Settings(text: String = "") {
         const val JOURNAL = "log.all"
         /** Keep the original signature of signed HAP packages when installation fails instead of re-signing. */
         const val KEEP_SIG = "hap.keep_sig"
+        /** Preinstalled apps chosen when the container was made and not installed yet, with commas between them. */
+        const val APPS = "apps.first"
         const val NET = "net.mode"; const val WIFI = "net.wifi"
         // of the app itself
         const val LAST = "last"; const val AUTOSTART = "start.auto"; const val SETUP = "setup"; const val PIP = "pip"

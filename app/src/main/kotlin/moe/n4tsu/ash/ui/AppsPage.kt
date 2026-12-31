@@ -56,7 +56,7 @@ import kotlinx.coroutines.*
         fab = { if (up) ExtendedFloatingActionButton({ Text(t(R.string.install_hap_apps)) }, { Sign(R.drawable.ic_upload_file, t(R.string.install_hap_apps)) }, { pick.launch(arrayOf("*/*")) }) }) { p -> Column(p) {
         for (j in Installer.jobs.filter { it.device == d.id }) key(System.identityHashCode(j)) { JobCard(j) }
         Group {
-            tap(R.drawable.ic_download, t(R.string.preload_apps), t(R.string.preload_apps_note), onClick = more)
+            tap(R.drawable.ic_download, t(R.string.preload_apps), d.conf[Settings.APPS].let { if (it.isEmpty()) t(R.string.preload_apps_note) else t(R.string.preload_waiting, "${it.split(',').size}") }, onClick = more)
             if (up) tap(R.drawable.ic_lan, t(R.string.send_from_browser), t(R.string.send_from_browser_note)) { lanOpen = true }
             switch(R.drawable.ic_key, t(R.string.keep_original_signature), t(R.string.keep_original_signature_note), d.conf.on(Settings.KEEP_SIG)) { l.set(d.id, Settings.KEEP_SIG, if (it) "1" else "0") }
             tap(R.drawable.ic_lock, t(R.string.import_trusted_ca), t(R.string.import_trusted_ca_note)) { pickCa.launch(arrayOf("*/*")) }

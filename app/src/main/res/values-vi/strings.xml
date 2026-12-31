@@ -748,4 +748,19 @@
     <string name="uploading_package">Đang nhận %1$s…</string>
     <string name="received_packages">Đã nhận (%1$s)</string>
     <string name="lan_url_copied">Đã sao chép địa chỉ vào khay nhớ tạm</string>
+    <string name="preload_apps">Ứng dụng cài sẵn</string>
+    <string name="preload_apps_note">Thêm ứng dụng của các hãng khác có sẵn trên thiết bị HUAWEI, như Taobao và Douyin</string>
+    <string name="preload_about">Chỉ tải từ máy chủ của HUAWEI những phần cần cho các ứng dụng đã chọn. Chúng được cài với chữ ký gốc.</string>
+    <string name="preload_made">Danh sách ngày %1$s</string>
+    <string name="preload_zip">Dùng tệp zip đã có</string>
+    <string name="preload_zip_note">Ứng dụng nằm trong tệp update_full_preload_….zip đã chọn sẽ không phải tải xuống</string>
+    <string name="preload_zip_used">%1$s ứng dụng được đọc từ tệp zip đã chọn</string>
+    <string name="preload_zip_unknown">Droidmony không biết gói này.</string>
+    <string name="preload_add">Thêm %1$s · %2$s</string>
+    <string name="preload_there">Đã cài đặt</string>
+    <string name="preload_failed">Không cài được: %1$s</string>
+    <string name="preload_which">Bạn muốn cài những ứng dụng nào?</string>
+    <string name="preload_which_note">Ứng dụng của các hãng khác có sẵn trên thiết bị HUAWEI. Bạn có thể tiếp tục mà không chọn ứng dụng nào.</string>
+    <string name="preload_first">Sau khi HarmonyOS khởi động xong lần đầu, Droidmony tải các ứng dụng đã chọn từ máy chủ của HUAWEI rồi cài đặt. Khi dùng dữ liệu di động, Droidmony chờ đến khi có Wi-Fi.</string>
+    <string name="preload_waiting">Còn %1$s ứng dụng đã chọn chưa được cài. Chúng sẽ được cài khi HarmonyOS đang chạy và điện thoại có Wi-Fi.</string>
 </resources>
