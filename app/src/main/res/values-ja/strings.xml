@@ -387,6 +387,17 @@
     <string name="uninstall">アンインストールしますか？</string>
     <string name="uninstall_apps">アンインストール</string>
     <string name="refresh">更新</string>
+    <string name="preload_apps">プリインストールアプリ</string>
+    <string name="preload_apps_note">淘宝や抖音など、HUAWEI製品に最初から入っている他社製アプリを追加します</string>
+    <string name="preload_about">選んだアプリに必要な部分だけをHUAWEIのサーバーからダウンロードし、元の署名のままインストールします。</string>
+    <string name="preload_made">一覧の日付：%1$s</string>
+    <string name="preload_zip">保存済みのzipを使う</string>
+    <string name="preload_zip_note">update_full_preload_….zipを選ぶと、その中のアプリはダウンロードしません</string>
+    <string name="preload_zip_used">%1$s個のアプリを、選んだzipから読み込みます</string>
+    <string name="preload_zip_unknown">Droidmonyの一覧にないパッケージです。</string>
+    <string name="preload_add">%1$s個を追加 · %2$s</string>
+    <string name="preload_there">インストール済み</string>
+    <string name="preload_failed">インストールできなかったアプリ：%1$s</string>
     <string name="install_hap_apps">HAPをインストール</string>
     <string name="harmonyos_is_not_running">HarmonyOSが動いていません</string>
     <string name="its_own_bundle_manager_installs">アプリの導入はHarmonyOS自身の仕組みで行うので、起動が必要です。</string>

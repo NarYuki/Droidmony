@@ -387,6 +387,17 @@
     <string name="uninstall">要卸载吗？</string>
     <string name="uninstall_apps">卸载</string>
     <string name="refresh">刷新</string>
+    <string name="preload_apps">预装应用</string>
+    <string name="preload_apps_note">添加华为设备自带的第三方应用，例如淘宝和抖音</string>
+    <string name="preload_about">只从华为服务器下载所选应用需要的部分，并保留原始签名安装。</string>
+    <string name="preload_made">列表日期：%1$s</string>
+    <string name="preload_zip">使用已保存的zip</string>
+    <string name="preload_zip_note">选择update_full_preload_….zip后，其中的应用无需下载</string>
+    <string name="preload_zip_used">从所选zip读取%1$s个应用</string>
+    <string name="preload_zip_unknown">Droidmony的列表中没有这个包。</string>
+    <string name="preload_add">添加%1$s个 · %2$s</string>
+    <string name="preload_there">已安装</string>
+    <string name="preload_failed">未能安装：%1$s</string>
     <string name="install_hap_apps">安装HAP</string>
     <string name="harmonyos_is_not_running">HarmonyOS未在运行</string>
     <string name="its_own_bundle_manager_installs">应用由HarmonyOS自己的包管理器安装，因此需要先启动它。</string>

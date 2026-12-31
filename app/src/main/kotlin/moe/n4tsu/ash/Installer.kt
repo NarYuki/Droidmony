@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /** Something long that a page shows: its steps, how far it is, how it ended. */
-class Job(val title: String, val device: String?, val steps: List<String>, private val shares: List<Float>? = null, val pc: Boolean = false) {
+class Job(val title: String, val device: String?, val steps: List<String>, private val shares: List<Float>? = null, val pc: Boolean = false, val apps: Boolean = false) {
     val number = ++count
     /** Long enough for a page and a notification of its own. */
     val big get() = shares != null
@@ -276,6 +276,26 @@ object Installer {
             onSuccess()
         }
     }
+    /** The type of device as HarmonyOS' packages name it. */
+    fun type(d: Device) = when (d.conf[Settings.KIND]) { "pc" -> "2in1"; "tablet" -> "tablet"; else -> "phone" }
+
+    /** Fetches these apps and has HarmonyOS install them, each as its maker signed it. `zips`: packages the user has, by their address. One that fails does not keep the others back. */
+    fun addPreload(c: Context, id: String, apps: List<Preload.App>, zips: Map<String, Uri>, say: Say): Job { val dir = File(Store.root(c, id), "data/local/tmp/droidmony-" + System.currentTimeMillis().toString(36)); val image = File(c.filesDir, "preload.image"); val bad = LinkedHashMap<Preload.App, String>()
+        lateinit var j: Job; j = go(Job(say(R.string.preload_apps), id, apps.map { it.name }, apps.map { it.load + 8e6f }, apps = true), { image.delete(); if (dir.exists()) wipe(dir) }) {
+            apps.forEachIndexed { k, a -> at(k); try { add(c, id, a, zips[a.pack.url], dir, image, say) } catch (e: Stopped) { throw e } catch (e: IOException) { if (stop) throw Stopped(); android.util.Log.w("msh", a.bundle, e); bad[a] = e.message ?: "$e" } finally { image.delete(); if (dir.exists()) wipe(dir); main.post { speed = 0; waiting = false } } }
+            if (bad.isNotEmpty()) { main.post { j.again = { addPreload(c, id, bad.keys.toList(), zips, say) } }; throw IOException(say(R.string.preload_failed, bad.keys.joinToString { it.name }) + "\n" + bad.values.first()) }
+        }; return j }
+    private fun Job.add(c: Context, id: String, a: Preload.App, zip: Uri?, dir: File, image: File, say: Say) {
+        if (!Store.running().containsKey(id)) throw IOException(say(R.string.start_harmonyos_first)); if (free(c) < a.load + 3 * a.size + KEEP_FREE_BYTES) throw IOException(say(R.string.android_has_too_little_free))
+        Firm(a.name, if (zip == null) a.pack.url else null, zip).source(c, { stop }) { w -> main.post { waiting = w } }.use { s -> java.io.RandomAccessFile(image, "rw").use { f -> var then = System.nanoTime(); var seen = 0L
+            Preload.take(a, s, f) { n -> val t = System.nanoTime(); if (stop) throw Stopped(); if (t - then > 700_000_000L) { val v = ((n - seen) / ((t - then) / 1e9)).toLong(); seen = n; then = t; main.post { speed = v }; on(n * .9f / a.load, "${Meter.size(n)} / ${Meter.size(a.load)}") } } } }
+        main.post { speed = 0 }; on(.9f, say(R.string.check_the_signature)); if (!dir.mkdirs()) throw IOException("$dir"); Os.chmod(dir.path, 511)
+        val e = android.os.ParcelFileDescriptor.open(image, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { Image.unpack(it.fd, "app/${a.folder}", "", dir.path, "", object : Image.Ear { override fun at(bytes: Long, name: String) = !stop }) }; if (stop) throw Stopped(); if (e.isNotEmpty()) throw IOException(e); image.delete()
+        val own = File(dir, "app/${a.folder}"); Os.chmod(own.parent!!, 493); Os.chmod(own.path, 493); own.listFiles()?.filter { it.name !in a.files }?.forEach { wipe(it) }
+        for ((n, sum) in a.files) { val f = File(own, n); if (!f.isFile || Preload.sum(f) != sum) throw IOException("$n: another file than the one in the list"); Os.chmod(f.path, 420) }
+        on(.95f, say(R.string.harmonyos_installs)); ensureProfileDirs(Store.root(c, id)); val r = Store.shell(c, id, "bm install -r -p " + Store.quote("/data/local/tmp/${dir.name}/app/${a.folder}"), 300).text; main.post { log.addAll(r.lines()) }
+        if ("successfully" !in r) throw IOException((if (other.containsMatchIn(r)) say(R.string.the_same_app_is_there) + " " else "") + r.lines().filter { it.isNotBlank() }.joinToString(" ").take(300)) }
+
     private val untrusted = Regex("signature|not trusted|pkcs7|provision|unauthorized|certificate|95682(5[7-9]|6[0-6])|956832[0-9]|9568404|9568423", RegexOption.IGNORE_CASE); private val deliveryProfileFail = Regex("9568404|delivery sign profile", RegexOption.IGNORE_CASE); private val profileBad = Regex("provision|udid|device|unauthorized|certificate|not trusted|signature|95682(5[7-9]|6[0-6])|956832[0-9]|9568423", RegexOption.IGNORE_CASE); private val other = Regex("9568332|sign info inconsistent", RegexOption.IGNORE_CASE)
     /** Ensures `/data/service/el1/public/profiles/{debug,release}` exist and stay owner-writable (`u+rwx`). HarmonyOS init may leave `profiles` without owner `+x` (e.g. `0555`/`0655`), which fails `CODE_SIGN` (`9568404`) under an unprivileged Android uid. */
     private fun ensureProfileDirs(root: File) { try {
@@ -353,6 +373,11 @@ object Installer {
 
     class App(val bundle: String)
     fun apps(c: Context, id: String): Pair<List<App>, String> { val a = Store.shell(c, id, "bm dump -a", 20); val l = a.text.lines().map { it.trim() }.filter { Regex("[A-Za-z][\\w]*(\\.[\\w-]+)+").matches(it) }.distinct().sorted().map { App(it) }; return l to if (l.isEmpty()) a.text.take(300).ifEmpty { "bm: ${a.code}" } else "" }
+    /** The version of each installed app, out of its package on the disk: number and name. */
+    fun versions(c: Context, id: String): Map<String, Pair<Long, String>> = apps(c, id).first.associate { a -> Pair(a.bundle, try {
+        val f = File(Store.root(c, id), "data/app/el1/bundle/public/${a.bundle}").listFiles { x -> x.name.endsWith(".hap") }!!.first()
+        val m = (Json.parse(java.util.zip.ZipFile(f).use { z -> z.getInputStream(z.getEntry("module.json")).use { it.readBytes().decodeToString() } }) as Map<*, *>)["app"] as Map<*, *>
+        Pair("${m["versionCode"]}".toLong(), "${m["versionName"]}") } catch (e: Exception) { Pair(Long.MAX_VALUE, "") }) }
     /** Opens an app by the ability its package names as the main one. */
     fun open(c: Context, id: String, bundle: String): String { val t = Store.shell(c, id, "bm dump -n " + Store.quote(bundle), 15).text; val ab = Regex("\"mainAbility\"\\s*:\\s*\"([^\"]+)\"").findAll(t).map { it.groupValues[1] }.firstOrNull() ?: Regex("\"mainElementName\"\\s*:\\s*\"([^\"]+)\"").findAll(t).map { it.groupValues[1] }.firstOrNull() ?: "EntryAbility"; return Store.shell(c, id, "aa start -b ${Store.quote(bundle)} -a ${Store.quote(ab)}", 15).text }
     fun uninstall(c: Context, id: String, bundle: String) = Store.shell(c, id, "bm uninstall -n " + Store.quote(bundle), 60).text

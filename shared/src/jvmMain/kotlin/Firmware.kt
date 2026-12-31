@@ -13,7 +13,9 @@ import java.util.zip.Inflater
 class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long)
 
 /** Where a package comes from: a file, or a server. Both can be read from any place. */
-interface Source : Closeable { val size: Long; fun open(at: Long): InputStream; override fun close() {} }
+interface Source : Closeable { val size: Long; fun open(at: Long): InputStream
+    /** The same when only what lies before `end` is wanted: a server is asked for no more. */
+    fun open(at: Long, end: Long): InputStream = open(at); override fun close() {} }
 
 class FileSource(private val channel: FileChannel, private val closer: Closeable? = null) : Source {
     override val size = channel.size()
@@ -38,12 +40,13 @@ class NetSource(address: String, private val stop: () -> Boolean = { false }, pr
     private class Final(m: String) : IOException(m)
     private class Piece(val from: Long, val n: Int, val b: ByteArray) { var have = 0; var bad: IOException? = null }
 
-    override fun open(at: Long): InputStream = Flow(at)
+    override fun open(at: Long): InputStream = Flow(at, size)
+    override fun open(at: Long, end: Long): InputStream = Flow(at, minOf(end, size))
     /** The parts from `at` on. It begins with one small part alone, so that a look at a table does not start a flood; each further one is larger, and only then many run at once. */
-    private inner class Flow(at: Long) : InputStream() {
+    private inner class Flow(at: Long, private val end: Long) : InputStream() {
         private val lock = Object(); private val order = ArrayDeque<Piece>(); private val todo = ArrayDeque<Piece>(); private val spare = ArrayDeque<ByteArray>(); private var ahead = at; private var given = 0; private var off = 0; private var closed = false; private var threads = 0; private var troubled = 0; private var told = false
         /** Under the lock: as many parts as may lie in memory. */
-        private fun plan() { while (!closed && ahead < size && order.size < (if (given < 2) 1 else lines + SPARE)) { val n = minOf(size - ahead, if (given < 2) FIRST.toLong() else PART.toLong()).toInt(); val b = if (n > FIRST) spare.removeFirstOrNull() ?: ByteArray(PART) else ByteArray(n); val p = Piece(ahead, n, b); ahead += n; given++; order.add(p); todo.add(p); if (threads < lines && threads < order.size) { threads++; Thread({ work() }, "part").apply { isDaemon = true; start() } } }; lock.notifyAll() }
+        private fun plan() { while (!closed && ahead < end && order.size < (if (given < 2) 1 else lines + SPARE)) { val n = minOf(end - ahead, if (given < 2) FIRST.toLong() else PART.toLong()).toInt(); val b = if (n > FIRST) spare.removeFirstOrNull() ?: ByteArray(PART) else ByteArray(n); val p = Piece(ahead, n, b); ahead += n; given++; order.add(p); todo.add(p); if (threads < lines && threads < order.size) { threads++; Thread({ work() }, "part").apply { isDaemon = true; start() } } }; lock.notifyAll() }
         private fun work() { while (true) { val p = synchronized(lock) { while (todo.isEmpty() && !closed) lock.wait(); if (closed) return; todo.removeFirst() }; fetch(p) } }
         private fun over() = stop() || synchronized(lock) { closed }
         private fun fetch(p: Piece) { var since = 0L; var rest = 1000L; try { while (p.have < p.n) { if (over()) return
@@ -53,7 +56,7 @@ class NetSource(address: String, private val stop: () -> Boolean = { false }, pr
         private fun tell(x: Boolean) { if (x != told) { told = x; waiting(x) } }
         override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255 }
         override fun read(b: ByteArray, o: Int, n: Int): Int { if (n == 0) return 0; while (true) { var stuck = false
-            synchronized(lock) { if (closed) throw IOException("closed"); if (order.isEmpty()) { if (ahead >= size) return -1; plan() }; val p = order.first(); if (p.have > off) { val k = minOf(n, p.have - off); System.arraycopy(p.b, off, b, o, k); off += k; if (off == p.n) { order.removeFirst(); off = 0; if (p.b.size == PART) spare.add(p.b); plan() }; stuck = false; return k.also { if (told) { told = false; waiting(false) } } }
+            synchronized(lock) { if (closed) throw IOException("closed"); if (order.isEmpty()) { if (ahead >= end) return -1; plan() }; val p = order.first(); if (p.have > off) { val k = minOf(n, p.have - off); System.arraycopy(p.b, off, b, o, k); off += k; if (off == p.n) { order.removeFirst(); off = 0; if (p.b.size == PART) spare.add(p.b); plan() }; stuck = false; return k.also { if (told) { told = false; waiting(false) } } }
                 p.bad?.let { throw it }; if (stop()) throw InterruptedIOException("stopped"); lock.wait(200); stuck = p.have <= off && troubled > 0 }
             if (stuck) tell(true) } }
         override fun close() { synchronized(lock) { closed = true; todo.clear(); order.clear(); spare.clear(); lock.notifyAll() } }

@@ -387,6 +387,17 @@
     <string name="uninstall">要解除安裝嗎？</string>
     <string name="uninstall_apps">解除安裝</string>
     <string name="refresh">重新整理</string>
+    <string name="preload_apps">預裝應用程式</string>
+    <string name="preload_apps_note">加入華為裝置內建的第三方應用程式，例如淘寶和抖音</string>
+    <string name="preload_about">只從華為伺服器下載所選應用程式需要的部分，並保留原始簽章安裝。</string>
+    <string name="preload_made">清單日期：%1$s</string>
+    <string name="preload_zip">使用已儲存的 zip</string>
+    <string name="preload_zip_note">選擇 update_full_preload_….zip 後，其中的應用程式不需下載</string>
+    <string name="preload_zip_used">從所選 zip 讀取 %1$s 個應用程式</string>
+    <string name="preload_zip_unknown">Droidmony 的清單中沒有這個套件。</string>
+    <string name="preload_add">加入 %1$s 個 · %2$s</string>
+    <string name="preload_there">已安裝</string>
+    <string name="preload_failed">無法安裝：%1$s</string>
     <string name="install_hap_apps">安裝 HAP</string>
     <string name="harmonyos_is_not_running">HarmonyOS 未在執行</string>
     <string name="its_own_bundle_manager_installs">應用程式由 HarmonyOS 本身的套件管理員安裝，因此需要先啟動它。</string>
