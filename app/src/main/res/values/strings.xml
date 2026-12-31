@@ -18,6 +18,20 @@
     <string name="what_it_takes_to_run">What it takes to run HarmonyOS.</string>
     <string name="chip">Chip</string>
     <!-- %1$s: name of the chip -->
+    <string name="pixel_mali">%1$s · Mali-G715</string>
+    <string name="pixel_fold_unsupported">The Pixel build supports one display. Use the standard build for a foldable container.</string>
+    <string name="pixel_backend">Graphics driver</string>
+    <string name="pixel_system">Match Android</string>
+    <string name="pixel_resolution">Rendering resolution</string>
+    <string name="pixel_fast">Half size</string>
+    <string name="pixel_balanced">Two thirds · balanced</string>
+    <string name="pixel_native">Panel resolution</string>
+    <string name="pixel_renderer">Drawing engine</string>
+    <string name="pixel_blur">Background blur</string>
+    <string name="pixel_blur_detail">Turn off to reduce GPU load. Changes apply on the next start.</string>
+    <string name="pixel_stale">Display driver verification failed. Reinstall the Pixel build and check the container upgrade log.</string>
+    <string name="pixel_stopped">HarmonyOS stopped. Automatic restart is disabled. Check the log before starting it again.</string>
+    <string name="mali_experimental">Uses Android Vulkan on Mali. If graphics fail, select CPU rendering in the container display settings.</string>
     <string name="needs_adreno_or_mali">%1$s · needs an Adreno or Mali GPU</string>
     <!-- %1$s: version of Android -->
     <string name="needs_12_or_newer">%1$s · needs 12 or newer</string>

@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Droidmony Pixel · 呈现间隔实测</title>
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#fbfbf8,#151819);--ink:light-dark(#14212c,#e1ebf1);--soft:light-dark(#485b69,#b2c5cf);--edge:light-dark(#d1dce1,#36474f);--key:light-dark(#075c72,#7edbe8);--warning:light-dark(#b34014,#ffb88e);--selected:light-dark(#e3f3f6,#19323b)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1040px;margin:auto;padding:2rem clamp(14px,4vw,52px) 3rem}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(24px,4vw,36px);letter-spacing:-.02em;line-height:1.35;margin:.45rem 0}
+h2{font-size:1.1rem;margin:1.75rem 0 .55rem}
+header>div,.key{font-size:.86rem;letter-spacing:.05em;color:var(--key);font-weight:650}
+p,.note,summary{color:var(--soft);font-size:.93rem}
+header{padding-bottom:1.25rem;border-bottom:1px solid var(--edge)}
+p{max-width:74ch}
+label{display:block;font-size:.9rem;font-weight:600}
+select,button{font:inherit;font-size:1rem;color:var(--ink);border:1px solid var(--edge);border-radius:8px;min-height:45px;background:var(--paper);padding:.35rem .6rem}
+select{width:100%;text-overflow:ellipsis;margin-top:.3rem}
+button,summary{cursor:pointer}
+button{color:var(--key);white-space:nowrap}button:hover,button:focus-visible{background:var(--selected)}
+nav,.readout{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:1.35rem 0 .7rem}
+nav label{flex:1 1 200px;min-width:0}nav label:first-child{flex-grow:1.65}
+#scope{min-height:3em}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:.5rem .8rem;margin:1.1rem 0}
+dt{font-size:.8rem;color:var(--soft)}dd{margin:0;font-size:clamp(20px,3vw,28px);line-height:1.4;letter-spacing:-.02em;font-weight:600}
+.warning{color:var(--warning)}.accent{color:var(--key)}
+figure{border-top:1px solid var(--edge);padding-top:.9rem;margin-top:1.2rem}
+figcaption,output{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px}
+svg{display:block;width:100%;height:258px;touch-action:pan-y}
+svg text{fill:var(--soft);font:12px system-ui,sans-serif}
+svg .axis{stroke:var(--edge)}.trace{fill:none;stroke:var(--key);stroke-width:1.6}.selected{stroke:var(--soft);stroke-dasharray:3 4}
+.bad{fill:var(--warning)}.marker{fill:var(--paper);stroke:var(--key);stroke-width:2.5}
+input[type=range]{width:100%;height:38px;accent-color:var(--key);margin:0}
+output{font-size:.95rem;font-weight:550}
+details{margin-top:1.55rem;border-top:1px solid var(--edge);padding-top:1rem}
+details p{margin-top:.55rem}
+table{border-collapse:collapse;width:100%;font-size:.87rem}td,th{border-bottom:1px solid var(--edge);text-align:right;padding:.56rem .45rem;font-weight:450}
+th{color:var(--soft);font-size:.82rem}
+td:first-child,th:first-child{text-align:left;padding-left:0}tr[aria-current=true]{background:var(--selected)}
+td:last-child,th:last-child{padding-right:.25rem}
+@media(max-width:580px){main{padding-top:1.1rem}nav label:first-child{flex:1 1 100%}nav label{flex-basis:132px}dl{grid-template-columns:repeat(2,minmax(0,1fr))}td,th{padding:.55rem .2rem}table{font-size:.8rem}td:nth-child(2),th:nth-child(2){display:none}svg{height:220px}}
+</style>
+<main>
+<header>
+<div>DROIDMONY PIXEL &nbsp; / &nbsp; <span id="build"></span></div>
+<h1>滑动时，每帧实际隔了多久</h1>
+<p id="device"></p>
+</header>
+<section aria-label="逐帧检查">
+<nav>
+<label>测试场景<select id="group"></select></label>
+<label>单段记录<select id="segment"></select></label>
+<button id="worst" type="button">定位最长间隔</button>
+</nav>
+<p id="scope"></p>
+<dl aria-live="polite">
+<div><dt>整组帧率 · 帧/秒</dt><dd id="fps" class="accent"></dd></div>
+<div><dt>第 99 百分位 · 毫秒</dt><dd id="p99"></dd></div>
+<div><dt>最长间隔 · 毫秒</dt><dd id="max"></dd></div>
+<div><dt>超过 12.5 毫秒</dt><dd id="late"></dd></div>
+</dl>
+<p id="breakdown"></p>
+<figure>
+<figcaption><b id="segname"></b><span class="note" id="sample"></span></figcaption>
+<svg id="trace" role="img" aria-label="帧间隔折线图，三角形标记超过 12.5 毫秒的间隔"></svg>
+<label for="pos" class="note">逐帧查看<span class="warning">　▲ 超过 12.5 毫秒</span></label>
+<input type="range" min="1" step="1" id="pos">
+<output for="pos" id="readout"></output>
+</figure>
+</section>
+<section aria-label="场景汇总">
+<h2>各场景的呈现间隔</h2>
+<table>
+<thead><tr><th>版本与场景</th><th>段数</th><th>帧/秒</th><th>P99<br>毫秒</th><th>最长<br>毫秒</th><th>长间隔<br>次数</th></tr></thead>
+<tbody id="compare"></tbody>
+</table>
+</section>
+<details open>
+<summary>如何解读这些数据</summary>
+<p>每个点是两次不同呈现时间之间的间隔。120 Hz 下一个周期约 8.33 毫秒。这里把超过 1.5 个周期的间隔单独计数。帧率用总间隔数除以各段有效时长之和，段与段之间的静止时间不计入。没有删去段内的停顿。</p>
+<p>安装包使用 Android SurfaceFlinger 的呈现记录。采集时核对每次轮询的记录有重叠。诊断包按按下至抬起之间的事务及呈现信号计算，其中首次呈现耗时单独列出。两种来源和测试动作不同，不能用两者的差异推算版本提速。</p>
+<p>相同的呈现时间只计一次。连续两次呈现可能使用相同画面，帧率无法说明像素变化、触摸延迟或所有应用的体验。第 99 百分位表示至少 99% 的帧间隔不超过这个数值。</p>
+</details>
+</main>
+<script type="application/json" id="data">@@TRACE_DATA@@</script>
+<script>
+"use strict";
+const get=id=>document.getElementById(id);
+const put=(id,value)=>{get(id).textContent=value};
+const report=JSON.parse(get("data").textContent);
+const picker=get("group"), segment=get("segment"), pos=get("pos"), svg=get("trace");
+const table=get("compare");
+const ms=n=>(n/1e6).toFixed(3), seconds=n=>(n/1e9).toFixed(3);
+const peak=a=>a.reduce((j,x,i)=>x>a[j]?i:j,0);
+let row,sample,values,totals,xAt,yAt,cursor,dot;
+put("build",report.build);
+put("device",report.device);
+for(const [index,g] of report.groups.entries()){
+  const s=g.stats;
+  picker.add(new Option(g.label,index));
+  const line=table.insertRow();
+  [g.label,s.samples,s.fps.toFixed(2),s.p99_ms.toFixed(3),s.maximum_ms.toFixed(3),s.long_intervals].forEach(
+      value=>{line.insertCell().textContent=value});
+}
+function add(kind,values,cls,label){
+  const el=document.createElementNS("http://www.w3.org/2000/svg",kind);
+  for(const [k,v] of Object.entries(values))el.setAttribute(k,v);
+  if(cls)el.setAttribute("class",cls);
+  if(label!==undefined)el.textContent=label;
+  svg.appendChild(el);
+  return el;
+}
+function selectPoint(index){
+  const i=Math.min(Math.max(0,index),values.length-1);
+  pos.value=i+1;
+  const x=xAt(i),y=yAt(values[i]);
+  cursor.setAttribute("x1",x);cursor.setAttribute("x2",x);
+  dot.setAttribute("cx",x);dot.setAttribute("cy",y);
+  const duration=ms(values[i])+" 毫秒";
+  const ordinal="第 "+(i+1)+" / "+values.length+" 个间隔";
+  pos.setAttribute("aria-valuetext",ordinal+"，"+duration);
+  const output=get("readout");
+  output.replaceChildren();
+  [ordinal,"首帧后 "+seconds(totals[i])+" 秒",duration].forEach((word,j)=>{
+    const v=document.createElement("span");
+    v.textContent=word;if(j===2)v.className=values[i]>12500000?"warning":"accent";output.append(v);
+  });
+}
+function plot(){
+  if(!values)return;
+  const w=svg.clientWidth,h=svg.clientHeight, left=53,right=w-13,base=h-29,top=26;
+  if(w<145)return;
+  svg.replaceChildren();
+  const n=values.length;
+  const max=Math.max(3,Math.ceil(values[peak(values)]*120/1e9));
+  xAt=i=>left+(right-left)*(n===1 ? .5 : i/(n-1));
+  yAt=t=>base-(base-top)*(t*120/1e9/max);
+  const step=Math.ceil(max/5);
+  for(const i of [...new Set([0,1,...Array.from({length:Math.floor(max/step)},(_,k)=>(k+1)*step)])]){
+    if(step>1&&i!==1&&Math.abs(1-i)*(base-top)/max<16)continue;
+    const y=yAt(i*1e9/120);
+    add("line",{x1:left,x2:right,y1:y,y2:y,"stroke-dasharray":i===1?"4 3":"none"},"axis");
+    add("text",{x:left-6,y:y+4,"text-anchor":"end"},"",(i*1000/120).toFixed(i?2:0));
+  }
+  add("text",{x:left,y:13},"","间隔 / 毫秒");
+  const ticks=Math.max(1,Math.min(6,n-1,Math.floor((right-left)/64)));
+  for(let k=0;k<=(n===1?0:ticks);k++){
+    const i=Math.round((n-1)*k/ticks);
+    add("text",{x:xAt(i),y:h-7,"text-anchor":k===ticks?"end":k?"middle":"start"},"",k?i+1:"帧序 1");
+  }
+  add("polyline",{points:values.map((t,i)=>xAt(i)+","+yAt(t)).join(" ")},"trace");
+  values.forEach((t,i)=>{
+    if(t<=12500000)return;
+    const x=xAt(i),y=yAt(t);
+    add("path",{d:"M"+x+" "+(y-5)+" l5 9 h-10 Z"},"bad");
+  });
+  cursor=add("line",{y1:top,y2:base},"selected");
+  dot=add("circle",{r:4.4},"marker");
+  svg.onclick=e=>selectPoint(Math.round((e.clientX-svg.getBoundingClientRect().left-left)/(right-left)*(n-1)));
+  selectPoint(pos.valueAsNumber-1);
+}
+function chooseSegment(){
+  sample=row.segments[segment.selectedIndex];
+  values=sample.gaps;
+  let total=0;
+  totals=values.map(t=>total+=t);
+  put("segname","第 "+(segment.selectedIndex+1)+" 段，"+seconds(total)+" 秒");
+  put("sample",(values.length*1e9/total).toFixed(2)+" 帧/秒　"+values.filter(t=>t>12500000).length+" 次长间隔");
+  pos.max=values.length;pos.value=peak(values)+1;
+  plot();
+}
+function chooseGroup(){
+  const index=picker.selectedIndex;
+  row=report.groups[index];
+  const s=row.stats;
+  Array.from(table.rows).forEach((line,i)=>line.setAttribute("aria-current",i===index?"true":"false"));
+  put("scope",row.scope);
+  put("fps",s.fps.toFixed(2));put("p99",s.p99_ms.toFixed(3));
+  put("max",s.maximum_ms.toFixed(3));put("late",s.long_intervals+" 次");
+  get("late").className=s.long_intervals?"warning":"accent";
+  let details=s.samples+" 段，"+(s.duration_ms/1000).toFixed(2)+" 秒，共 "+s.distinct.toLocaleString("zh-CN")+" 次不同时间的呈现";
+  details+="，合并 "+s.merged+" 次。";
+  if(s.delay!==null)details+=(s.unknown?s.unknown+" 次呈现未获确认，":"")+"按下到首次呈现平均 "+s.delay.toFixed(2)+" 毫秒。";
+  put("breakdown",details);
+  segment.replaceChildren();
+  row.segments.forEach((a,i)=>segment.add(new Option(a.id,i)));
+  segment.selectedIndex=0;
+  chooseSegment();
+}
+get("worst").onclick=()=>{
+  segment.selectedIndex=peak(row.segments.map(s=>s.gaps[peak(s.gaps)]));
+  chooseSegment();
+};
+picker.onchange=chooseGroup;segment.onchange=chooseSegment;
+pos.oninput=()=>selectPoint(pos.valueAsNumber-1);
+chooseGroup();
+new ResizeObserver(plot).observe(svg);
+</script>
+</html>

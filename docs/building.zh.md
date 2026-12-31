@@ -1,6 +1,6 @@
 # 构建
 
-[English](building.md)
+[English](building.md) · [Tensor G4 实验版的附加步骤](pixel.md)
 
 可以在Mac和Ubuntu 24.04上构建。GitHub也使用Ubuntu 24.04构建每次修改，所需的软件包写在`.github/actions/parts/action.yml`中。
 

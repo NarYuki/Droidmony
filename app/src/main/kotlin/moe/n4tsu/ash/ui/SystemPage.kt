@@ -27,6 +27,20 @@ import java.io.File
             tap(R.drawable.ic_refresh, t(R.string.make_a_new_serial_number)) { ask = "serial" }
             if (!d.lies) { line(R.drawable.ic_signal_cellular_alt, "IMEI", "${Identity.imei(s, 0)}\n${Identity.imei(s, 1)}"); tap(R.drawable.ic_refresh, t(R.string.make_new_imei)) { ask = "imei" } } }
         Group(t(R.string.display)) {
+            if (!d.lies && Limits.pixelMali) {
+                choice(R.drawable.ic_palette, t(R.string.pixel_backend),
+                    listOf("android" to "Mali · Android Vulkan", "cpu" to "CPU · Lavapipe"),
+                    s[Settings.PIXEL_BACKEND]) { set(Settings.PIXEL_BACKEND, it) }
+                choice(R.drawable.ic_fullscreen, t(R.string.pixel_resolution),
+                    listOf("native" to l.t(R.string.pixel_native), "100" to l.t(R.string.pixel_system),
+                        "67" to l.t(R.string.pixel_balanced), "50" to l.t(R.string.pixel_fast)),
+                    s[Settings.PIXEL_SCALE]) { set(Settings.PIXEL_SCALE, it) }
+                choice(R.drawable.ic_palette, t(R.string.pixel_renderer),
+                    listOf("skia" to "Skia · Vulkan", "ddgr" to "DDGR · Vulkan"),
+                    s[Settings.PIXEL_ENGINE]) { set(Settings.PIXEL_ENGINE, it) }
+                switch(R.drawable.ic_layers, t(R.string.pixel_blur), t(R.string.pixel_blur_detail),
+                    s.on(Settings.PIXEL_BLUR), set = yes(Settings.PIXEL_BLUR))
+            }
             if (d.lies) {
                 val (shortPx, ppi) = remember {
                     val dm = c.resources.displayMetrics

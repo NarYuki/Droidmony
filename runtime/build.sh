@@ -1,7 +1,8 @@
 #!/bin/sh
 # The runtime, a static program without any library: build/msh. Clang and LLVM's linker are enough.
 set -e; cd "$(dirname "$0")/.."; . tools/env.sh; O=build/o/runtime; mkdir -p $O
-F="-target aarch64-linux-gnu -ffreestanding -fno-stack-protector -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-pic -fno-asynchronous-unwind-tables -mgeneral-regs-only -mno-outline-atomics -O2 -std=c++20 -Wall -Wno-unused -Wno-parentheses"
+echo building > "$O/pixel-mode"
+F="-DPIXEL_GRAPHICS=${PIXEL:-0} -target aarch64-linux-gnu -ffreestanding -fno-stack-protector -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-pic -fno-asynchronous-unwind-tables -mgeneral-regs-only -mno-outline-atomics -O2 -std=c++20 -Wall -Wno-unused -Wno-parentheses"
 for f in main sys filter dev arena binder net; do clang++ $F -c runtime/$f.cc -o $O/$f.o & P="$P $!"; done
 clang -target aarch64-linux-gnu -c runtime/entry.S -o $O/entry.o; for p in $P; do wait $p; done
 rm -f build/msh; $LINK -static --image-base=0x2000000000 -z separate-code -o build/msh $O/entry.o $O/main.o $O/sys.o $O/filter.o $O/dev.o $O/arena.o $O/binder.o $O/net.o
@@ -21,3 +22,4 @@ P
 [ -s build/msh.entry ]
 STRIP=$(command -v llvm-strip || true); [ -n "$STRIP" ] || [ ! -x "$NDKBIN/llvm-strip" ] || STRIP=$NDKBIN/llvm-strip; [ -z "$STRIP" ] || "$STRIP" --strip-all build/msh
 ls -la build/msh
+echo "${PIXEL:-0}" > "$O/pixel-mode"

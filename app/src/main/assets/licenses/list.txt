@@ -5,6 +5,11 @@
 = @licenses_inside_the_app
 Mesa|27.0.0-devel|MIT, BSD, BSL-1.0, CC0|Brian Paul, Intel, Red Hat, Valve, Google, Igalia, Collabora …|https://gitlab.freedesktop.org/mesa/mesa|mesa.txt|@license_mesa
 panvk-kbase-android, panvk-kirin990||MIT, GPL-2.0 WITH Linux-syscall-note|Abhay Byte, soulexit, XclipseTools, panvk-kbase-android contributors, ARM Limited|https://github.com/zenithblue-oss/panvk-kbase-android|mesa.txt|@license_panvk_kbase
+Mesa Lavapipe (Pixel)|27.0.0-devel|MIT, BSD, BSL-1.0, CC0|Mesa contributors|https://gitlab.freedesktop.org/mesa/mesa|mesa.txt|Vulkan on the CPU
+libdrm (Pixel)|2.4.134|MIT|Precision Insight, VA Linux Systems, Tungsten Graphics and contributors|https://gitlab.freedesktop.org/mesa/drm|pixel-libdrm.txt|DMA-BUF support
+zlib (Pixel)|1.4|Zlib|Jean-loup Gailly and Mark Adler|https://zlib.net/|pixel-zlib.txt|LLVM compression support
+Zstandard (Pixel)|1.6.0|BSD-3-Clause|Meta Platforms, Inc. and affiliates|https://github.com/facebook/zstd|pixel-zstd.txt|LLVM compression support
+LLVM, libunwind (Pixel)|21.1.8, 23.1.6|Apache-2.0 WITH LLVM-exception|LLVM Project contributors|https://llvm.org|apache-2.0-llvm.txt|CPU shader compilation
 OpenHarmony HUKS||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/security_huks|apache-2.0.txt|@license_openharmony_huks
 OpenHarmony Drivers Peripheral||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_peripheral|apache-2.0.txt|@license_openharmony_drivers_peripheral
 OpenHarmony Drivers Interface||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_interface|apache-2.0.txt|@license_openharmony_drivers_interface

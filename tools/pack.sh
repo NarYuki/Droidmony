@@ -7,6 +7,26 @@ cp build/libmsh_recovery.so $X/recovery/lib64/; cp build/msh.entry $X/numbers/en
 # strip local symbol tables from ELF binaries (including cached Mesa/chip builds) while keeping dynamic symbols and build-id
 STRIP=$(command -v llvm-strip || true); [ -n "$STRIP" ] || [ ! -x "$NDKBIN/llvm-strip" ] || STRIP=$NDKBIN/llvm-strip
 if [ -n "$STRIP" ]; then find "$X" -type f | while read -r f; do [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" = 7f454c46 ] || continue; chmod u+w "$f"; "$STRIP" --strip-unneeded "$f"; done; fi
+# The app checks the actual files after an upgrade and before starting init.
+# Keep this outside the guest tree. Order matches PixelGraphics.java.
+if [ "${PIXEL:-0}" = 1 ]; then
+  (cd "$X" && python3 - <<'PY'
+import hashlib, os
+for name in ('libdisplay_composer_vdi_impl.z.so',
+             'passthrough/indirect/libdisplay_buffer_vdi_impl.z.so',
+             'passthrough/vulkan.msh.so', 'passthrough/vulkan.lvp.so', 'passthrough/vulkan.g4.so'):
+    rel = 'vendor/lib64/' + name
+    path = ('phone/' + rel) if os.path.isfile('phone/' + rel) else ('root/' + rel)
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(131072), b''):
+            h.update(chunk)
+    print(h.hexdigest())
+PY
+  ) > "$1.pixel"
+else
+  rm -f "$1.pixel"
+fi
 XZ_ARGS="-T1 --lzma2=preset=6,dict=48MiB"; printf '' | XZ_OPT= xz -T1 --arm64 --lzma2=preset=6,dict=48MiB >/dev/null 2>&1 && XZ_ARGS="-T1 --arm64 --lzma2=preset=6,dict=48MiB"
 # the same files give the same archive: a container is upgraded when it differs. Ordering regular files by size groups the Mesa/PanVK drivers adjacent within the LZMA2 window
 (cd $X && find . -name .DS_Store -delete; find . -exec touch -h -t 202001010000 {} +; find root phone pc recovery numbers | python3 -c 'import os,sys; p=[l.rstrip("\n") for l in sys.stdin if l.strip()]; p.sort(key=lambda x:(0 if os.path.isdir(x) and not os.path.islink(x) else 1, 0 if os.path.islink(x) or not os.path.isfile(x) else os.path.getsize(x), x)); print("\n".join(p))' | COPYFILE_DISABLE=1 "$(command -v bsdtar || echo tar)" -cf - --format ustar --uid 0 --gid 0 --uname '' --gname '' -n -T - | XZ_OPT= xz $XZ_ARGS) > "$1"; ls -la "$1"

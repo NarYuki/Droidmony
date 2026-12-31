@@ -1,10 +1,58 @@
 // Start of a process: maps the program and its (patched) C library, builds the stack a HarmonyOS program expects, enters it.
 #include "arena.h"
+#if PIXEL_GRAPHICS
+#include "boot_media.h"
+namespace msh_boot_media {
+Window media;
+struct Service {
+  static Word now(){
+    u64 t[2]={};
+    if(sc(N_clock,7,(u64)t))return 0; // CLOCK_BOOTTIME
+    return t[0]*1000+t[1]/1000000;
+  }
+  static Word mask(unsigned tid){
+    Word m=0;
+    return sc(123,tid,sizeof m,(u64)&m)>0?m:0;
+  }
+  static bool set(unsigned tid,Word m){return sc(122,tid,sizeof m,(u64)&m)==0;}
+  static bool own(unsigned tid){return sc(N_tgkill,sc(N_getpid),tid,0)==0;}
+  template<class Fn> static bool each(Fn visit){
+    constexpr int directory=040000,cloexec=02000000; // Linux AArch64 (unlike x86)
+    i64 fd=sc(N_openat,-100,(u64)"/proc/self/task",cloexec|directory);
+    if(fd<0)return false;
+    bool ok=false;
+    alignas(8) unsigned char buf[1024];
+    for(int pass=0;pass<64;pass++){
+      i64 n=sc(61,fd,(u64)buf,sizeof buf); // getdents64
+      if(!n){ok=true;break;}
+      if(n==-EINTR)continue;
+      if(n<0||n>(i64)sizeof buf||!tasks(buf,(unsigned)n,visit))break;
+    }
+    sc(N_close,fd);
+    return ok;
+  }
+  static bool canList(){
+    unsigned me=(unsigned)sc(N_gettid);
+    bool seen=false;
+    return each([&](unsigned tid){if(tid==me)seen=true;})&&seen&&own(me);
+  }
+};
+void update(){Service io;media.update(io);}
+}
+
+#endif
 void daemon_main();
 #include <stdarg.h>
+#if PIXEL_GRAPHICS
+#include "bytes.h"
+extern "C" {
+void*memcpy(void*d,const void*s,u64 n){ return msh_memory::copy(d,s,n); }
+void*memset(void*d,int c,u64 n){ return msh_memory::fill(d,c,n); }
+#else
 struct __attribute__((packed,may_alias)) U8{ u64 v; };
 extern "C" { void*memcpy(void*d,const void*s,u64 n){ u8*a=(u8*)d; const u8*b=(const u8*)s; for(;n>=8;n-=8,a+=8,b+=8)((U8*)a)->v=((const U8*)b)->v; while(n--){ *a++=*b++; asm volatile(""); } return d; }
 void*memset(void*d,int c,u64 n){ u8*a=(u8*)d; while(n--){ *a++=c; asm volatile(""); } return d; }
+#endif
 int memcmp(const void*a,const void*b,u64 n){ const u8*x=(const u8*)a,*y=(const u8*)b; for(;n--;x++,y++)if(*x!=*y)return *x-*y; return 0; }
 u64 strlen(const char*s){ const char*p=s; while(*p){ p++; asm volatile(""); } return p-s; }
 void rt_jump(u64 sp,u64 pc); void rt_entry(); }
@@ -46,7 +94,58 @@ extern "C" void rt_main(u64*sp){ int argc=(int)sp[0]; char**av=(char**)(sp+1); i
   // Read the host release before the guest sees the emulated uname in sys.cc.
   char uts[6][65];
   if(!sc(160,(u64)uts))skip_dma_buf_names=pre(uts[2],"4.19.");
+#if PIXEL_GRAPHICS
+  arena_attach();
+  if(token&&arena_have())ids.token=token;
+  if(first){
+    if(!arena_have())die("msh: start `msh -d ROOT` first");
+    A->init_pid=mypid();
+    for(int i=0;i<ne;i++)if(pre(ev[i],"MSH_PIXEL_GPU=")){
+      A->pixel=true;
+      // Main.java selects the Android backend only on Tensor G4.
+      A->tensorG4=eq(ev[i],"MSH_PIXEL_GPU=android");
+      A->pixelBootMs=A->tensorG4?msh_boot_media::Service::now():0;
+    }
+  }
+  if(!inherited)sc(49,(u64)root);
+#else
   arena_attach(); if(token&&arena_have())ids.token=token; if(first){ if(!arena_have())die("msh: start `msh -d ROOT` first"); A->init_pid=mypid(); } if(!inherited)sc(49,(u64)root);
+#endif
   { const char*n=av[2]; for(const char*q=n;*q;q++)if(*q=='/')n=q+1; sc(N_prctl,15,(u64)n); }
+#if PIXEL_GRAPHICS
+  // The launcher's nice level is inherited by every ordinary app worker.
+  // Retain foreground scheduling headroom for the display and input pipeline.
+  if(arena_have() && A->pixel && eq(prog,"/system/bin/appspawn") && sc(141,0,0)>24)
+    sc(140,0,0,(u64)(i64)-4);
+  if(arena_have() && A->tensorG4){
+    bool visual=eq(prog,"/system/bin/bootanimation") || eq(prog,"/system/bin/render_service");
+    bool codec=argc>4 && eq(prog,"/system/bin/sa_main") &&
+               (eq(av[4],"/system/profile/av_codec_service.json") ||
+                eq(av[4],"/system/profile/av_codec_service.xml"));
+    bool playback=argc>4 && eq(prog,"/system/bin/sa_main") &&
+               (eq(av[4],"/system/profile/media_service.json") ||
+                eq(av[4],"/system/profile/media_service.xml"));
+    // Help both sides of the guest movie pipeline while services start.
+    // Keep later playback and guest QoS independent of this short window.
+    bool display=argc>7 && (eq(prog,"/vendor/bin/hdf_devhost") ||
+                eq(prog,"/system/bin/hdf_devhost")) &&
+                eq(av[4],"-i") && eq(av[6],"-n") && eq(av[7],"composer_host");
+    if(codec||playback||display){
+      msh_boot_media::Service io;
+      msh_boot_media::media.begin(A->pixelBootMs,io);
+    }
+    if(visual||codec){
+      i64 current=sc(141,0,0); // Linux getpriority returns 20 - nice
+      if(current>=0 && current<30)sc(140,0,0,(u64)(i64)-10);
+      if(visual){
+        u64 allowed=0;
+        if(sc(123,0,sizeof allowed,(u64)&allowed)>0 && (allowed&0xf0)){
+          allowed&=0xf0;
+          sc(122,0,sizeof allowed,(u64)&allowed);
+        }
+      }
+    }
+  }
+#endif
   lone_page(); if(!inherited&&(e=install_filter()))die("msh: seccomp: error %d",(u64)(i64)-e);
   rt_jump((u64)v,in.entry?in.entry:m.entry); }

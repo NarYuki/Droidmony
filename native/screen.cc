@@ -1,6 +1,8 @@
 // The Android side of the display: gives HarmonyOS memory that Android's compositor can show, and hands the finished pictures to it (SurfaceControl), so nothing
 // is copied between render_service and the screen. Built without the NDK: the few functions of the public libraries are declared here.
 #include "disp.h"
+#include "cadence.h"
+#include "latch_window.h"
 #include "rotation.h"
 #include "vib.h"
 #include "sen.h"
@@ -11,16 +13,20 @@ extern "C" {
 void*dlopen(const char*,int); void*dlsym(void*,const char*);
 typedef __SIZE_TYPE__ size_t; typedef long ssize_t; struct iovec{ void*b; size_t n; }; struct msghdr{ void*name; u32 namelen; iovec*iov; size_t iovlen; void*control; size_t controllen; int flags; }; struct pollfd{ int fd; short ev,rev; };
 int socket(int,int,int); int bind(int,const void*,u32); int listen(int,int); int accept4(int,void*,u32*,int); ssize_t sendmsg(int,const msghdr*,int); ssize_t recvmsg(int,msghdr*,int); int poll(pollfd*,unsigned long,int); int close(int); int dup(int); int fstat(int,void*); int getsockopt(int,int,int,void*,u32*); u32 getuid(); int usleep(u32); int fcntl(int,int,...); ssize_t readlink(const char*,char*,size_t); int access(const char*,int); int snprintf(char*,size_t,const char*,...); int memcmp(const void*,const void*,size_t); int eventfd(u32,int); ssize_t read(int,void*,size_t); ssize_t write(int,const void*,size_t); int memfd_create(const char*,unsigned); int ftruncate(int,long); void*mmap(void*,size_t,int,int,int,long); int munmap(void*,size_t); long syscall(long,...); struct timespec{ long s,n; }; int clock_gettime(int,timespec*);
-void*memset(void*,int,size_t); void*memcpy(void*,const void*,size_t); size_t strlen(const char*); int*__errno(); int pthread_create(long*,const void*,void*(*)(void*),void*); int __android_log_print(int,const char*,const char*,...);
+void*memset(void*,int,size_t); void*memcpy(void*,const void*,size_t); size_t strlen(const char*); int*__errno(); int pthread_create(long*,const void*,void*(*)(void*),void*); int pthread_detach(long); int __android_log_print(int,const char*,const char*,...);
 struct AHB; struct AHBDesc{ u32 w,h,layers,format; u64 usage; u32 stride,r0; u64 r1; }; struct NH{ int version,numFds,numInts,data[]; };
 int AHardwareBuffer_allocate(const AHBDesc*,AHB**); void AHardwareBuffer_describe(const AHB*,AHBDesc*); void AHardwareBuffer_release(AHB*); const NH*AHardwareBuffer_getNativeHandle(const AHB*);
 struct Win; struct SC; struct Tx; struct Stats; Win*ANativeWindow_fromSurface(void*env,void*surface); void ANativeWindow_release(Win*);
+void ASurfaceTransaction_setScale(Tx*,SC*,float,float);
+void ASurfaceTransaction_setEnableBackPressure(Tx*,SC*,bool);
 SC*ASurfaceControl_createFromWindow(Win*,const char*); SC*ASurfaceControl_create(SC*,const char*); void ASurfaceControl_acquire(SC*); void ASurfaceControl_release(SC*); Tx*ASurfaceTransaction_create(); void ASurfaceTransaction_delete(Tx*); void ASurfaceTransaction_apply(Tx*);
 void ASurfaceTransaction_setBuffer(Tx*,SC*,AHB*,int fence); void ASurfaceTransaction_setVisibility(Tx*,SC*,signed char); void ASurfaceTransaction_setDesiredPresentTime(Tx*,long); void ASurfaceTransaction_setZOrder(Tx*,SC*,int); void ASurfaceTransaction_setGeometry(Tx*,SC*,const ARect&src,const ARect&dst,int tr); void ASurfaceTransaction_setBufferAlpha(Tx*,SC*,float); void ASurfaceTransaction_setBufferTransparency(Tx*,SC*,signed char); void ASurfaceTransaction_setColor(Tx*,SC*,float,float,float,float,int); void ASurfaceTransaction_setOnComplete(Tx*,void*,void(*)(void*,Stats*)); void ASurfaceTransaction_setFrameRate(Tx*,SC*,float,signed char); void ASurfaceTransaction_reparent(Tx*,SC*,SC*);
 void ASurfaceTransaction_setCrop(Tx*,SC*,const ARect&);
 int AHardwareBuffer_lock(AHB*,u64 usage,int fence,const ARect*,void**); int AHardwareBuffer_unlock(AHB*,int*fence);
+i64_ ASurfaceTransactionStats_getLatchTime(Stats*);
 int ASurfaceTransactionStats_getPreviousReleaseFenceFd(Stats*,SC*); struct AA; struct AAB; int AAudio_createStreamBuilder(AAB**); void AAudioStreamBuilder_setFormat(AAB*,int); void AAudioStreamBuilder_setSampleRate(AAB*,int); void AAudioStreamBuilder_setChannelCount(AAB*,int); void AAudioStreamBuilder_setDirection(AAB*,int); void AAudioStreamBuilder_setInputPreset(AAB*,int); void AAudioStreamBuilder_setDataCallback(AAB*,int(*)(AA*,void*,void*,int),void*); void AAudioStreamBuilder_setErrorCallback(AAB*,void(*)(AA*,void*,int),void*); int AAudioStreamBuilder_openStream(AAB*,AA**); int AAudioStreamBuilder_delete(AAB*); void AAudioStreamBuilder_setPerformanceMode(AAB*,int);
 int AAudioStream_requestStart(AA*); int AAudioStream_close(AA*); int AAudioStream_getBufferSizeInFrames(AA*); int AAudioStream_setBufferSizeInFrames(AA*,int); int AAudioStream_getFramesPerBurst(AA*); int AAudioStream_getXRunCount(AA*); int AAudioStream_getPerformanceMode(AA*); long AAudioStream_getFramesWritten(AA*); int AAudioStream_getTimestamp(AA*,int,long*,long*); const char*AAudio_convertResultToText(int); int AAudioStream_getChannelCount(AA*); int AAudioStream_getSampleRate(AA*); int AAudioStream_getFormat(AA*);
+void AChoreographer_registerRefreshRateCallback(void*,void(*)(i64_,void*),void*);
 void*AChoreographer_getInstance(); void AChoreographer_postFrameCallback64(void*,void(*)(u64,void*),void*); void*ALooper_prepare(int); int ALooper_pollOnce(int,int*,int*,void**); }
 #define LOG(...) __android_log_print(4,"msh",__VA_ARGS__)
 struct Lk{ u32 v=0; void lock(){ while(__atomic_exchange_n(&v,1,__ATOMIC_ACQUIRE))usleep(20); } void unlock(){ __atomic_store_n(&v,0,__ATOMIC_RELEASE); } };
@@ -31,6 +37,9 @@ void*operator new(size_t n){ extern void*malloc_(size_t)__asm__("malloc"); void*
 static bool put(int s,const DMsg&m,size_t n,int fd,int how=0x4000){ iovec v={(void*)&m,n}; struct{ u64 len; int level,type; int fd,pad; }c={20,1,1,fd,0}; msghdr h; memset(&h,0,sizeof h); h.iov=&v; h.iovlen=1; if(fd>=0){ h.control=&c; h.controllen=sizeof c; } return sendmsg(s,&h,how)==(ssize_t)n; }
 static int get(int s,DMsg&m,int*fds,int cap){ iovec v={&m,sizeof m}; alignas(8) u8 c[128]; msghdr h; memset(&h,0,sizeof h); h.iov=&v; h.iovlen=1; h.control=c; h.controllen=sizeof c; ssize_t r=recvmsg(s,&h,0x40000000); if(r<(ssize_t)D_HEAD)return -1; int n=0; if(h.controllen>=16){ u64 len; memcpy(&len,c,8); int k=(int)(len-16)/4; for(int i=0;i<k;i++){ int f; memcpy(&f,c+16+4*i,4); if(n<cap)fds[n++]=f; else close(f); } } return n; }
 // ---- the screen ----
+#if PIXEL_GRAPHICS
+#include "pixel_present.h"
+#else
 // One of them; for a phone that folds two, the inner one (0) and the outer one (1), each with a size of its own. The app's window shows the one that is in front, the other one's pictures are only counted as shown.
 struct Scr{ Win*win; SC*root,*sc[D_MAXL]; u64 onsc[D_MAXL]; bool shown[D_MAXL]; Lk sl; int W,H,HZ,DPI,comp; bool visible; float over[D_MAXL]; DLayer now_l[D_MAXL]; u32 now_n; int pace,dark,light=-1; u64 before,slot,count; Viewport viewport; };
 static Scr S[2]={{.HZ=120,.DPI=400,.comp=-1},{.HZ=120,.DPI=400,.comp=-1}}; static int front; static u64 frames,pulse; /* pulse: when the last picture came and which it was, in one number (Rate.kt) */ static Lk cl;
@@ -101,12 +110,24 @@ static void beat(u64 t,void*c){ AChoreographer_postFrameCallback64(c,beat,c); u6
 // Hardly any work, but the picture waits for it: like Android's own display threads (nice -8)
 static void quick(){ syscall(140,0,0,-8); }
 static void*beats(void*){ quick(); ALooper_prepare(0); void*c=AChoreographer_getInstance(); AChoreographer_postFrameCallback64(c,beat,c); for(;;)ALooper_pollOnce(-1,nullptr,nullptr,nullptr); return nullptr; }
+#endif
 // ---- those who ask ----
 // Of the files of a buffer the one that is the picture's memory. Qualcomm's allocator has it first, MediaTek's behind two of its own (gralloc_extra and what it knows of the buffer)
 static int pixels(const NH*h){ for(int i=0;h&&i<h->numFds;i++){ char p[40],l[24]; snprintf(p,sizeof p,"/proc/self/fd/%d",h->data[i]); ssize_t n=readlink(p,l,sizeof l); if((n>=7&&!memcmp(l,"/dmabuf",7))||(n>=17&&!memcmp(l,"anon_inode:dmabuf",17)))return h->data[i]; } return h&&h->numFds>0?h->data[0]:-1; }
 // Read and written by the CPU "often" gives memory that goes through its caches. Mali phones get that: MediaTek's other kind cannot do atomic operations, and a single one, by whichever program, takes the phone down (drivers/display/gralloc.cc)
 static bool cached(){ static int k=-1; if(k<0){ char l[8]; k=readlink("/sys/class/misc/mali0",l,sizeof l)>0||!access("/dev/mali0",0); } return k; }
+#if PIXEL_GRAPHICS
+static void alloc(int s,DMsg&m){
+  u32 bpp=d_bpp(m.fmt);
+  if(m.w<=0 || m.h<=0 || !d_android(m.fmt) || m.stride%bpp ||
+     m.stride/bpp<(u32)m.w || m.size<(u64)m.stride*m.h || m.size>=(1ull<<31)){
+    put(s,m,D_HEAD,-1);
+    return;
+  }
+  u32 rows=(u32)((m.size+m.stride-1)/m.stride); AHBDesc d; memset(&d,0,sizeof d); d.w=m.stride/bpp; d.h=rows; d.layers=1; d.format=d_android(m.fmt); d.usage=((m.seq||cached())?0x33:0x22)|0x100|0x200|0x800; AHB*b=nullptr; int fd=-1,e=AHardwareBuffer_allocate(&d,&b); if(!e){ AHardwareBuffer_describe(b,&d); const NH*h=AHardwareBuffer_getNativeHandle(b); const int mem=pixels(h); u64 st[32]; if(d.stride*bpp==m.stride&&mem>=0&&!fstat(mem,st)){ fd=mem; Buf*q=new Buf; q->ino=st[1]; q->b=b; q->w=(u32)m.w; q->h=(u32)m.h; bl.lock(); q->next=bufs[q->ino&255]; bufs[q->ino&255]=q; nbuf++; bl.unlock(); m.seq=q->ino; } else { LOG("%dx%d format %u: row of %u bytes, wanted %u",m.w,m.h,m.fmt,d.stride*bpp,m.stride); AHardwareBuffer_release(b); } } else LOG("%dx%d format %u: %d",m.w,m.h,m.fmt,e); put(s,m,D_HEAD,fd); }
+#else
 static void alloc(int s,DMsg&m){ u32 bpp=d_bpp(m.fmt),rows=(u32)((((m.size+4095)&~4095ull)+D_META+m.stride-1)/m.stride); AHBDesc d; memset(&d,0,sizeof d); d.w=m.stride/bpp; d.h=rows; d.layers=1; d.format=d_android(m.fmt); d.usage=(cached()?0x33:0x22)|0x100|0x200|0x800; AHB*b=nullptr; int fd=-1,e=AHardwareBuffer_allocate(&d,&b); if(!e){ AHardwareBuffer_describe(b,&d); const NH*h=AHardwareBuffer_getNativeHandle(b); const int mem=pixels(h); u64 st[32]; if(d.stride*bpp==m.stride&&mem>=0&&!fstat(mem,st)){ fd=mem; Buf*q=new Buf; q->ino=st[1]; q->b=b; q->w=(u32)m.w; q->h=(u32)m.h; bl.lock(); q->next=bufs[q->ino&255]; bufs[q->ino&255]=q; nbuf++; bl.unlock(); m.seq=q->ino; } else { LOG("%dx%d format %u: row of %u bytes, wanted %u",m.w,m.h,m.fmt,d.stride*bpp,m.stride); AHardwareBuffer_release(b); } } else LOG("%dx%d format %u: %d",m.w,m.h,m.fmt,e); put(s,m,D_HEAD,fd); }
+#endif
 // ---- sound: AAudio takes the samples straight out of the memory shared with HarmonyOS' driver (protocol/pcm.h) ----
 struct Snd{ DRing*r; size_t len; AA*a; u32 fb,rate,part,least,most,skips,calls,dry,xruns; long calm; bool on,cut; };
 // How much lies ready between HarmonyOS and Android: three parts of 20 ms. Each time it was not enough one more, and after a quiet minute one less, but never again as little as was too little.
@@ -124,8 +145,12 @@ static Snd*sound(int s,DMsg&m){ const bool mic=m.type==D_MIC; Snd*q=new Snd; int
     fd=memfd_create("msh sound",1); void*p=fd>=0&&!ftruncate(fd,(long)q->len)?mmap(nullptr,q->len,3,1,fd,0):(void*)-1; if(p!=(void*)-1){ q->r=(DRing*)p; q->r->cap=cap; q->r->fill=q->least; AAB*b; if(!(e=AAudio_createStreamBuilder(&b))){ AAudioStreamBuilder_setFormat(b,(int)m.fmt); AAudioStreamBuilder_setSampleRate(b,m.w); AAudioStreamBuilder_setChannelCount(b,m.h); if(mic){ AAudioStreamBuilder_setDirection(b,1); AAudioStreamBuilder_setInputPreset(b,5); } else AAudioStreamBuilder_setPerformanceMode(b,12); /* low latency: without it a phone may choose the way made for saving power, 150 ms long, that takes 80 ms at a sip */ AAudioStreamBuilder_setDataCallback(b,mic?hear:feed,q); AAudioStreamBuilder_setErrorCallback(b,lost,q); e=AAudioStreamBuilder_openStream(b,&q->a); if(e)q->a=nullptr; AAudioStreamBuilder_delete(b); if(!e&&!mic){ const int sip=AAudioStream_getFramesPerBurst(q->a); if(sip>0&&(u32)sip>q->part){ q->least=(u32)sip*2+q->part; if(q->least>cap)q->least=cap; q->r->fill=q->least; } /* more than what is there at once would never come whole */ if(sip>0&&AAudioStream_getPerformanceMode(q->a)==12)AAudioStream_setBufferSizeInFrames(q->a,sip*3>m.w/100?sip*3:m.w/100); LOG("sound: Android takes %d frames at a time, %d ready inside it, way %d",sip,AAudioStream_getBufferSizeInFrames(q->a),AAudioStream_getPerformanceMode(q->a)); } if(!e)e=AAudioStream_requestStart(q->a); } } }
   LOG("%s: %d Hz, %d channels, format %u: %s",mic?"microphone":"sound",m.w,m.h,m.fmt,e?AAudio_convertResultToText(e):"open"); if(e){ sound_end(q); q=nullptr; } m.size=q?q->len:0; put(s,m,D_HEAD,q?fd:-1); if(fd>=0)close(fd); return q; }
 #include "video.h"
+#if PIXEL_GRAPHICS
+static int off;
+#else
 // HarmonyOS' screen is off when every one it has spoken of is
 static int off(){ int a=__atomic_load_n(&S[0].dark,__ATOMIC_ACQUIRE),b=__atomic_load_n(&S[1].dark,__ATOMIC_ACQUIRE); return (a==2||b==2)&&a!=1&&b!=1; }
+#endif
 // memory for a picture that is never shown (D_PLAIN). The file keeps it, the buffer's own object is not needed.
 static void plain(int s,DMsg&m){ AHBDesc d; memset(&d,0,sizeof d); d.w=(u32)m.size; d.h=d.layers=1; d.format=0x21; d.usage=3|0x30|1u<<24; AHB*b=nullptr; int fd=-1,e=m.size&&m.size<1u<<31?AHardwareBuffer_allocate(&d,&b):-22; if(!e){ const NH*h=AHardwareBuffer_getNativeHandle(b); if(h&&h->numFds>0)fd=h->data[0]; } if(fd<0)LOG("%llu bytes: %d",(unsigned long long)m.size,e); put(s,m,D_HEAD,fd); if(b)AHardwareBuffer_release(b); }
 // ---- vibrator: HarmonyOS' vibrator VDI sends VibMsg packets (protocol/vib.h); a daemon thread in Main.java reads them via vibNext() ----
@@ -188,16 +213,63 @@ static void gps_serve(int s){ gps_sl.lock(); gps_fd=s; gps_sl.unlock(); GpsCmd q
   gps_sl.lock(); if(gps_fd==s)gps_fd=-1; gps_sl.unlock(); GpsCmd rst={GPS_RESET,0}; gps_cmd_push(rst); }
 // how bright HarmonyOS wants the panel; -1 when it has ended
 static const int LF=eventfd(0,02000000); static int lit_n=-1; static void lit(int n){ __atomic_store_n(&lit_n,n,__ATOMIC_RELEASE); u64 o=1; write(LF,&o,8); }
+#if PIXEL_GRAPHICS
+static void*serve(void*p){ DTimeline*timeline=nullptr; u64 epoch=0; bool strict=false; int s=(int)(long)p; DMsg*m=new DMsg; Snd*snd=nullptr; int fds[D_MAXL+1]; for(;;){ int n=get(s,*m,fds,D_MAXL+1); if(n<0)break; if(m->type==D_ALLOC)alloc(s,*m); else if(m->type==D_PLAIN)plain(s,*m); else if(m->type==D_POWER){ if(m->n&&!__atomic_load_n(&off,__ATOMIC_ACQUIRE))let_go(__atomic_exchange_n(&slept,hold(),__ATOMIC_ACQ_REL)); __atomic_store_n(&off,int(m->n!=0),__ATOMIC_RELEASE); LOG("HarmonyOS' screen: %s",m->n?"off":"on"); } else if(m->type==D_LIGHT)lit((int)m->n); else if(m->type==D_AUDIO||m->type==D_MIC){ sound_end(snd); snd=sound(s,*m); } else if(m->type==D_CAMERA){ static void(*go)(int,bool); if(!go)if(void*l=dlopen("libcam.so",2))go=(void(*)(int,bool))dlsym(l,"cam_serve"); for(int i=0;i<n;i++)close(fds[i]); if(go)go(s,false); break; } else if(m->type==D_VIBRATOR){ for(int i=0;i<n;i++)close(fds[i]); vib_serve(s); break; } else if(m->type==D_SENSOR){ for(int i=0;i<n;i++)close(fds[i]); sen_serve(s); break; } else if(m->type==D_WIFI){ for(int i=0;i<n;i++)close(fds[i]); wifi_serve(s); break; } else if(m->type==D_GPS){ for(int i=0;i<n;i++)close(fds[i]); gps_serve(s); break; } else if(m->type==D_VULKAN){
+    for(int i=0;i<n;i++)close(fds[i]);
+    static void(*start)(int,u64);
+    if(!start)if(void*l=dlopen("libpixelspawn.so",2))start=(decltype(start))dlsym(l,"pixel_spawn");
+    if(start&&!n)start(s,m->seq);
+    break;
+  } else if(m->type==D_VIDEO){
+#if PIXEL_GRAPHICS
+    // This connection belongs to one codec. Decode feeds the display
+    // deadline, while encoders keep their default background priority.
+    if(!(m->fmt&2))quick();
+#endif
+    video(s,*m,n?fds[0]:-1); for(int i=0;i<n;i++)close(fds[i]); break; } else if(m->type==D_FREE)buf_drop(m->seq,0,true); else if(m->type==D_SHOW){ show(*m,fds,n,epoch,strict,timeline); continue; } else if(m->type==D_DISPLAY){ while(!__atomic_load_n(&W,__ATOMIC_ACQUIRE))usleep(20000); strict=m->n==1||m->n==2;
+    if(m->n==2&&!timeline){
+      if(void*l=dlopen("libpixelspawn.so",2)){
+        auto create=(DTimeline*(*)())dlsym(l,"pixel_timeline");
+        if(create)timeline=create();
+      }
+      m->n=timeline?2:1;
+      LOG("Android release sync_file %s",timeline?"ready":"unavailable; using acknowledgements");
+    }
+    m->type=D_HELLO; m->w=W; m->h=H; m->hz=HZ; m->dpi=DPI; put(s,*m,D_HEAD,-1); quick(); cl.lock(); epoch=++display_epoch; comp=s; cl.unlock(); LOG("display driver connected: %dx%d %d Hz",W,H,HZ); } for(int i=0;i<n;i++)close(fds[i]); }
+  cl.lock(); if(comp==s)comp=-1; cl.unlock(); if(timeline){ present_drain(timeline); timeline->detach(timeline); } sound_end(snd); close(s); delete m; return nullptr; }
+static void*door(void*p){
+  int l=(int)(long)p;
+  for(;;){
+    int s=accept4(l,nullptr,nullptr,02000000);
+    if(s<0){ usleep(10000); continue; }
+    u32 who[3]={0,~0u,0},n=12;
+    getsockopt(s,1,17,who,&n);
+    long t;
+    if(who[1]!=getuid()||pthread_create(&t,nullptr,serve,(void*)(long)s))close(s);
+    else pthread_detach(t); // Connection workers are never joined. Free their stacks on exit.
+  }
+  return nullptr;
+}
+#else
 static void*serve(void*p){ int s=(int)(long)p; Scr*z=S; DMsg*m=new DMsg; Snd*snd=nullptr; int fds[D_MAXL+1]; for(;;){ int n=get(s,*m,fds,D_MAXL+1); if(n<0)break; if(m->type==D_ALLOC)alloc(s,*m); else if(m->type==D_PLAIN)plain(s,*m); else if(m->type==D_POWER){ if(m->n&&!off())let_go(__atomic_exchange_n(&slept,hold(),__ATOMIC_ACQ_REL)); __atomic_store_n(&S[m->w==1].dark,m->n?2:1,__ATOMIC_RELEASE); LOG("HarmonyOS' screen %d: %s",m->w,m->n?"off":"on"); } else if(m->type==D_LIGHT){ S[m->w==1].light=(int)m->n; if((m->w==1)==front)lit((int)m->n); } else if(m->type==D_AUDIO||m->type==D_MIC){ sound_end(snd); snd=sound(s,*m); } else if(m->type==D_CAMERA){ static void(*go)(int,bool); if(!go)if(void*l=dlopen("libcam.so",2))go=(void(*)(int,bool))dlsym(l,"cam_serve"); for(int i=0;i<n;i++)close(fds[i]); if(go)go(s,S[1].W>0); break; } else if(m->type==D_VIBRATOR){ for(int i=0;i<n;i++)close(fds[i]); vib_serve(s); break; } else if(m->type==D_SENSOR){ for(int i=0;i<n;i++)close(fds[i]); sen_serve(s); break; } else if(m->type==D_WIFI){ for(int i=0;i<n;i++)close(fds[i]); wifi_serve(s); break; } else if(m->type==D_GPS){ for(int i=0;i<n;i++)close(fds[i]); gps_serve(s); break; } else if(m->type==D_VIDEO){ video(s,*m,n?fds[0]:-1); for(int i=0;i<n;i++)close(fds[i]); break; } else if(m->type==D_FREE)buf_drop(m->seq,0,true); else if(m->type==D_SHOW){ show(*z,*m,fds,n); continue; } else if(m->type==D_DISPLAY){ z=&S[m->n==1]; while(!z->W)usleep(20000); m->type=D_HELLO; m->w=z->W; m->h=z->H; m->hz=z->HZ; m->dpi=z->DPI; m->n=S[1].W?2:1; put(s,*m,D_HEAD,-1); quick(); cl.lock(); z->comp=s; cl.unlock(); LOG("display driver connected: screen %d, %dx%d %d Hz",(int)(z-S),z->W,z->H,z->HZ); } for(int i=0;i<n;i++)close(fds[i]); }
   cl.lock(); if(z->comp==s)z->comp=-1; cl.unlock(); sound_end(snd); close(s); delete m; return nullptr; }
 static void*door(void*p){ int l=(int)(long)p; for(;;){ int s=accept4(l,nullptr,nullptr,02000000); if(s<0){ usleep(10000); continue; } u32 who[3]={0,~0u,0},n=12; getsockopt(s,1,17,who,&n); long t; if(who[1]!=getuid()||pthread_create(&t,nullptr,serve,(void*)(long)s))close(s); } return nullptr; }
+#endif
 // the address: the one the runtime makes of MSHDISP (runtime/sys.cc, sun()), with the number of this run of HarmonyOS in it
 J int Java_moe_n4tsu_ash_Main_listen(void*,void*,long magic){ static int l=-1; static bool on; int old=l; l=socket(1,5|02000000,0); struct{ unsigned short fam; char p[108]; }a; memset(&a,0,sizeof a); a.fam=1; a.p[1]='m'; for(int i=0;i<8;i++)a.p[2+i]="0123456789abcdef"[(u64)magic>>(60-4*i)&15]; size_t k=strlen(MSHDISP); memcpy(a.p+10,MSHDISP,k); if(bind(l,&a,(u32)(2+10+k))||listen(l,64)){ int e=*__errno(); LOG("listen: %d",e); return e; } (void)old; long t; pthread_create(&t,nullptr,door,(void*)(long)l); if(!on){ on=true; pthread_create(&t,nullptr,beats,nullptr); } return 0; }
+#if PIXEL_GRAPHICS
+J int Java_moe_n4tsu_ash_Main_asleep(void*,void*){ return __atomic_load_n(&off,__ATOMIC_ACQUIRE); }
+#else
 J int Java_moe_n4tsu_ash_Main_asleep(void*,void*){ return off(); }
+#endif
 // waits until it changes
 J int Java_moe_n4tsu_ash_Main_brightness(void*,void*){ u64 o; read(LF,&o,8); return __atomic_load_n(&lit_n,__ATOMIC_ACQUIRE); }
 // HarmonyOS has ended: nobody will ask for its buffers again
+#if PIXEL_GRAPHICS
+J void Java_moe_n4tsu_ash_Main_forget(void*,void*){ VibMsg stop; memset(&stop,0,sizeof stop); stop.op=VIB_STOP; vib_push(stop); SenCmd rst={SEN_RESET,0,0,0}; sen_cmd_push(rst); GpsCmd grst={GPS_RESET,0}; gps_cmd_push(grst); wifi_reset(); let_go(__atomic_exchange_n(&slept,(Held*)nullptr,__ATOMIC_ACQ_REL)); sl.lock(); now_n=0; sl.unlock(); bl.lock(); int n=0; for(auto&h:bufs)for(Buf**p=&h;*p;){ Buf*b=*p; b->dead=true; if(b->pins>0){ p=&b->next; continue; } *p=b->next; nbuf--; n++; AHardwareBuffer_release(b->b); delete b; } u32 pinned=nbuf; bl.unlock(); __atomic_store_n(&off,0,__ATOMIC_RELEASE); lit(-1); __atomic_store_n(&frames,0,__ATOMIC_RELAXED); reset_latches(); LOG("%d buffers of the last run let go, %u still shown",n,pinned); }
+#else
 J void Java_moe_n4tsu_ash_Main_forget(void*,void*){ VibMsg stop; memset(&stop,0,sizeof stop); stop.op=VIB_STOP; vib_push(stop); SenCmd rst={SEN_RESET,0,0,0}; sen_cmd_push(rst); GpsCmd grst={GPS_RESET,0}; gps_cmd_push(grst); wifi_reset(); let_go(__atomic_exchange_n(&slept,(Held*)nullptr,__ATOMIC_ACQ_REL)); for(Scr&z:S){ z.sl.lock(); z.now_n=0; z.sl.unlock(); z.dark=0; } bl.lock(); int n=0; for(auto&h:bufs)for(Buf**p=&h;*p;){ Buf*b=*p; b->dead=true; if(b->pins>0){ p=&b->next; continue; } *p=b->next; nbuf--; n++; AHardwareBuffer_release(b->b); delete b; } bl.unlock(); lit(-1); frames=0; LOG("%d buffers of the last run let go, %u still shown",n,nbuf); }
+#endif
 J void Java_moe_n4tsu_ash_Main_senCatalog(void**env,void*,void*types,void*ranges,void*res,void*powers,void*minUs,void*maxUs,int count){
   if(count<0)count=0; if(count>SEN_MAX)count=SEN_MAX;
   int ty[SEN_MAX],mn[SEN_MAX],mx[SEN_MAX]; float rg[SEN_MAX],rs[SEN_MAX],pw[SEN_MAX];
@@ -239,6 +311,55 @@ J void Java_moe_n4tsu_ash_Main_gpsFix(void*,void*,int flags,int sats,double lat,
 J int Java_moe_n4tsu_ash_Main_vibNext(void**env,void*,void*out,int cap){ u32 cur=__atomic_load_n(&vib_seq,__ATOMIC_ACQUIRE); while(cur==vib_seen){ syscall(98,&vib_seq,128,cur,nullptr,nullptr,0); cur=__atomic_load_n(&vib_seq,__ATOMIC_ACQUIRE); } VibMsg q; vl.lock(); q=vib_last; vib_seen=__atomic_load_n(&vib_seq,__ATOMIC_ACQUIRE); vl.unlock(); u32 cnt=q.count>VIB_MAX_STEPS?VIB_MAX_STEPS:q.count; int len=5+(int)cnt*2; if(cap<len||!out)return 0; int b[5+VIB_MAX_STEPS*2]; b[0]=(int)q.op; b[1]=(int)q.duration; b[2]=q.amplitude; b[3]=q.effect; b[4]=(int)cnt; for(u32 i=0;i<cnt;i++){ b[5+i]=(int)q.durations[i]; b[5+cnt+i]=(int)q.amplitudes[i]; } ((void(*)(void*,void*,int,int,const int*))((void**)*env)[211])(env,out,0,len,b); return len; }
 J long Java_moe_n4tsu_ash_Main_hold(void*,void*,unsigned char asleep){ return (long)(asleep?__atomic_exchange_n(&slept,(Held*)nullptr,__ATOMIC_ACQ_REL):hold()); }
 J void Java_moe_n4tsu_ash_Main_shot(void**env,void*,long held,void*to,int w,int h){ Held*q=(Held*)held; size_t n=(size_t)w*(size_t)h*4; u32*o=(u32*)operator new(n); for(size_t i=0;i<n/4;i++)o[i]=0xff000000; paint(q,o,w,h); let_go(q); ((void(*)(void*,void*,int,int,const int*))((void**)*env)[211])(env,to,0,w*h,(const int*)o); operator delete(o); } // 211: SetIntArrayRegion
+#if PIXEL_GRAPHICS
+// For a copy that the GPU makes (Copy.kt). Layer i of what is held: its memory, 0 for a plain colour, -1 if there is none, -2 if it cannot be shown; to: place, part, size of the memory, flags, colour, alpha
+J long Java_moe_n4tsu_ash_Main_layer(void**env,void*,long held,int i,void*to){ Held*q=(Held*)held; if(i>=(int)q->n)return -1; DLayer&d=q->l[i]; AHBDesc a={}; Buf*b=d.flags&1?nullptr:buf_get(d.ino,0); if(d.dst[2]<=0||d.dst[3]<=0||(!(d.flags&1)&&!b))return -2; if(b)AHardwareBuffer_describe(b->b,&a);
+  int v[13]; memcpy(v,d.dst,16); memcpy(v+4,d.crop,16); v[8]=(int)a.w; v[9]=(int)a.h; v[10]=(int)d.flags; v[11]=(int)d.color; memcpy(v+12,&d.alpha,4); ((void(*)(void*,void*,int,int,const int*))((void**)*env)[211])(env,to,0,13,v); return b?(long)b->b:0; }
+// Lets go of it. 1: the panel still showed just that, so HarmonyOS has not drawn into its memory again
+J unsigned char Java_moe_n4tsu_ash_Main_drop(void*,void*,long held){ Held*q=(Held*)held; sl.lock(); bool same=now_n==q->n; for(u32 i=0;same&&i<q->n;i++)same=now_l[i].ino==q->l[i].ino; sl.unlock(); let_go(q); return same; }
+J long Java_moe_n4tsu_ash_Main_shown(void*,void*){ return (long)__atomic_load_n(&frames,__ATOMIC_RELAXED); }
+J void Java_moe_n4tsu_ash_Main_screen(void*,void*,int which,int w,int h,int hz,int dpi){ if(which)return; sl.lock(); if(!W){ H=h; HZ=hz; DPI=dpi; __atomic_store_n(&W,w,__ATOMIC_RELEASE); } sl.unlock(); LOG("screen %d: %dx%d, %d dots an inch",which,W,H,DPI); }
+J void Java_moe_n4tsu_ash_Main_unseen(void*,void*,bool on){ __atomic_store_n(&unseen,on,__ATOMIC_RELEASE); }
+J long Java_moe_n4tsu_ash_Main_frames(void*,void*){ return (long)__atomic_load_n(&frames,__ATOMIC_RELAXED); }
+// Count distinct Android latches for the Pixel monitor. Keep submission
+// counts for startup state and backends without transaction statistics.
+J long Java_moe_n4tsu_ash_Main_latched(void*,void*){
+  u64 n=__atomic_load_n(&latched,__ATOMIC_RELAXED);
+  return (long)(n?n:__atomic_load_n(&frames,__ATOMIC_RELAXED));
+}
+J long Java_moe_n4tsu_ash_Main_pulse(void*,void*){ return (long)__atomic_load_n(&pulse,__ATOMIC_RELAXED); }
+J long Java_moe_n4tsu_ash_Main_latchWindow(void*,void*){
+  timespec ts;
+  clock_gettime(1,&ts);
+  latchLock.lock();
+  auto s=latchWindow.sample((u64)ts.s*1000000000+ts.n);
+  const bool valid=latchWindow.count!=0;
+  latchLock.unlock();
+  return valid?(long)((u64)s.gapMs<<32|(u64)s.recent<<16|s.fps):-1L;
+}
+J void Java_moe_n4tsu_ash_Main_surface(void*env,void*,int which,void*surface,int w,int h,int hz,int dpi,int panelW,int panelH,int rotation){
+  sl.lock();
+  Win*n=(surface&&w>0&&h>0&&panelW>0&&panelH>0)?ANativeWindow_fromSurface(env,surface):nullptr;
+  if(n&&n==cur_win&&root){
+    ANativeWindow_release(n);
+    if(!__atomic_load_n(&W,__ATOMIC_ACQUIRE)){ H=panelH; HZ=hz; DPI=dpi; __atomic_store_n(&W,panelW,__ATOMIC_RELEASE); }
+    viewport.fit(W,H,w,h,rotation); __atomic_store_n(&pace,hz,__ATOMIC_RELEASE); __atomic_store_n(&visible,true,__ATOMIC_RELEASE); refit();
+    LOG("surface refit %dx%d %d Hz, panel %dx%d rotation %d",w,h,hz,W,H,rotation);
+    sl.unlock(); return;
+  }
+  __atomic_store_n(&visible,false,__ATOMIC_RELEASE); slot=0;
+  if(root){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_reparent(t,root,nullptr); ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); for(int i=0;i<D_MAXL;i++){ if(sc[i])ASurfaceControl_release(sc[i]); sc[i]=nullptr; if(onsc[i])buf_drop(onsc[i],1,false); onsc[i]=0; shown[i]=false; over[i]=0; } ASurfaceControl_release(root); root=nullptr; }
+  if(cur_win){ ANativeWindow_release(cur_win); cur_win=nullptr; }
+  if(n){
+    root=ASurfaceControl_createFromWindow(n,"msh"); if(root)for(auto&s:sc)s=ASurfaceControl_create(root,"msh layer");
+    if(root)cur_win=n; else ANativeWindow_release(n);
+    if(!__atomic_load_n(&W,__ATOMIC_ACQUIRE)){ H=panelH; HZ=hz; DPI=dpi; __atomic_store_n(&W,panelW,__ATOMIC_RELEASE); }
+    viewport.fit(W,H,w,h,rotation); __atomic_store_n(&pace,hz,__ATOMIC_RELEASE); __atomic_store_n(&visible,root!=nullptr,__ATOMIC_RELEASE); if(root)again();
+    LOG("surface %dx%d %d Hz, panel %dx%d rotation %d",w,h,hz,W,H,rotation);
+  }
+  sl.unlock();
+}
+#else
 J void Java_moe_n4tsu_ash_Main_unseen(void*,void*,bool on){ unseen=on; }
 // For a copy that the GPU makes (Copy.kt). Layer i of what is held: its memory, 0 for a plain colour, -1 if there is none, -2 if it cannot be shown; to: place, part, size of the memory, flags, colour, alpha
 J long Java_moe_n4tsu_ash_Main_layer(void**env,void*,long held,int i,void*to){ Held*q=(Held*)held; if(i>=(int)q->n)return -1; DLayer&d=q->l[i]; AHBDesc a={}; Buf*b=d.flags&1?nullptr:buf_get(d.ino,0); if(d.dst[2]<=0||d.dst[3]<=0||(!(d.flags&1)&&!b))return -2; if(b)AHardwareBuffer_describe(b->b,&a);
@@ -271,3 +392,4 @@ J void Java_moe_n4tsu_ash_Main_surface(void*env,void*,int which,void*surface,int
   }
   z.sl.unlock();
 }
+#endif

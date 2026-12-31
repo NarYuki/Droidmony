@@ -1,7 +1,7 @@
 #version 450
 // the picture made small: every new pixel is the mean of all the old ones it covers
 layout(local_size_x=8,local_size_y=8) in;
-layout(set=HPS_SET,binding=0) uniform sampler2D src; layout(set=HPS_SET,binding=1,rgba16f) uniform writeonly image2D dst;
+layout(set=HPS_SET,binding=0) uniform sampler2D src; layout(set=HPS_SET,binding=1,HPS_FMT) uniform writeonly image2D dst;
 layout(push_constant) uniform P { vec4 from; ivec2 size; ivec2 taps; vec2 sigma; vec2 look; vec4 mask; ivec2 at; int flip; } p;
 void main(){ ivec2 o=ivec2(gl_GlobalInvocationID.xy); if(any(greaterThanEqual(o,p.size)))return; vec2 cell=p.from.zw/vec2(p.size),px=1/vec2(textureSize(src,0)); vec4 s=vec4(0);
  // The common 8:1 reduction has sixteen independent bilinear samples.

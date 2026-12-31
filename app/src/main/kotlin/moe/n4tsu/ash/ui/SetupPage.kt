@@ -57,12 +57,13 @@ fun askWifi(h: Home?) = h?.ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifes
                 Text(t(R.string.free_and_open_source_note, Release.SOURCE.removePrefix("https://")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
         "phone" -> { val room = Firmware.room("phone").first; val much = l.free == 0L || l.free > room; Question(R.drawable.ic_phone_android, t(R.string.requirements), t(R.string.what_it_takes_to_run)) {
             Group {
-                line(R.drawable.ic_memory, l.t(R.string.chip), l.t(R.string.needs_adreno_or_mali, Limits.chip.ifEmpty { "—" })) { State(Limits.gpu) }
+                line(R.drawable.ic_memory, l.t(R.string.chip), l.t(if (Limits.pixelMali) R.string.pixel_mali else R.string.needs_adreno_or_mali, Limits.chip.ifEmpty { "—" })) { State(Limits.gpu) }
                 line(R.drawable.ic_settings, "Android", l.t(R.string.needs_12_or_newer, Build.VERSION.RELEASE)) { State(true) }
                 line(R.drawable.ic_terminal, l.t(R.string.kernel), l.t(R.string.needs_4_19_or_newer, Limits.kernel.substringBefore('-'))) { State(Limits.kernelGood) }
                 line(R.drawable.ic_memory, l.t(R.string.memory), l.t(R.string.needs_6_gb_or_more, if (ramGb > 0) "$ramGb GB" else "—")) { if (ramGood) State(true) else if (ramOk) Sign(R.drawable.ic_warning, null, tint = MaterialTheme.colorScheme.tertiary) else State(false) }
                 line(R.drawable.ic_storage, l.t(R.string.free_space), l.t(R.string.needs, Meter.size(l.free), Meter.size(room))) { State(much) }
             }
+            if (Limits.pixelMali) Notice(R.drawable.ic_warning, t(R.string.mali_experimental), true)
             if (!Limits.gpu) Notice(R.drawable.ic_error, t(R.string.only_adreno_and_mali_are_supported), true)
             if (!Limits.kernelGood) Notice(R.drawable.ic_error, t(R.string.linux_4_19_or_newer), true)
             if (!ramOk) Notice(R.drawable.ic_error, t(R.string.memory_too_low), true)
