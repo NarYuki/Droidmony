@@ -31,7 +31,7 @@ enum{ MAXPROC=1024 }; constexpr u64 BUFSZ=4ul<<20;
 #include "mnt.h"
 struct Arena{ u64 magic; Lock l; u32 ready; Node*mgr[3]; u32 mgruid[3];
   Slab<Thread> sth; Slab<Node> snode; Slab<Ref> sref; Slab<Txn> stxn; Slab<Buf> sbuf; Slab<Death> sdeath; Slab<Perm> sperm;
-  Node*nh[8192]; Ref*rh[16384]; Ref*rn[16384]; Perm*perm[1024]; Exec exec[4096]; u32 boot_pid,init_pid; Task task[8192]; u8 qos[65536]; i8 was[65536]; Net net; u32 gm_l; GMounts gm; Proc proc[MAXPROC]; bool pixel; };
+  Node*nh[8192]; Ref*rh[16384]; Ref*rn[16384]; Perm*perm[1024]; Exec exec[4096]; u32 boot_pid,init_pid; Task task[8192]; u8 qos[65536]; i8 was[65536]; Net net; u32 gm_l; GMounts gm; Proc proc[MAXPROC]; bool pixel, tensorG4; u64 pixelBootMs; };
 #define A ((Arena*)ARENA)
 constexpr u64 OFF_TH=16ul<<20,OFF_NODE=64ul<<20,OFF_REF=128ul<<20,OFF_TXN=256ul<<20,OFF_BUF=320ul<<20,OFF_DEATH=384ul<<20,OFF_PERM=448ul<<20,OFF_DATA=512ul<<20,ARENA_SIZE=OFF_DATA+MAXPROC*BUFSZ;
 static_assert(sizeof(Arena)<OFF_TH);

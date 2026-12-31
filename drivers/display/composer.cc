@@ -42,12 +42,32 @@ struct Ticket {
   int fd=-1;
   msh_gpu::FenceCopies copies;
 };
-static Ticket tickets[16];
+static constexpr u32 ticketCount=16; // Matches the Android DisplayTimeline window.
+static Ticket tickets[ticketCount];
 static bool canExport=false,checkedExport=false;
 static void stopDisplay(){
   present.disconnect();
   issued.disconnect();
   for(auto&t:tickets)if(t.fd>=0){ close(t.fd); t.fd=-1; }
+}
+// The send queue drains on sendmsg, well before Android releases a buffer.
+// Even after signalling its timeline, Android can send a new D_PENDING
+// before the release thread sends D_DONE for the old occupant of that slot.
+// Wait before sending D_SHOW. The reply reader must stay free to receive
+// D_DONE. Both waits drop M, so another Commit may take the slot first.
+static bool roomForFrame(){
+  for(;;){
+    if(strict&&present.disconnected())return false;
+    if(strict&&pipelined&&X.submits>=ticketCount){
+      const u64 last=X.submits;
+      if(!present.wait(M,last-ticketCount+1)){
+        stopDisplay(); pthread_cond_broadcast(&CV); return false;
+      }
+      if(last!=X.submits)continue;
+    }
+    if(qh-qt<16)return true;
+    pthread_cond_wait(&CV,&M);
+  }
 }
 static bool ticket(u64 seq,int &dst){
   dst=-1;
@@ -55,7 +75,7 @@ static bool ticket(u64 seq,int &dst){
   if(!pipelined)return present.wait(M,seq);
   if(!issued.wait(M,seq)||present.disconnected())return false;
   if(present.wait(M,seq,0))return true;
-  Ticket&t=tickets[seq&15];
+  Ticket&t=tickets[seq%ticketCount];
   if(t.seq!=seq||t.fd<0)return false;
   if(!checkedExport){
     canExport=msh_gpu::FenceCopies::supported(t.fd);
@@ -86,7 +106,7 @@ static void*answers(void*){
   while(d_recv(X.s,m,&fd)){
     if(m.type==D_PENDING&&pipelined){
       pthread_mutex_lock(&M);
-      Ticket&t=tickets[m.seq&15];
+      Ticket&t=tickets[m.seq%ticketCount];
       if(!m.seq||m.seq>X.submits||fd<0||(t.fd>=0&&!present.wait(M,t.seq,0))){
         stopDisplay();
       }else{
@@ -171,8 +191,7 @@ EXPORT int PrepareDisplayLayers(u32 dev,bool&flush){ DEV; Guard g; nstack=0; boo
 EXPORT int GetDisplayCompChange(u32 dev,Vec<u32>&ids,Vec<int>&types){ DEV; Guard g; u32 n=0; for(u32 i=1;i<=64;i++)n+=L[i].wanted_client; ids.resize(n); types.resize(n); n=0; for(u32 i=1;i<=64;i++)if(L[i].wanted_client){ ids.b[n]=i; types.b[n++]=CLIENT; } return OK; }
 EXPORT int Commit(u32 dev,int&fence){ DEV; fence=-1; pthread_mutex_lock(&M); Frame f={}; f.fence=-1; if(use_layer&&nstack){ for(u32 i=0;i<nstack;i++){ Layer&l=L[stack[i]]; PL&p=f.l[f.n]; if(!l.used)continue; p.nb=l.nb; p.dst[0]=l.dst.x; p.dst[1]=l.dst.y; p.dst[2]=l.dst.w; p.dst[3]=l.dst.h; p.crop[0]=l.crop.x; p.crop[1]=l.crop.y; p.crop[2]=l.crop.w?l.crop.w:(int)l.nb.w; p.crop[3]=l.crop.h?l.crop.h:(int)l.nb.h; p.alpha=l.alpha; p.blend=l.blend; p.flags=(l.type==7)|((u32)l.tr&3)<<2; p.color=l.color; f.over[f.n]=l.over; f.fences[f.n++]=l.fence; l.fence=-1; } if(f.n)f.nb=f.l[0].nb; else { pthread_mutex_unlock(&M); return OK; } }
   else if(use_layer&&shown&&L[shown].used&&L[shown].has){ f.nb=L[shown].nb; f.over[0]=L[shown].over; f.fence=L[shown].fence; L[shown].fence=-1; } else if(hasfb){ f.nb=fb; for(u32 i=1;i<=64;i++)if(L[i].used&&L[i].over>f.over[0])f.over[0]=L[i].over; f.fence=fbfence; fbfence=-1; } else { pthread_mutex_unlock(&M); return OK; }
-  while(qh-qt==16&&(!strict||!present.disconnected()))pthread_cond_wait(&CV,&M);
-  if(strict&&present.disconnected()){
+  if(!roomForFrame()){
     if(f.fence>=0)close(f.fence);
     for(u32 i=0;i<f.n;i++)if(f.fences[i]>=0)close(f.fences[i]);
     pthread_mutex_unlock(&M); return FAIL;

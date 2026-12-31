@@ -15,6 +15,9 @@ if [ "${PIXEL:-0}" = 1 ]; then
   if [ "$2" = phone ]; then
     cp "$O/pixel-devices/libhdi_sensor_impl.z.so" "$O/pixel-devices/vendorGnssAdapter.so" "$V/lib64/"
     mkdir -p "$V/etc/init"
+    mkdir -p "$X/root/system/etc/vulkan/implicit_layer.d" "$X/root/system/lib64"
+    cp drivers/vulkan/VkLayer_Droidmony_orientation.json "$X/root/system/etc/vulkan/implicit_layer.d/"
+    cp build/libmsh_orientation.so "$X/root/system/lib64/"
     cp overlay/empty.cfg "$V/etc/init/msh.devices.cfg"
   fi
 else

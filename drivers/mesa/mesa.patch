@@ -1212,7 +1212,38 @@
  #include "util/timespec.h"
  #include "zink_context.h"
  #include "zink_descriptors.h"
-@@ -979,6 +980,10 @@
+@@ -671,6 +672,21 @@
+ /* most waits or signals a flush can have and still be merged into one VkSubmitInfo */
+ #define ZINK_MAX_MERGED_SEMAPHORES 16
+
++/* The OHOS build carries explicit fences and does not import a
++ * dma-buf sync file via libdrm. Do not signal and recycle a binary
++ * semaphore whose payload nobody will consume. Keep queue ownership
++ * barriers independent of implicit synchronization.
++ */
++static bool
++zink_needs_dmabuf_sync(const struct zink_resource *res)
++{
++#if defined(MSH_OHOS) && !(defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD))
++   return false;
++#else
++   return res->obj->exportable_dmabuf;
++#endif
++}
++
+ static void
+ submit_queue(void *data, void *gdata, int thread_index)
+ {
+@@ -926,7 +942,7 @@
+       /* Add the batch's fence as a write fence if the batch wrote the image,
+        * otherwise as a read fence, which only later writers wait for.
+        */
+-      if (res->obj->exportable_dmabuf) {
++      if (zink_needs_dmabuf_sync(res)) {
+          bool write = entry->data != NULL;
+          for (; res; res = zink_resource(res->base.b.next))
+             zink_screen_import_dmabuf_semaphore(screen, res, sem[i++], write);
+@@ -979,6 +995,10 @@
  zink_end_batch(struct zink_context *ctx)
  {
     MESA_TRACE_FUNC();
@@ -1223,7 +1254,25 @@
     if (!ctx->queries_disabled)
        zink_suspend_queries(ctx);
  
-@@ -1347,6 +1352,10 @@
+@@ -1020,7 +1040,7 @@
+     */
+    hash_table_foreach(&bs->exports, entry) {
+       struct zink_resource *res = (void*)entry->key;
+-      if (!res->obj->exportable_dmabuf)
++      if (!zink_needs_dmabuf_sync(res))
+          continue;
+       bool write = entry->data != NULL;
+       for (struct zink_resource *r = res; r; r = zink_resource(r->base.b.next)) {
+@@ -1079,7 +1099,7 @@
+             zink_context_add_barrier(ctx, i, res);
+       }
+
+-      if (res->obj->exportable_dmabuf) {
++      if (zink_needs_dmabuf_sync(res)) {
+          for (; res; res = zink_resource(res->base.b.next)) {
+             VkSemaphore sem = zink_create_exportable_semaphore(screen);
+             if (sem) {
+@@ -1347,6 +1367,10 @@
     if (zink_batch_submit_count_diff(u->submit_count, submit_count) > 1)
        return true;
     if (zink_batch_usage_is_unflushed(u)) {
@@ -1327,7 +1376,53 @@
     NIR_PASS(_, nir, fix_vertex_input_locations);
 --- a/src/gallium/drivers/zink/zink_context.c
 +++ b/src/gallium/drivers/zink/zink_context.c
-@@ -194,6 +194,13 @@
+@@ -111,6 +111,45 @@
+ image_handle_residency(struct zink_context *ctx, struct zink_bindless_descriptor *bd, unsigned paccess, bool resident);
+
+ static void
++zink_recycle_context_batches(struct zink_context *ctx, struct zink_screen *screen)
++{
++   /* After a failed flush, ctx->bs can still name the last submitted
++    * batch. Appending it a second time links the free list to itself.
++    * Clear each batch once before publishing the complete chain.
++    */
++   struct zink_batch_state *current = ctx->bs;
++   struct zink_batch_state *head = NULL, *tail = NULL;
++   struct zink_batch_state *lists[] = { ctx->batch_states, ctx->free_batch_states };
++   for (unsigned i = 0; i < ARRAY_SIZE(lists); i++) {
++      struct zink_batch_state *bs = lists[i];
++      while (bs) {
++         struct zink_batch_state *next = bs->next;
++         if (bs == current)
++            current = NULL;
++         zink_clear_batch_state(ctx, bs);
++         bs->ctx = NULL;
++         zink_batch_state_append(&head, &tail, bs);
++         bs = next;
++      }
++   }
++   if (current) {
++      zink_clear_batch_state(ctx, current);
++      current->ctx = NULL;
++      zink_batch_state_append(&head, &tail, current);
++   }
++   if (!head)
++      return;
++
++   simple_mtx_lock(&screen->free_batch_states_lock);
++   if (screen->last_free_batch_state)
++      screen->last_free_batch_state->next = head;
++   else
++      screen->free_batch_states = head;
++   screen->last_free_batch_state = tail;
++   simple_mtx_unlock(&screen->free_batch_states_lock);
++}
++
++static void
+ zink_context_destroy(struct pipe_context *pctx)
+ {
+    struct zink_context *ctx = zink_context(pctx);
+@@ -194,6 +233,13 @@
        util_blitter_destroy(ctx->blitter);
  
     pipe_resource_reference(&ctx->dummy_xfb_buffer, NULL);
@@ -1341,7 +1436,71 @@
     zink_resource_reference(&ctx->swapchain, NULL);
  
     zink_descriptors_deinit_bindless(ctx);
-@@ -717,6 +724,30 @@
+@@ -202,62 +248,7 @@
+    if (pctx->clientptr_uploader)
+       u_upload_destroy(pctx->clientptr_uploader);
+    u_upload_destroy(pctx->const_uploader);
+-   struct zink_batch_state *bs = ctx->batch_states;
+-   while (bs) {
+-      struct zink_batch_state *bs_next = bs->next;
+-      zink_clear_batch_state(ctx, bs);
+-      bs->ctx = NULL;
+-      /* restore link as we insert them into the screens free_batch_states
+-       * list below
+-       */
+-      bs->next = bs_next;
+-      bs = bs_next;
+-   }
+-   bs = ctx->free_batch_states;
+-   while (bs) {
+-      struct zink_batch_state *bs_next = bs->next;
+-      zink_clear_batch_state(ctx, bs);
+-      bs->ctx = NULL;
+-      /* restore link as we insert them into the screens free_batch_states
+-       * list below
+-       */
+-      bs->next = bs_next;
+-      bs = bs_next;
+-   }
+-   simple_mtx_lock(&screen->free_batch_states_lock);
+-   if (ctx->batch_states) {
+-      if (screen->free_batch_states)
+-         screen->last_free_batch_state->next = ctx->batch_states;
+-      else {
+-         screen->free_batch_states = ctx->batch_states;
+-         screen->last_free_batch_state = screen->free_batch_states;
+-      }
+-   }
+-   while (screen->last_free_batch_state && screen->last_free_batch_state->next)
+-      screen->last_free_batch_state = screen->last_free_batch_state->next;
+-   if (ctx->free_batch_states) {
+-      if (screen->free_batch_states)
+-         screen->last_free_batch_state->next = ctx->free_batch_states;
+-      else {
+-         screen->free_batch_states = ctx->free_batch_states;
+-         screen->last_free_batch_state = ctx->last_free_batch_state;
+-      }
+-   }
+-   while (screen->last_free_batch_state && screen->last_free_batch_state->next)
+-      screen->last_free_batch_state = screen->last_free_batch_state->next;
+-   if (ctx->bs) {
+-      zink_clear_batch_state(ctx, ctx->bs);
+-      ctx->bs->ctx = NULL;
+-      if (screen->free_batch_states)
+-         screen->last_free_batch_state->next = ctx->bs;
+-      else {
+-         screen->free_batch_states = ctx->bs;
+-         screen->last_free_batch_state = screen->free_batch_states;
+-      }
+-   }
+-   while (screen->last_free_batch_state && screen->last_free_batch_state->next)
+-      screen->last_free_batch_state = screen->last_free_batch_state->next;
+-   simple_mtx_unlock(&screen->free_batch_states_lock);
++   zink_recycle_context_batches(ctx, screen);
+
+    for (unsigned i = 0; i < 2; i++) {
+       if (zink_descriptor_mode == ZINK_DESCRIPTOR_MODE_DB)
+@@ -717,6 +708,30 @@
     return VK_NULL_HANDLE;
  }
  
@@ -1372,7 +1531,7 @@
  ALWAYS_INLINE static struct zink_resource *
  update_descriptor_state_ubo_db(struct zink_context *ctx, mesa_shader_stage shader, unsigned slot, struct zink_resource *res)
  {
-@@ -756,7 +787,8 @@
+@@ -756,7 +771,8 @@
        }
  #endif
     } else {
@@ -1382,7 +1541,7 @@
        ctx->di.t.ubos[shader][slot].range = VK_WHOLE_SIZE;
     }
     return res;
-@@ -785,7 +817,8 @@
+@@ -785,7 +801,8 @@
        ctx->di.t.ssbos[shader][slot].buffer = res->obj->buffer;
        ctx->di.t.ssbos[shader][slot].range = ctx->ssbos[shader][slot].buffer_size;
     } else {
@@ -1392,7 +1551,7 @@
        ctx->di.t.ssbos[shader][slot].range = VK_WHOLE_SIZE;
     }
     return res;
-@@ -832,13 +865,15 @@
+@@ -832,13 +849,15 @@
           }
        }
     } else {
@@ -1411,7 +1570,7 @@
        }
     }
     return res;
-@@ -875,11 +910,15 @@
+@@ -875,11 +894,15 @@
        }
     } else {
        memset(&ctx->di.images[shader][slot], 0, sizeof(ctx->di.images[shader][slot]));
@@ -1428,7 +1587,7 @@
        }
     }
     return res;
-@@ -923,7 +962,7 @@
+@@ -923,7 +946,7 @@
                 ctx->di.textures[shader][start_slot + i].sampler = state->sampler_clamped;
           }
        } else {
@@ -1437,7 +1596,7 @@
        }
     }
     ctx->di.num_samplers[shader] = start_slot + num_samplers;
-@@ -1654,7 +1693,7 @@
+@@ -1654,7 +1677,7 @@
           buffers[i] = res->obj->buffer;
           buffer_offsets[i] = vb->buffer_offset;
        } else {
@@ -1446,7 +1605,7 @@
           buffer_offsets[i] = 0;
        }
     }
-@@ -1839,6 +1878,7 @@
+@@ -1839,6 +1862,7 @@
           u_upload_data_ref(ctx->base.const_uploader, 0, cb->buffer_size,
                         screen->info.props.limits.minUniformBufferOffsetAlignment,
                         cb->user_buffer, &offset, &buffer);
@@ -1454,7 +1613,7 @@
        }
        struct zink_resource *new_res = zink_resource(buffer);
        update |= ctx->ubos[shader][index].buffer_offset != offset ||
-@@ -3177,7 +3217,7 @@
+@@ -3177,7 +3201,7 @@
           return false;
        zink_batch_no_rp(ctx);
        ctx->di.fbfetch.imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -1463,7 +1622,7 @@
        ctx->invalidate_descriptor_state(ctx, MESA_SHADER_FRAGMENT, ZINK_DESCRIPTOR_TYPE_UBO, 0, 1);
        ctx->dynamic_fb.flags[0].flags &= ~VK_RENDERING_ATTACHMENT_INPUT_ATTACHMENT_FEEDBACK_BIT_KHR;
        return true;
-@@ -3198,7 +3238,7 @@
+@@ -3198,7 +3222,7 @@
           zink_set_fs_base_key(ctx)->fbfetch_ms = fbfetch_ms;
        ctx->dynamic_fb.flags[0].flags |= VK_RENDERING_ATTACHMENT_INPUT_ATTACHMENT_FEEDBACK_BIT_KHR;
     } else {
@@ -1472,7 +1631,24 @@
        ctx->dynamic_fb.flags[0].flags &= ~VK_RENDERING_ATTACHMENT_INPUT_ATTACHMENT_FEEDBACK_BIT_KHR;
     }
     bool ret = false;
-@@ -5165,6 +5205,29 @@
+@@ -3619,6 +3643,16 @@
+          } else {
+             ctx->dynamic_fb.attachments[i].imageLayout = res->layout;
+             ctx->dynamic_fb.attachments[i].resolveMode = VK_RESOLVE_MODE_NONE;
++#ifdef MSH_OHOS
++            /* MSRTSS resolves back into the same single-sampled image.
++             * STORE needs a mode even though there is no resolve view
++             * (VkRenderingAttachmentInfo-None-12256). */
++            if (ctx->transient_msrtss && has_msrtss && res->base.b.nr_samples <= 1 &&
++                ctx->dynamic_fb.attachments[i].storeOp == VK_ATTACHMENT_STORE_OP_STORE)
++               ctx->dynamic_fb.attachments[i].resolveMode =
++                  util_format_is_pure_integer(ctx->fb_state.cbufs[i].format) ?
++                  VK_RESOLVE_MODE_SAMPLE_ZERO_BIT : VK_RESOLVE_MODE_AVERAGE_BIT;
++#endif
+             ctx->dynamic_fb.attachments[i].resolveImageView = VK_NULL_HANDLE;
+             ctx->dynamic_fb.attachments[i].resolveImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+          }
+@@ -5165,6 +5199,29 @@
  {
     struct zink_context *ctx = zink_context(pctx);
  
@@ -1502,7 +1678,7 @@
     /* always set counter_buffer_valid=false on unbind:
      * - on resume (indicated by offset==-1), set counter_buffer_valid=true
      * - otherwise the counter buffer is invalidated
-@@ -6247,9 +6310,7 @@
+@@ -6247,9 +6304,7 @@
     ctx->gfx_pipeline_state.dyn_state2.vertices_per_patch = 1;
     ctx->gfx_pipeline_state.uses_dynamic_stride = screen->info.have_EXT_extended_dynamic_state ||
                                                   screen->info.have_EXT_vertex_input_dynamic_state;
@@ -1512,7 +1688,7 @@
     ctx->compute_pipeline_state.dirty = true;
     ctx->rp_changed = true;
     zink_mark_atom_dirty(ctx, ZINK_ATOM_SAMPLE_MASK);
-@@ -6436,6 +6497,15 @@
+@@ -6436,6 +6491,15 @@
           PIPE_BIND_STREAM_OUTPUT, PIPE_USAGE_IMMUTABLE, sizeof(data));
        if (!ctx->dummy_xfb_buffer)
           goto fail;
@@ -1528,11 +1704,10 @@
     }
     if (!is_copy_only) {
        if (!zink_descriptors_init(ctx))
-@@ -6499,6 +6569,32 @@
-          VKCTX(CmdSetPatchControlPointsEXT)(ctx->bs->cmdbuf, 1);
+@@ -6500,6 +6564,32 @@
           VKCTX(CmdSetPatchControlPointsEXT)(ctx->bs->reordered_cmdbuf, 1);
        }
-+   }
+    }
 +   if (!is_copy_only && !screen->info.rb2_feats.nullDescriptor) {
 +      const struct pipe_resource tt = {
 +         .target = PIPE_TEXTURE_2D, .format = PIPE_FORMAT_R8G8B8A8_UNORM, .width0 = 1, .height0 = 1, .depth0 = 1, .array_size = 1,
@@ -1558,9 +1733,10 @@
 +      if (!zink_sampler_view(ctx->null_view)->image_view)
 +         goto fail;
 +      ctx->di.fbfetch.imageView = null_image(ctx);
-    }
++   }
     if (!is_copy_only) {
        for (unsigned i = 0; i < MESA_SHADER_MESH_STAGES; i++) {
+          /* need to update these based on screen config for null descriptors */
 --- a/src/gallium/drivers/zink/zink_draw.cpp
 +++ b/src/gallium/drivers/zink/zink_draw.cpp
 @@ -191,6 +191,31 @@
@@ -1656,7 +1832,7 @@
     default:
        UNREACHABLE("unsupported!");
     }
-@@ -248,6 +260,13 @@
+@@ -248,12 +260,37 @@
        break;
     }
  #endif
@@ -1670,7 +1846,41 @@
     default:
        UNREACHABLE("unsupported!");
     }
-@@ -320,7 +339,18 @@
+    return he;
+ }
+
++#ifdef MSH_OHOS
++/* HarmonyOS may release native images as soon as the window is replaced
++ * or destroyed. Its last write can still be in flight after present.
++ * Wait only on retirement, never on a normal frame.
++ */
++static VkResult
++kopper_finish_ohos_window(struct zink_screen *screen, struct kopper_displaytarget *cdt)
++{
++   if (cdt->type != KOPPER_OHOS || !cdt->swapchain || screen->device_lost)
++      return VK_SUCCESS;
++   simple_mtx_lock(screen->queue_lock);
++   VkResult result = VKSCR(QueueWaitIdle)(screen->queue);
++   simple_mtx_unlock(screen->queue_lock);
++   zink_screen_handle_vkresult(screen, result);
++   return result;
++}
++#endif
++
+ void
+ zink_kopper_deinit_displaytarget(struct zink_screen *screen, struct kopper_displaytarget *cdt)
+ {
+@@ -266,6 +303,9 @@
+    cdt = he->data;
+    _mesa_hash_table_remove(&screen->dts, he);
+    simple_mtx_unlock(&screen->dt_lock);
++#ifdef MSH_OHOS
++   kopper_finish_ohos_window(screen, cdt);
++#endif
+    struct kopper_swapchain *cswap = cdt->swapchain;
+    cdt->swapchain = NULL;
+    destroy_swapchain(screen, cswap);
+@@ -320,7 +360,18 @@
     }
     cswap->scci.presentMode = cdt->present_mode;
     cswap->scci.minImageCount = cdt->caps.minImageCount;
@@ -1690,7 +1900,7 @@
     if (cdt->formats[1])
        cswap->scci.pNext = &cdt->format_list;
  
-@@ -328,6 +358,7 @@
+@@ -328,6 +379,7 @@
     switch (cdt->type) {
     case KOPPER_X11:
     case KOPPER_WIN32:
@@ -1698,7 +1908,19 @@
        /* With Xcb, minImageExtent, maxImageExtent, and currentExtent must always equal the window size.
         * ...
         * Due to above restrictions, it is only possible to create a new swapchain on this
-@@ -465,6 +496,7 @@
+@@ -425,6 +477,11 @@
+       return error;
+    if (cdt->async)
+       util_queue_fence_wait(&cdt->swapchain->present_fence);
++#ifdef MSH_OHOS
++   error = kopper_finish_ohos_window(screen, cdt);
++   if (error != VK_SUCCESS)
++      return error;
++#endif
+    struct kopper_swapchain *cswap = kopper_CreateSwapchain(screen, cdt, w, h, &error);
+    if (!cswap)
+       return error;
+@@ -465,6 +522,7 @@
              break;
           case KOPPER_WAYLAND:
           case KOPPER_WIN32:
@@ -1706,7 +1928,7 @@
              _mesa_hash_table_init(&screen->dts, screen, _mesa_hash_pointer, _mesa_key_pointer_equal);
              break;
           default:
-@@ -537,6 +569,13 @@
+@@ -537,6 +595,13 @@
        break;
     }
  #endif
@@ -1720,7 +1942,7 @@
     default:
        UNREACHABLE("unsupported!");
     }
-@@ -826,6 +865,9 @@
+@@ -826,6 +891,9 @@
  
     simple_mtx_lock(screen->queue_lock);
     if (screen->driver_workarounds.implicit_sync && cdt->type != KOPPER_WIN32 &&
@@ -1730,6 +1952,43 @@
         (cdt->type != KOPPER_X11 || !screen->driver_workarounds.implicit_sync_not_x11)) {
        if (!screen->fence) {
           VkFenceCreateInfo fci = {0};
+@@ -1305,11 +1373,15 @@
+ {
+    struct zink_resource *res = zink_resource(pres);
+    struct zink_screen *screen = zink_screen(pctx->screen);
+-   assert(res->obj->dt);
++   /* A recreated OHOS surface can still have its old front texture.
++    * Finish queued resource changes before checking the target. Kopper
++    * has already saved the interval for the next drawable allocation.
++    */
++   zink_tc_context_unwrap(pctx);
+    struct kopper_displaytarget *cdt = res->obj->dt;
++   if (!cdt || cdt->is_kill || !cdt->swapchain)
++      return;
+    VkPresentModeKHR old_present_mode = cdt->present_mode;
+-
+-   zink_tc_context_unwrap(pctx);
+    zink_kopper_sync_idx(res);
+
+    zink_kopper_set_present_mode_for_interval(cdt, interval);
+@@ -1331,12 +1403,14 @@
+ int
+ zink_kopper_query_buffer_age(struct pipe_context *pctx, struct pipe_resource *pres)
+ {
++   if (!pres)
++      return 0;
+    struct zink_context *ctx = zink_context(pctx);
+    struct zink_resource *res = zink_resource(pres);
+-   assert(res->obj->dt);
+-   struct kopper_displaytarget *cdt = res->obj->dt;
+-
+    ctx = zink_tc_context_unwrap(pctx);
++   struct kopper_displaytarget *cdt = res->obj->dt;
++   if (!cdt || cdt->is_kill || !cdt->swapchain)
++      return 0;
+
+    /* Returning 0 here isn't ideal (yes, the buffer is undefined, because you
+     * lost it) but threading the error up is more hassle than it's worth.
 --- a/src/gallium/drivers/zink/zink_kopper.h
 +++ b/src/gallium/drivers/zink/zink_kopper.h
 @@ -76,7 +76,8 @@
@@ -1979,7 +2238,7 @@
              caps->max_shader_buffers = 0;
           break;
        case MESA_SHADER_FRAGMENT:
-@@ -730,6 +732,14 @@
+@@ -733,6 +735,14 @@
     struct pipe_caps *caps = (struct pipe_caps *)&screen->base.caps;
  
     u_init_pipe_screen_caps(&screen->base, screen->is_cpu ? 0 : 1);
@@ -2017,7 +2276,7 @@
        screen->info.have_KHR_external_memory_fd &&
        screen->info.have_EXT_external_memory_dma_buf &&
        screen->info.have_EXT_queue_family_foreign
-@@ -2688,6 +2700,20 @@
+@@ -2691,6 +2703,20 @@
  
     if (zink_screen_check_last_finished(screen, batch_id))
        return true;
@@ -2038,7 +2297,7 @@
  
     wi.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
     wi.semaphoreCount = 1;
-@@ -2701,6 +2727,12 @@
+@@ -2704,6 +2730,12 @@
  
     if (success)
        zink_screen_update_last_finished(screen, batch_id);
@@ -2051,7 +2310,18 @@
  
     return success;
  }
-@@ -3892,7 +3924,11 @@
+@@ -3450,6 +3482,10 @@
+    case VK_DRIVER_ID_MESA_NVK:
+    case VK_DRIVER_ID_NVIDIA_PROPRIETARY:
+    case VK_DRIVER_ID_MESA_TURNIP:
++#ifdef MSH_OHOS
++   /* Shared compositor images can be both sampled and rendered to. */
++   case VK_DRIVER_ID_ARM_PROPRIETARY:
++#endif
+    case VK_DRIVER_ID_QUALCOMM_PROPRIETARY:
+       screen->driver_workarounds.general_layout = true;
+       break;
+@@ -3892,7 +3928,11 @@
        goto fail;
     }
  
@@ -2064,7 +2334,7 @@
        mesa_loge("Zink requires the nullDescriptor feature of KHR/EXT robustness2.");
        goto fail;
     }
-@@ -3984,6 +4020,9 @@
+@@ -3984,6 +4024,9 @@
  
     check_hic_shader_read(screen);
  
@@ -2253,6 +2523,26 @@
           if (ctx->DrawBuffer->_BlendForceAlphaToOneDraw & (1 << i)) {
              struct pipe_rt_blend_state *rt = &blend->rt[i];
              rt->rgb_src_factor = fix_xrgb_alpha(rt->rgb_src_factor);
+--- a/src/mesa/state_tracker/st_extensions.c
++++ b/src/mesa/state_tracker/st_extensions.c
+@@ -1917,7 +1917,16 @@
+     */
+    if (extensions->OES_EGL_image_external &&
+        (GLSLVersion >= 330 || ESSLVersion >= 300) &&
+-       (screen->is_format_supported(screen, PIPE_FORMAT_NV12, PIPE_TEXTURE_2D,
++       (
++#ifdef MSH_OHOS
++        /* OHOS imports NV12 as two texture views. The existing Y2Y lowering
++         * samples Y and UV separately without performing a matrix conversion. */
++        (screen->is_format_supported(screen, PIPE_FORMAT_R8_UNORM, PIPE_TEXTURE_2D,
++                                     0, 0, PIPE_BIND_SAMPLER_VIEW) &&
++         screen->is_format_supported(screen, PIPE_FORMAT_R8G8_UNORM, PIPE_TEXTURE_2D,
++                                     0, 0, PIPE_BIND_SAMPLER_VIEW)) ||
++#endif
++        screen->is_format_supported(screen, PIPE_FORMAT_NV12, PIPE_TEXTURE_2D,
+                                     0, 0,
+                                     PIPE_BIND_RENDER_TARGET | PIPE_BIND_SAMPLER_VIEW) ||
+         screen->is_format_supported(screen, PIPE_FORMAT_R8_G8B8_420_UNORM, PIPE_TEXTURE_2D,
 --- a/src/util/compress.c
 +++ b/src/util/compress.c
 @@ -21,7 +21,37 @@

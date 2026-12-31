@@ -131,8 +131,18 @@ struct PendingCalls {
     // Fast, non-blocking CPU-side host calls that can safely piggyback
     // updates.bytes while holding updates.lock across submit() (zero cross-thread
     // race, zero extra IPC round trip). Excludes GPU-blocking calls.
-    static bool piggyback(Op op){
+    template<class T> static bool piggyback(Op op,const T& a){
+        // The renderer alternates descriptor writes with very small
+        // allocations and binds. Keep the VkResult-producing operation
+        // last, and include its arrays in the 4 KiB tail allowance.
+        if constexpr(__is_same(T,AAllocateDescriptorSets))
+            return a.pAllocateInfo&&!a.pAllocateInfo->pNext&&
+                a.pAllocateInfo->descriptorSetCount<=64;
+        if constexpr(__is_same(T,AFreeDescriptorSets))
+            return a.descriptorSetCount<=64;
         switch(op){
+            case OP_BindBufferMemory:
+            case OP_BindImageMemory:
             case OP_EndCommandBuffer:
             case OP_CreateImageView:
             case OP_CreateFramebuffer:
@@ -392,7 +402,7 @@ template<class T> static int64_t sendRaw(Wire*w,Op op,T& args,bool batch){
     size_t reserve=(op==OP_EndCommandBuffer&&queue)?queue->used:0;
     PendingHold hold;
     if(!streamBuf&&!delay&&!PendingCalls::independent(op)){
-        if(PendingCalls::piggyback(op)&&__atomic_load_n(&updates.pending,__ATOMIC_ACQUIRE)){
+        if(__atomic_load_n(&updates.pending,__ATOMIC_ACQUIRE)&&PendingCalls::piggyback(op,args)){
             pthread_mutex_lock(&updates.lock);
             hold.locked=true;
             auto n=__atomic_load_n(&updates.pending,__ATOMIC_RELAXED);

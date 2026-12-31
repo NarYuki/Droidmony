@@ -1,0 +1,14 @@
+{
+  "file_format_version": "1.0.0",
+  "layer": {
+    "name": "VK_LAYER_Droidmony_orientation",
+    "type": "GLOBAL",
+    "library_path": "libmsh_orientation.so",
+    "api_version": "1.3.231",
+    "implementation_version": "1",
+    "description": "Pixel OHOS surface orientation",
+    "disable_environment": {
+      "MSH_DISABLE_ORIENTATION_LAYER": "1"
+    }
+  }
+}

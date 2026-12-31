@@ -43,10 +43,15 @@ final class PixelPanel {
         return Math.max(0, Math.min(output - 1, i));
     }
 
-    static String parameters(String engine, boolean blur, String custom) {
+    static String parameters(String engine, boolean blur, String custom, boolean androidGpu) {
         // Leave the guest's original firmware files intact. User-defined
         // parameters at the end of msh.para take precedence over our defaults.
         StringBuilder defaults = new StringBuilder();
+        // The Android display bridge scans out RGB buffers. Let Rosen blend
+        // YUV with the UI on the GPU before commit. Offering an overlay and
+        // handing it back to the client during PrepareDisplayLayers can
+        // leave all of the player's output buffers waiting for release.
+        if (androidGpu) defaults.append("persist.rosen.hardwarecomposer.enabled=0\n");
         // DDGR's partial rendering depends on a vendor-specific extension
         // to retain tiles between disconnected damage rectangles. Force a
         // complete redraw on changed frames, including the last idle frame.

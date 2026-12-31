@@ -180,7 +180,29 @@ static void rangeAndBatchChecks(const Sample& sample){
     assert(visits[0]==70&&visits[1]==70);
     munmap(shared,wireBytes);munmap(priv,capacity);close(fds[0]);close(fds[1]);
 }
+static void importedImageLayouts() {
+    Wire w{};
+    VkImageMemoryBarrier acquire{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    acquire.oldLayout=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    acquire.newLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    walk(w,acquire,false);
+    assert(w.ok && acquire.oldLayout==VK_IMAGE_LAYOUT_GENERAL);
+    assert(acquire.newLayout==VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    VkImageMemoryBarrier2 release{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+    release.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    release.newLayout=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    walk(w,release,false);
+    assert(w.ok && release.newLayout==VK_IMAGE_LAYOUT_GENERAL);
+    assert(release.oldLayout==VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkAttachmentDescription attachment{};
+    attachment.initialLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+    attachment.finalLayout=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    walk(w,attachment,false);
+    assert(w.ok && attachment.finalLayout==VK_IMAGE_LAYOUT_GENERAL);
+    assert(attachment.initialLayout==VK_IMAGE_LAYOUT_UNDEFINED);
+}
 int main(int argc,char**){
+    importedImageLayouts();
     nestedResults();
     Sample sample;
     rangeAndBatchChecks(sample);

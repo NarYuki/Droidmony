@@ -23,13 +23,19 @@ public final class PixelPanelTest {
             expect(last == q.width - 1);
         }
         String custom = "persist.sys.graphic.GpuApitype=2\nother=123";
-        String merged = PixelPanel.parameters("skia", false, custom);
+        String merged = PixelPanel.parameters("skia", false, custom, true);
         expect(merged.endsWith(custom) && !merged.contains("GpuApitype=1"));
-        String full = PixelPanel.parameters("ddgr", true, custom);
+        String full = PixelPanel.parameters("ddgr", true, custom, true);
         expect(full.endsWith(custom) && full.contains("rosen.uni.partialrender.enabled=0\n"));
         expect(!full.contains("blurEnabled=0"));
         String user = "rosen.uni.partialrender.enabled=2\n";
-        expect(!PixelPanel.parameters("ddgr", true, user).contains("uni.partialrender.enabled=0"));
+        expect(!PixelPanel.parameters("ddgr", true, user, true).contains("uni.partialrender.enabled=0"));
+        String hwc = "persist.rosen.hardwarecomposer.enabled";
+        expect(full.contains(hwc + "=0\n") && merged.contains(hwc + "=0\n"));
+        expect(!PixelPanel.parameters("ddgr", true, "", false).contains(hwc));
+        String explicit = " " + hwc + " =1\n";
+        String override = PixelPanel.parameters("ddgr", true, explicit, true);
+        expect(override.endsWith(explicit) && !override.contains(hwc + "=0"));
         System.out.println("Panel mode, density switch, touch bounds and parameter overrides OK");
     }
 }

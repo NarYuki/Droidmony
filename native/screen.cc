@@ -2,6 +2,7 @@
 // is copied between render_service and the screen. Built without the NDK: the few functions of the public libraries are declared here.
 #include "disp.h"
 #include "cadence.h"
+#include "latch_window.h"
 #include "rotation.h"
 #include "vib.h"
 #include "sen.h"
@@ -53,19 +54,23 @@ struct Flight{ DTimeline*timeline; u64 seq,epoch; bool strict; int n; struct{ SC
 // Count distinct Android latches. A repeated latch time means multiple
 // transactions were picked up together. Keep gaps, including idle intervals.
 static u64 latched;
+static Lk latchLock;
+static LatchWindow latchWindow;
 static void measure_latch(Stats*st,u64 epoch){
-  static Lk lock;
-  static u64 session,last;
   i64_ time=ASurfaceTransactionStats_getLatchTime(st);
   if(time<=0)return;
-  u64 now=(u64)time;
-  lock.lock();
-  if(epoch>session||(epoch==session&&now>last)){
+  latchLock.lock();
+  if(latchWindow.add(epoch,(u64)time))
     __atomic_add_fetch(&latched,1,__ATOMIC_RELAXED);
-    session=epoch;
-    last=now;
-  }
-  lock.unlock();
+  latchLock.unlock();
+}
+static void reset_latches(){
+  cl.lock();
+  latchLock.lock();
+  latchWindow.reset(display_epoch+1);
+  __atomic_store_n(&latched,0,__ATOMIC_RELAXED);
+  latchLock.unlock();
+  cl.unlock();
 }
 #if PIXEL_PRESENT_TRACE
 extern "C" void pixel_present_trace(void*,u64,u64);
@@ -454,7 +459,13 @@ static void*serve(void*p){ DTimeline*timeline=nullptr; u64 epoch=0; bool strict=
     if(!start)if(void*l=dlopen("libpixelspawn.so",2))start=(decltype(start))dlsym(l,"pixel_spawn");
     if(start&&!n)start(s,m->seq);
     break;
-  } else if(m->type==D_VIDEO){ video(s,*m,n?fds[0]:-1); for(int i=0;i<n;i++)close(fds[i]); break; } else if(m->type==D_FREE)buf_drop(m->seq,0,true); else if(m->type==D_SHOW){ show(*m,fds,n,epoch,strict,timeline); continue; } else if(m->type==D_DISPLAY){ while(!__atomic_load_n(&W,__ATOMIC_ACQUIRE))usleep(20000); strict=m->n==1||m->n==2;
+  } else if(m->type==D_VIDEO){
+#if PIXEL_GRAPHICS
+    // This connection belongs to one codec. Decode feeds the display
+    // deadline, while encoders keep their default background priority.
+    if(!(m->fmt&2))quick();
+#endif
+    video(s,*m,n?fds[0]:-1); for(int i=0;i<n;i++)close(fds[i]); break; } else if(m->type==D_FREE)buf_drop(m->seq,0,true); else if(m->type==D_SHOW){ show(*m,fds,n,epoch,strict,timeline); continue; } else if(m->type==D_DISPLAY){ while(!__atomic_load_n(&W,__ATOMIC_ACQUIRE))usleep(20000); strict=m->n==1||m->n==2;
     if(m->n==2&&!timeline){
       if(void*l=dlopen("libpixelspawn.so",2)){
         auto create=(DTimeline*(*)())dlsym(l,"pixel_timeline");
@@ -484,7 +495,7 @@ J int Java_moe_n4tsu_ash_Main_asleep(void*,void*){ return __atomic_load_n(&off,_
 // waits until it changes
 J int Java_moe_n4tsu_ash_Main_brightness(void*,void*){ u64 o; read(LF,&o,8); return __atomic_load_n(&lit_n,__ATOMIC_ACQUIRE); }
 // HarmonyOS has ended: nobody will ask for its buffers again
-J void Java_moe_n4tsu_ash_Main_forget(void*,void*){ VibMsg stop; memset(&stop,0,sizeof stop); stop.op=VIB_STOP; vib_push(stop); SenCmd rst={SEN_RESET,0,0,0}; sen_cmd_push(rst); wifi_reset(); let_go(__atomic_exchange_n(&slept,(Held*)nullptr,__ATOMIC_ACQ_REL)); sl.lock(); now_n=0; sl.unlock(); bl.lock(); int n=0; for(auto&h:bufs)for(Buf**p=&h;*p;){ Buf*b=*p; b->dead=true; if(b->pins>0){ p=&b->next; continue; } *p=b->next; nbuf--; n++; AHardwareBuffer_release(b->b); delete b; } u32 pinned=nbuf; bl.unlock(); __atomic_store_n(&off,0,__ATOMIC_RELEASE); lit(-1); __atomic_store_n(&frames,0,__ATOMIC_RELAXED); __atomic_store_n(&latched,0,__ATOMIC_RELAXED); LOG("%d buffers of the last run let go, %u still shown",n,pinned); }
+J void Java_moe_n4tsu_ash_Main_forget(void*,void*){ VibMsg stop; memset(&stop,0,sizeof stop); stop.op=VIB_STOP; vib_push(stop); SenCmd rst={SEN_RESET,0,0,0}; sen_cmd_push(rst); wifi_reset(); let_go(__atomic_exchange_n(&slept,(Held*)nullptr,__ATOMIC_ACQ_REL)); sl.lock(); now_n=0; sl.unlock(); bl.lock(); int n=0; for(auto&h:bufs)for(Buf**p=&h;*p;){ Buf*b=*p; b->dead=true; if(b->pins>0){ p=&b->next; continue; } *p=b->next; nbuf--; n++; AHardwareBuffer_release(b->b); delete b; } u32 pinned=nbuf; bl.unlock(); __atomic_store_n(&off,0,__ATOMIC_RELEASE); lit(-1); __atomic_store_n(&frames,0,__ATOMIC_RELAXED); reset_latches(); LOG("%d buffers of the last run let go, %u still shown",n,pinned); }
 J void Java_moe_n4tsu_ash_Main_senCatalog(void**env,void*,void*types,void*ranges,void*res,void*powers,void*minUs,void*maxUs,int count){
   if(count<0)count=0; if(count>SEN_MAX)count=SEN_MAX;
   int ty[SEN_MAX],mn[SEN_MAX],mx[SEN_MAX]; float rg[SEN_MAX],rs[SEN_MAX],pw[SEN_MAX];
@@ -522,6 +533,15 @@ J long Java_moe_n4tsu_ash_Main_latched(void*,void*){
   return (long)(n?n:__atomic_load_n(&frames,__ATOMIC_RELAXED));
 }
 J long Java_moe_n4tsu_ash_Main_pulse(void*,void*){ return (long)__atomic_load_n(&pulse,__ATOMIC_RELAXED); }
+J long Java_moe_n4tsu_ash_Main_latchWindow(void*,void*){
+  timespec ts;
+  clock_gettime(1,&ts);
+  latchLock.lock();
+  auto s=latchWindow.sample((u64)ts.s*1000000000+ts.n);
+  const bool valid=latchWindow.count!=0;
+  latchLock.unlock();
+  return valid?(long)((u64)s.gapMs<<32|(u64)s.recent<<16|s.fps):-1L;
+}
 J void Java_moe_n4tsu_ash_Main_surface(void*env,void*,void*surface,int w,int h,int hz,int dpi,int panelW,int panelH,int rotation){
   sl.lock();
   Win*n=(surface&&w>0&&h>0&&panelW>0&&panelH>0)?ANativeWindow_fromSurface(env,surface):nullptr;

@@ -127,6 +127,7 @@ def countof(e, siblings):
     return l.replace(variable, q, 1)
 def skippable(t):
     if handle(t):return False
+    if t=='VkAttachmentDescription':return False  # includes initialLayout and finalLayout
     if cat(t)!='struct':return True
     return not any(ptr(e) or not skippable(typ(e)) for e in fields(t))
 def structure_type(t):
@@ -149,6 +150,11 @@ def visitor(owner,e,siblings,command):
     if t=='void' and (n=='ppData' or ('Template' in owner and n=='pData')):
         return [f'{q}=nullptr;']
     if not ptr(e) and '[' not in decl(e):
+        # Only OHOS owns a swapchain. Its images reach Android as regular
+        # imported images and the host device does not enable KHR_swapchain.
+        # Translate both directions of a transition in the copied packet.
+        if t=='VkImageLayout' and n in ('oldLayout','newLayout','initialLayout','finalLayout'):
+            return [f'if({q}==VK_IMAGE_LAYOUT_PRESENT_SRC_KHR){q}=VK_IMAGE_LAYOUT_GENERAL;']
         if handle(t):return [f'w.handle({q},{handle_id(t)},{yes(dispatch(t))});']
         if not skippable(t):return [f'walk(w,{q},{output});']
         return []

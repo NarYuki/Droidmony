@@ -1,5 +1,6 @@
 // The system calls that must not reach Android's kernel as they are: paths, identity, mounts, programs, signals.
 #include "arena.h"
+#include "../protocol/game_pacing.h"
 // ---- paths ---- HarmonyOS' "/" is the folder ROOT. Its own absolute links were made relative when it was unpacked, so the kernel follows them.
 static const char*const realdev[]={"null","zero","full","random","urandom","tty","ptmx","fd","stdin","stdout","stderr","kgsl-3d0","ion","mali0","dma_heap","dma_heap/system","dma_heap/system-uncached",0};
 // the kernel may know ROOT by another name (an app's /data/user/0/X is /data/data/X): its answers have that one
@@ -175,7 +176,9 @@ static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r; switch(nr){
   case 160:{ i64 r=sc(160,x[0]); char*u=(char*)x[0]; if(!r)memcpy(u+130,"5.10.0",7); return r; }
   // A program's own seccomp filter is accepted but not installed: it would judge this runtime's calls instead of the program's. Asking without a filter must fail like
   // Linux does (EFAULT = "available"); ArkWeb's page process ends itself at once when the sandbox looks unavailable.
-  case 167:{ int o=(int)x[0]; if(o==22)return x[1]==2&&!x[2]?-14:0; if(o==38)return 0; if(o==23||o==24||o==47||o==28||o==8||o==35)return o==23?1:0; if(o==27)return 0; return sc(167,x[0],x[1],x[2],x[3],x[4]); } case 277: return x[0]==1&&!x[2]?-14:0;
+  case N_prctl:{ int o=(int)x[0];
+    if(o==msh_game::option && !x[3] && !x[4]){extern i64 game_frame_wait(u64,u64);return game_frame_wait(x[1],x[2]);}
+    if(o==22)return x[1]==2&&!x[2]?-14:0; if(o==38)return 0; if(o==23||o==24||o==47||o==28||o==8||o==35)return o==23?1:0; if(o==27)return 0; return sc(167,x[0],x[1],x[2],x[3],x[4]); } case 277: return x[0]==1&&!x[2]?-14:0;
   // Android does not let an app listen to the kernel's network news (netlink groups): the socket stays silent instead, questions asked on it are still answered
   case 200:{ i64 q; if(net_bind(x,false,q))return q; q=with_sun(nr,x,1,2); if(q==-13||q==-1){ int dom=0; u32 l=4; if(!sc(209,x[0],1,39,(u64)&dom,(u64)&l)&&dom==16)return 0; } return q; } case 203:{ i64 r; if(net_bind(x,true,r))return r; return with_sun(nr,x,1,2); } case 206:{ i64 r; if(net_send(x,r))return r; } return x[4]?with_sun(nr,x,4,5):sc(206,x[0],x[1],x[2],x[3],0,0);
   case 204: case 205:{ i64 r=sc(nr,x[0],x[1],x[2]); if(!r&&x[1]){ unsun(x[1],(u32*)x[2]); net_name(x[1],(u32*)x[2],nr==204); } return r; }

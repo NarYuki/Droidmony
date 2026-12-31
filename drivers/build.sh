@@ -37,6 +37,11 @@ done
 glslangValidator -V --target-env vulkan1.1 -Os drivers/vulkan/blur/all.vert --vn sh_all -o $T/all.vert.h > /dev/null
 $F -I$T -c drivers/vulkan/icd.cc -o $T/icd.o; $L -soname vulkan.msh.so --no-undefined $T/icd.o $T/libhilog.so $S/lib/libc.so -o $O/passthrough/vulkan.msh.so
 
+if [ "${PIXEL:-0}" = 1 ]; then
+  $F -c drivers/vulkan/orientation.cc -o "$T/orientation.o"
+  $L -soname libmsh_orientation.so --no-undefined "$T/orientation.o" "$S/lib/libc.so" -o build/libmsh_orientation.so
+fi
+
 # the radio and the modem that Android already runs, Android's cameras
 for x in hal:libwifi_hal_hw wpa:libwpa; do s=${x%%:*}; d=${x#*:}.z.so; $F -c drivers/wifi/$s.cc -o $T/wifi_$s.o; $L -soname $d --no-undefined $T/wifi_$s.o $T/libhilog.so $T/libc++.so $T/libwpa_hdi_client.z.so $S/lib/libc.so -o $O/$d; done
 $F -c drivers/sim/ril.cc -o $T/ril.o; $L -soname libmsh_ril.z.so --no-undefined $T/ril.o $T/libhilog.so $S/lib/libc.so -o $O/libmsh_ril.z.so

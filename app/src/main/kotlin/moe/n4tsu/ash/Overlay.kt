@@ -16,10 +16,51 @@ class Overlay(c: Context, private val say: Say) : View(c) {
     private val full = Paint(1).apply { color = 0xffd0bcff.toInt() }; private val rest = Paint(1).apply { color = 0x40d0bcff }
     private val past = FloatArray(48); private val path = Path()
 
-    /** Once a second, with everything that takes time to measure. */
-    fun show(n: State) { s = n; System.arraycopy(past, 1, past, 0, past.size - 1); past[past.size - 1] = rate.fps.toFloat(); requestLayoutIfNeeded(); invalidate() }
-    /** The frame rate by itself, ten times a second: one number is read, and nothing is drawn unless it has changed. Only while the plate can be seen. */
-    private val rate = Rate(); private var seen = false; private val tick = object : Runnable { override fun run() { if (!seen) return; if (s.stage == Stage.READY && rate.ask(Main.pulse(), System.nanoTime() / 1000)) { past[past.size - 1] = maxOf(past[past.size - 1], rate.fps.toFloat()); invalidate() }; postDelayed(this, 100) } }
+    private val rate = Rate()
+    private var seen = false
+    private var latchFps = -1
+    private var gapMs = 0
+    private fun appendRate(value: Float) {
+        System.arraycopy(past, 1, past, 0, past.size - 1)
+        past[past.lastIndex] = value
+    }
+
+    fun show(n: State) {
+        if (BuildConfig.PIXEL_GRAPHICS) {
+            if (s.stage != n.stage) { past.fill(0f); latchFps = -1; gapMs = 0 }
+        } else appendRate(rate.fps.toFloat())
+        s = n
+        requestLayoutIfNeeded()
+        invalidate()
+    }
+
+    // The number covers the last second. Each point of the Pixel graph uses
+    // only the last 100 ms, including zero-count periods between callbacks.
+    private fun sampleLatches() {
+        val sample = Main.latchWindow()
+        val fps = if (sample < 0) -1 else (sample and 0xffffL).toInt()
+        val gap = if (sample < 0) 0 else (sample ushr 32).toInt()
+        val recent = if (sample < 0) 0f else ((sample ushr 16) and 0xffffL) * 10f
+        val redraw = fps != latchFps || large && (gap != gapMs || past.any { it != recent })
+        latchFps = fps
+        gapMs = gap
+        appendRate(recent)
+        if (redraw) invalidate()
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!seen) return
+            if (s.stage == Stage.READY) {
+                if (BuildConfig.PIXEL_GRAPHICS) sampleLatches()
+                else if (rate.ask(Main.pulse(), System.nanoTime() / 1000)) {
+                    past[past.lastIndex] = maxOf(past.last(), rate.fps.toFloat())
+                    invalidate()
+                }
+            }
+            postDelayed(this, 100)
+        }
+    }
     override fun onVisibilityAggregated(on: Boolean) { super.onVisibilityAggregated(on); if (on == seen) return; seen = on; removeCallbacks(tick); if (on) post(tick) }
     private var shape = 0
     private fun rows(): List<String> { val m = s.meter; val l = s.load; if (s.stage.busy) return if (!large) emptyList() else listOfNotNull(say(s.stage.text), l?.program?.ifEmpty { null }, l?.let { say(R.string.programs_and_steps, it.programs, it.steps, it.of) }, say(R.string.seconds_cpu_memory, (android.os.SystemClock.elapsedRealtime() - s.since) / 1000, m.cpu.toInt(), Meter.size(m.memory)))
@@ -29,7 +70,11 @@ class Overlay(c: Context, private val say: Say) : View(c) {
     override fun onMeasure(w: Int, h: Int) { val r = rows().size; setMeasuredDimension(((if (r == 0) 84 else if (s.stage.busy) 208 else 172) * d).toInt(), ((34 + (if (large) 26 else 0) + r * 15 + 6) * d).toInt()) }
 
     override fun onDraw(c: Canvas) {
-        c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 16 * d, 16 * d, plate); val start = s.stage.busy; val f = if (start) "${(s.part * 100).toInt()}" else "${rate.fps}"; var y = 25 * d; c.drawText(f, 12 * d, y, big); c.drawText(if (start) "%" else "FPS", 16 * d + big.measureText(f), y, small)
+        c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 16 * d, 16 * d, plate); val start = s.stage.busy; val f = if (start) "${(s.part * 100).toInt()}" else if (!BuildConfig.PIXEL_GRAPHICS) rate.fps.toString() else if (latchFps < 0) "\u2013" else latchFps.toString(); var y = 25 * d; c.drawText(f, 12 * d, y, big); c.drawText(if (start) "%" else "FPS", 16 * d + big.measureText(f), y, small)
+        if (large && !start && BuildConfig.PIXEL_GRAPHICS && latchFps >= 0) {
+            val label = "max $gapMs ms"
+            c.drawText(label, width - 12 * d - small.measureText(label), y, small)
+        }
         if (large && start) { val x = 12 * d; val w = width - 24 * d; val m = y + 16 * d; val h = 3 * d; c.drawRoundRect(x, m - h, x + w, m + h, h, h, rest); c.drawRoundRect(x, m - h, x + maxOf(2 * h, w * s.part), m + h, h, h, full); y += 26 * d }
         else if (large) { val most = maxOf(60f, past.max()); val h = 20 * d; val w = width - 24 * d; path.rewind(); for (i in past.indices) { val px = 12 * d + w * i / (past.size - 1); val py = y + 6 * d + h * (1 - past[i] / most); if (i == 0) path.moveTo(px, py) else path.lineTo(px, py) }; c.drawPath(path, line); y += 26 * d }
         for (t in rows()) { y += 15 * d; c.drawText(android.text.TextUtils.ellipsize(t, android.text.TextPaint(small), width - 24 * d, android.text.TextUtils.TruncateAt.END).toString(), 12 * d, y, small) }

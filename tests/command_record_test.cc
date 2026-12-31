@@ -29,6 +29,11 @@ struct Reader {
                     assert(pkt.bytes-first->bytes>=sizeof(Command));
                     const auto* tail=(const Command*)(r.wire->base+first->bytes);
                     assert(tail->op==reply.tail&&tail->bytes==pkt.bytes-first->bytes);
+                    if(tail->op==OP_AllocateDescriptorSets&&reply.result==VK_SUCCESS){
+                        // Single output handle, after the allocation info and layout.
+                        uint64_t set=0x2048;
+                        memcpy(r.wire->base+pkt.bytes-sizeof(set),&set,sizeof(set));
+                    }
                 }else assert(first->bytes==pkt.bytes);
                 assert(transfer.response.send(r.socket,{protocol,0,reply.result,0},f));
                 continue;
@@ -145,6 +150,54 @@ static void trailingError(){
         assert(front_vkCreateFramebuffer(d,&info,nullptr,&frame)==VK_SUCCESS);
     });
 }
+static void descriptorPackets(){
+    const Reply replies[]={
+        {OP_UpdateDescriptorSets,VK_ERROR_OUT_OF_POOL_MEMORY,OP_AllocateDescriptorSets},
+        {OP_UpdateDescriptorSets,VK_SUCCESS,OP_AllocateDescriptorSets},
+        {OP_UpdateDescriptorSets,VK_ERROR_OUT_OF_HOST_MEMORY,OP_FreeDescriptorSets},
+        {OP_UpdateDescriptorSets,VK_ERROR_OUT_OF_DEVICE_MEMORY,OP_BindBufferMemory},
+        {OP_UpdateDescriptorSets,VK_SUCCESS,OP_BindImageMemory},
+        {OP_UpdateDescriptorSets,VK_SUCCESS},
+        {OP_FreeDescriptorSets,VK_SUCCESS},
+        {OP_UpdateDescriptorSets,VK_SUCCESS},
+        {OP_AllocateDescriptorSets,VK_ERROR_OUT_OF_POOL_MEMORY}
+    };
+    withReplies(replies,[](VkDevice d){
+        VkDescriptorSetLayout layouts[65]{};
+        VkDescriptorSet sets[65]{};
+        for(unsigned i=0;i<65;i++){
+            layouts[i]=(VkDescriptorSetLayout)(uintptr_t)(10+i);
+            sets[i]=(VkDescriptorSet)(uintptr_t)(100+i);
+        }
+        VkDescriptorSetAllocateInfo info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                                           nullptr,(VkDescriptorPool)7,1,layouts};
+        VkDescriptorBufferInfo buf{(VkBuffer)6,0,32};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,nullptr,
+            (VkDescriptorSet)9,0,0,1,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,nullptr,&buf,nullptr};
+        auto update=[&]{
+            front_vkUpdateDescriptorSets(d,1,&write,0,nullptr);
+            assert(updates.pending);
+        };
+        VkDescriptorSet out{};
+        update();
+        assert(front_vkAllocateDescriptorSets(d,&info,&out)==VK_ERROR_OUT_OF_POOL_MEMORY);
+        assert(!updates.pending&&!updates.failed&&!out);
+        update();
+        assert(front_vkAllocateDescriptorSets(d,&info,&out)==VK_SUCCESS&&out==(VkDescriptorSet)0x2048);
+        update();
+        assert(front_vkFreeDescriptorSets(d,info.descriptorPool,1,&out)==VK_ERROR_OUT_OF_HOST_MEMORY);
+        update();
+        assert(front_vkBindBufferMemory(d,(VkBuffer)8,(VkDeviceMemory)16,0)==VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        update();
+        assert(front_vkBindImageMemory(d,(VkImage)12,(VkDeviceMemory)14,0)==VK_SUCCESS);
+        // Longer arrays still drain separately.
+        update();
+        assert(front_vkFreeDescriptorSets(d,info.descriptorPool,65,sets)==VK_SUCCESS);
+        update();
+        info.descriptorSetCount=65;
+        assert(front_vkAllocateDescriptorSets(d,&info,sets)==VK_ERROR_OUT_OF_POOL_MEMORY);
+    });
+}
 struct Commands {
     Wire* wire;
     VkCommandBuffer cmd;
@@ -174,6 +227,7 @@ static long long nowNs(){
 int main(int argc,char**){
     immediateErrors();
     trailingError();
+    descriptorPackets();
     puts("Vulkan results: immediate errors and recoverable trailing error OK");
     Proxy q{};
     q.token=token;

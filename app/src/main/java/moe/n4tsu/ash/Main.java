@@ -26,6 +26,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       android.util.Log.i("msh", "Vulkan disk cache unavailable");
     }
   }
+  // Distinct latches in 1 s, latches in 100 ms and maximum gap in ms.
+  static native long latchWindow();
   static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native long latched(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count); static native int wifiNext(byte[] out, int cap); static native void wifiDone(int id, int res);
   static android.content.Context appCtx;
   static int torch(int cam, float level) {
@@ -431,7 +433,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (pixelPanel != null) {
       String engine = conf.get(droidmony.Settings.PIXEL_ENGINE);
       boolean blur = conf.on(droidmony.Settings.PIXEL_BLUR);
-      extra = PixelPanel.parameters(engine, blur, extra);
+      extra = PixelPanel.parameters(engine, blur, extra, androidGpu);
       android.util.Log.i("msh", "Pixel " + (androidGpu ? "Mali" : "CPU") + " panel=" + pixelPanel.width + "x" + pixelPanel.height + " engine=" + engine + " blur=" + blur);
     }
     String bs = "/sys_prod/variant/region_comm/china/resource/media/audio/animationsounds/bootSound.ogg"; int hdr = conf.on("hdr") && android.os.Build.VERSION.SDK_INT >= 34 ? 1 : 0; if (new File(root, "sys_prod/etc/param").isDirectory()) put(new File(root, "sys_prod/etc/param/msh.para"), "const.bootanimation.bootsound=15\npersist.graphic.bootsound.enabled=1\n" + (pc ? "" : "const.sys.radio.vendorlib.path=/vendor/lib64/libmsh_ril.z.so\n") + "const.graphics.rgba_1010108_supported=false\npersist.sys.graphic.hdrimage.enabled=" + hdr + "\npersist.sys.graphic.hdrvideo.enabled=" + hdr + "\n" + extra);

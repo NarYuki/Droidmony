@@ -13,6 +13,7 @@
 #include <cstring>
 #include <time.h>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <vector>
@@ -20,6 +21,12 @@
 struct CompositorCache {
     static constexpr size_t limit=16u<<20;
     static constexpr uint64_t idleQuiesceNs=8000000000ull;
+    // Serializing a large warm compositor cache can occupy the driver
+    // for several frames. Coalesce the startup and first-use compiles.
+    // Cold, small and shared application caches keep the shorter delay.
+    uint64_t quietPeriod()const{
+        return !sharedBucket&&restored>=(1u<<20)?3*idleQuiesceNs:idleQuiesceNs;
+    }
     const char* file="renderer-v1.bin";
     const char* lockName=nullptr;
     const char* tmpPrefix=".renderer";
@@ -33,21 +40,34 @@ struct CompositorCache {
     std::mutex mutex;
     std::mutex snapshotMutex;
     std::condition_variable useCv;
+    std::condition_variable writerCv;
+    pthread_t writerId{};
+    bool closing=false;
     int dir=-1;
     int lockFd=-1;
     VkDevice device{};
-    VkPipelineCache implicit{},archive{},seed{};
+    VkPipelineCache implicit{},archive{};
     VkPhysicalDeviceProperties gpu{};
     std::vector<VkPipelineCache> tracked;
     bool started=false,stopping=false,saveOnStop=false;
     unsigned activeUsers=0;
     uint64_t dirtyGen=0,savedGen=0;
-    uint64_t lastCompiled=0;
+    uint64_t lastCompiled=0,nextRetry=0;
     unsigned restored=0;
     uint32_t previousSize=0,previousSum=0;
     int64_t lastDiskMtimeNs=0;
     off_t lastDiskSize=0;
     std::atomic<uint32_t> tmpSeq{0};
+
+    ~CompositorCache(){
+        if(!started)return;
+        {
+            std::lock_guard g(mutex);
+            closing=true;
+            writerCv.notify_one();
+        }
+        pthread_join(writerId,nullptr);
+    }
 
     void configure(bool shared){
         sharedBucket=shared;
@@ -90,8 +110,9 @@ struct CompositorCache {
     }
     enum ArchiveStatus { ArchiveMissing, ArchiveOk, ArchiveCorrupt, ArchiveIoError };
     ArchiveStatus readArchive(std::vector<unsigned char>& bytes,const VkPhysicalDeviceProperties& props,
-                              int64_t* mtimeOut=nullptr,off_t* sizeOut=nullptr){
+                              int64_t* mtimeOut=nullptr,off_t* sizeOut=nullptr,uint32_t* checksumOut=nullptr){
         bytes.clear();
+        if(checksumOut)*checksumOut=0;
         int fd=openat(dir,file,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
         if(fd<0)return errno==ENOENT?ArchiveMissing:ArchiveIoError;
         struct stat s{};
@@ -108,6 +129,7 @@ struct CompositorCache {
                 if(br<0){bytes.clear();close(fd);return ArchiveIoError;}
                 if(br>0&&compatible(bytes,props)&&crc32(0,bytes.data(),h.size)==h.checksum){
                     st=ArchiveOk;
+                    if(checksumOut)*checksumOut=h.checksum;
                     if(mtimeOut)*mtimeOut=(int64_t)s.st_mtim.tv_sec*1000000000ll+s.st_mtim.tv_nsec;
                     if(sizeOut)*sizeOut=s.st_size;
                 }else bytes.clear();
@@ -141,6 +163,25 @@ struct CompositorCache {
 #endif
         return true;
     }
+    // Only the snapshot owner accesses archive. It starts empty: implicit
+    // already contains the restored pipelines and is always a merge source.
+    // No archive allocation or second import on the startup/render path.
+    VkPipelineCache ensureArchive(VkDevice d){
+        if(!archive){
+            VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+            VkPipelineCache c{};
+            if(vkCreatePipelineCache(d,&ci,nullptr,&c))return VK_NULL_HANDLE;
+            archive=c;
+        }
+        return archive;
+    }
+    // Requires mutex. Wake the writer once per dirty interval. Further
+    // compilations only move its deadline, without contending on the CV.
+    void dirty(){
+        if(dirtyGen==savedGen&&started)writerCv.notify_one();
+        ++dirtyGen;
+        lastCompiled=nowNs();
+    }
     void snapshot(bool force=true){
         std::lock_guard snapGuard(snapshotMutex);
         VkDevice d{};
@@ -152,10 +193,11 @@ struct CompositorCache {
             std::lock_guard g(mutex);
             if(!device||dirtyGen==savedGen)return;
             if(stopping&&!force)return;
-            if(!force&&lastCompiled&&nowNs()-lastCompiled<idleQuiesceNs)return;
-            d=device;arch=archive;props=gpu;srcs=tracked;gen=dirtyGen;
+            if(!force&&lastCompiled&&nowNs()-lastCompiled<quietPeriod())return;
+            d=device;props=gpu;srcs=tracked;gen=dirtyGen;
             ++activeUsers;
         }
+        arch=ensureArchive(d);
         bool ok=false;
         std::vector<unsigned char> bytes;
         if(arch&&!srcs.empty()&&!vkMergePipelineCaches(d,arch,(uint32_t)srcs.size(),srcs.data())){
@@ -211,12 +253,29 @@ struct CompositorCache {
         {
             std::lock_guard g(mutex);
             if(ok&&savedGen<gen)savedGen=gen;
+            nextRetry=ok?0:nowNs()+idleQuiesceNs;
             if(--activeUsers==0)useCv.notify_all();
         }
     }
     static void* writer(void*p){
         auto*self=(CompositorCache*)p;
-        for(;;){ sleep(2); self->snapshot(false); }
+        std::unique_lock g(self->mutex);
+        while(!self->closing){
+            if(!self->device||self->stopping||!self->saveOnStop||self->dirtyGen==self->savedGen){
+                self->writerCv.wait(g);
+                continue;
+            }
+            uint64_t now=nowNs(),due=self->lastCompiled+self->quietPeriod();
+            if(self->nextRetry>due)due=self->nextRetry;
+            if(now<due){
+                self->writerCv.wait_for(g,std::chrono::nanoseconds(due-now));
+                continue;
+            }
+            g.unlock();
+            self->snapshot(false);
+            g.lock();
+        }
+        return nullptr;
     }
     // Called once on device creation, before the handle reaches the peer.
     void start(VkPhysicalDevice physical,VkDevice d,bool background=true){
@@ -228,20 +287,14 @@ struct CompositorCache {
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(physical,&props);
         std::vector<unsigned char> initial;
-        int64_t mtime=0;off_t sz=0;
-        readArchive(initial,props,&mtime,&sz);
+        int64_t mtime=0;off_t sz=0;uint32_t checksum=0;
+        readArchive(initial,props,&mtime,&sz,&checksum);
         VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
         ci.initialDataSize=initial.size();ci.pInitialData=initial.empty()?nullptr:initial.data();
-        VkPipelineCache arch{},imp{},sd{};
-        if(vkCreatePipelineCache(d,&ci,nullptr,&arch)){
-            ci.initialDataSize=0;ci.pInitialData=nullptr;
-            if(vkCreatePipelineCache(d,&ci,nullptr,&arch))return;
-        }
+        VkPipelineCache imp{};
         if(vkCreatePipelineCache(d,&ci,nullptr,&imp)){
-            vkDestroyPipelineCache(d,arch,nullptr);return;
-        }
-        if(vkCreatePipelineCache(d,&ci,nullptr,&sd)){
-            vkDestroyPipelineCache(d,imp,nullptr);vkDestroyPipelineCache(d,arch,nullptr);return;
+            ci.initialDataSize=0;ci.pInitialData=nullptr;
+            if(vkCreatePipelineCache(d,&ci,nullptr,&imp))return;
         }
         int lfd=-1;
         if(sharedBucket&&lockName){
@@ -250,28 +303,26 @@ struct CompositorCache {
         std::lock_guard snapGuard(snapshotMutex);
         std::lock_guard g(mutex);
         if(device){
-            vkDestroyPipelineCache(d,sd,nullptr);
             vkDestroyPipelineCache(d,imp,nullptr);
-            vkDestroyPipelineCache(d,arch,nullptr);
             if(lfd>=0)close(lfd);
             return;
         }
         gpu=props;
-        archive=arch;implicit=imp;seed=sd;lockFd=lfd;
+        archive=VK_NULL_HANDLE;implicit=imp;lockFd=lfd;
         restored=(unsigned)ci.initialDataSize;
         previousSize=restored;
-        previousSum=restored?crc32(0,initial.data(),initial.size()):0;
+        previousSum=restored?checksum:0;
         lastDiskMtimeNs=mtime;lastDiskSize=sz;
-        device=d;stopping=false;dirtyGen=savedGen=0;lastCompiled=0;
+        device=d;stopping=false;dirtyGen=savedGen=0;lastCompiled=nextRetry=0;
         saveOnStop=background;
         tracked.clear();tracked.push_back(implicit);
 #if PIXEL_VK_STATS
         LOG("cache %s restored %u bytes",file,restored);
 #endif
         if(background&&!started){
-            pthread_t t;
-            if(!pthread_create(&t,nullptr,writer,this)){pthread_detach(t);started=true;}
+            if(!pthread_create(&writerId,nullptr,writer,this))started=true;
         }
+        if(started)writerCv.notify_one();
     }
     void add(VkDevice d,VkPipelineCache c,const VkPipelineCacheCreateInfo& info){
         if(dir<0||!c||info.flags||info.initialDataSize)return;
@@ -279,12 +330,13 @@ struct CompositorCache {
         {
             std::lock_guard g(mutex);
             if(d!=device||stopping||tracked.size()>=64)return;
-            sd=seed;
+            if(restored)sd=implicit;
             ++activeUsers;
         }
-        // `seed` is immutable after start(); merging into newly created `c`
-        // (not yet exposed to guest) never contends with snapshotMutex.
-        bool merged=(sd&&!vkMergePipelineCaches(d,c,1,&sd));
+        // The implicit cache is internally synchronized and only a source.
+        // The destination is private until vkCreatePipelineCache returns.
+        // Cold workers have no disk data to seed but still track this cache.
+        bool merged=!sd||!vkMergePipelineCaches(d,c,1,&sd);
         {
             std::lock_guard g(mutex);
             if(merged&&d==device&&!stopping&&tracked.size()<64)tracked.push_back(c);
@@ -309,11 +361,11 @@ struct CompositorCache {
         {
             std::lock_guard g(mutex);
             if(d!=device)return;
-            arch=archive;
         }
+        arch=ensureArchive(d);
         if(arch&&!vkMergePipelineCaches(d,arch,1,&c)){
             std::lock_guard g(mutex);
-            if(d==device)++dirtyGen;
+            if(d==device)dirty();
         }
     }
     bool use(VkDevice d,VkPipelineCache& c){
@@ -328,7 +380,9 @@ struct CompositorCache {
         if(dir<0)return;
         std::lock_guard g(mutex);
         if(device!=d)return;
-        if(ok&&c){++dirtyGen;lastCompiled=nowNs();}
+        if(ok&&c&&held){
+            for(auto h:tracked)if(c==h){dirty();break;}
+        }
         if(held&&activeUsers>0&&--activeUsers==0)useCv.notify_all();
     }
     void compiled(VkDevice d,VkPipelineCache c){finish(d,c,true,true);}
@@ -350,11 +404,11 @@ struct CompositorCache {
         std::lock_guard snapGuard(snapshotMutex);
         std::lock_guard g(mutex);
         if(!device||device!=d)return;
-        if(seed)vkDestroyPipelineCache(d,seed,nullptr);
         if(implicit)vkDestroyPipelineCache(d,implicit,nullptr);
         if(archive)vkDestroyPipelineCache(d,archive,nullptr);
         if(lockFd>=0){close(lockFd);lockFd=-1;}
-        seed=implicit=archive=nullptr;device=nullptr;stopping=false;
+        implicit=archive=nullptr;device=nullptr;stopping=false;
         dirtyGen=savedGen=0;tracked.clear();
+        if(started)writerCv.notify_one();
     }
 };
