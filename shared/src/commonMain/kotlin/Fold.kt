@@ -35,6 +35,9 @@ class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int
         private fun even(d: Double) = (d / 2).roundToInt() * 2
         internal fun value(firmware: String, key: String) = firmware.lineSequence().firstOrNull { it.substringBefore('=').trim() == key }?.substringAfter('=', "")?.trim()?.trim('"') ?: ""
 
+        /** Whether the firmware is for a phone with an outer and an inner screen of which one is on (type 1). */
+        fun two(firmware: String) = value(firmware, TYPE).startsWith("1,")
+
         /** Android's phone is unfolded: a screen that is wide for its height, and no small one like that on the lid of a phone that folds the other way. `dpi` is Android's for the panel. */
         fun large(w: Int, h: Int, dpi: Int) = min(w, h) >= max(w, h) * .7 && min(w, h) * 160 / max(1, dpi) >= 520
 
@@ -43,7 +46,7 @@ class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int
          * `w` and `h`: the Android screen that is there, upright; `other`: the size of the other one, if the phone has shown it before, else 0.
          */
         fun of(firmware: String, display: String, w: Int, h: Int, large: Boolean, otherW: Int = 0, otherH: Int = 0): Fold? {
-            if (!value(firmware, TYPE).startsWith("1,") || w <= 0 || h <= 0) return null
+            if (!two(firmware) || w <= 0 || h <= 0) return null
             val turns = value(firmware, PANEL).split(';').map { it.trim().toIntOrNull() ?: return null }; if (turns.size != 2) return null; val mount = (4 - turns[1] / 90 % 4) % 4
             fun of(mode: String) = size(mode).find(display)?.let { it.groupValues[2].toInt() to it.groupValues[3].toInt() }
             val main = of("MAIN") ?: return null; val full = (of("FULL") ?: return null).let { if (mount % 2 == 0) it else it.second to it.first }; val theirs = Regex("<dpi>(\\d+)</dpi>").find(display)?.groupValues?.get(1)?.toInt() ?: return null
