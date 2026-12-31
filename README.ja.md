@@ -24,7 +24,7 @@ Droidmonyは、HUAWEI純正のHarmonyOS 7をAndroidスマホで起動します�
 
 - **複数のコンテナ。** スマホ用とデスクトップ用のHarmonyOSを並べて、アプリもデータも別々に持てます。
 - **GPU描画。** 画面、ガラス表現、WebGLをスマホのGPUで描きます。120Hzの画面にも対応しています。
-- **音、カメラ、センサー。** HarmonyOSから、Androidのスピーカー、マイク、カメラ、フラッシュライト、振動、モーションセンサーを使えます。
+- **音、カメラ、センサー、位置情報。** HarmonyOSから、Androidのスピーカー、マイク、カメラ、フラッシュライト、振動、モーションセンサー、位置情報を使えます。
 - **Androidと連動。** ネットワーク、SIMの状態、電池、画面の明るさ、時計、タイムゾーンはAndroidに合わせて変わります。
 - **`.hap` をインストール。** 未署名でも、Droidmonyがスマホ上で署名して入れます。
 - **システムの編集。** 型番やシリアル番号を変えたり、rootシェルやログ、HUAWEI純正のリカバリーを開いたりできます。
@@ -35,9 +35,9 @@ Droidmonyは、HUAWEI純正のHarmonyOS 7をAndroidスマホで起動します�
 これから取り組みたいものです。順番は決めていません。協力も歓迎します。
 
 - **AdrenoとMali以外のGPU。** XclipseやPowerVRを積んだスマホと、G57・G68・G77・G78などの古いMaliではまだ動きません（[一覧](docs/mali.md)）。
-- **AppGalleryからのダウンロード。** HUAWEIの実機だけが持つ証明書を求められるため、使えません（[理由](docs/appgallery.ja.md)）。HUAWEI IDのログインはできます。アプリは `.hap` ファイルをDroidmonyからインストールできます。
+- **AppGalleryからのダウンロード、Petal Maps、DroiTong（卓易通）。** AppGalleryやPetal Mapsのオンライン地図タイル・検索はHUAWEIの実機だけが持つハードウェア証明書を求められるため使えません（[理由](docs/appgallery.ja.md)）。HUAWEI IDのログインはでき、未暗号化の `.hap` ファイルはDroidmonyからインストール可能で、地図はWeb版やサードパーティ製アプリを利用できます。**DroiTong（卓易通）** は同じ検証に加えてHUAWEIカーネル級のAndroid互換コンテナ（`anco_hmos`）に依存しており、Android上のコンテナ内でさらにAndroidを入れ子起動することは非対応です（Droidmonyも体験の最適化に全力を尽くしましたが、APKはホスト側のAndroidに直接インストールしてください）。
 - **通話とSMS。** SIMの状態は表示されますが、HarmonyOSから電話やSMSは使えません。
-- **Bluetooth、NFC、位置情報。**
+- **Bluetooth、NFC。**
 - **指紋認証。**
 - **USB。** USB端子につないだ機器は、HarmonyOSからは見えません。キーボードとマウスだけは、Android経由で使えます。デバッグはWi-Fi経由だけで、まだ十分に試していません。
 - **スリープ中のアラーム。** HarmonyOSからAndroidのスリープを解除できません。
@@ -85,3 +85,12 @@ Droidmonyは[iDroid](https://github.com/tiann/iDroid)に着想を得ました。
 Mali GPUへの移植は[adamk324](https://github.com/adamk324)によるものです。MesaのPanVKと、Armのカーネルドライバ向けの[panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android)のパッチを土台にしています。
 
 オプションの特権ブリッジ（システムレベルのWLANスキャンや切り替えなど）はRikkaAppsの[Shizuku-API](https://github.com/RikkaApps/Shizuku-API)を使用し、[HSSkyBoy/Shizuku](https://github.com/HSSkyBoy/Shizuku)を設計基準および推奨バージョンとしています。
+
+## スターの推移
+
+<a href="https://www.star-history.com/?repos=NarYuki%2FDroidmony&type=date&legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=NarYuki/Droidmony&type=date&legend=top-left&theme=dark">
+    <img alt="Droidmonyのスターの推移" src="https://api.star-history.com/chart?repos=NarYuki/Droidmony&type=date&legend=top-left" width="640">
+  </picture>
+</a>
