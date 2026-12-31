@@ -20,7 +20,9 @@ class Monitor(private val c: Context, private val id: String, private val frames
     @Volatile var phase = Stage.PREPARE
         set(v) { if (v == Stage.PREPARE || v == Stage.RECOVERY) { since = SystemClock.elapsedRealtime(); took.clear(); done = false; asked = 0; fresh() }; field = v }
     private var since = SystemClock.elapsedRealtime(); private val took = java.util.concurrent.ConcurrentHashMap<Stage, Long>()
-    @Volatile private var done = false; private var asked = 0L; @Volatile private var over = false
+    /** HarmonyOS says that its start is complete. */
+    @Volatile var done = false; private set
+    private var asked = 0L; @Volatile private var over = false
 
     private val known = HashMap<String, String>()
     private var ticks = emptyMap<Int, Long>(); private var ticksAt = 0L; private var memory = 0L; private var memoryAt = 0L; private var last = Meter.Sample(); private var drawn = 0L; private var drawnAt = 0L; private var rx = 0L; private var tx = 0L; private var netAt = 0L; private var said = ""; private var slept = false
