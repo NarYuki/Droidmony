@@ -19,10 +19,11 @@ To find your GPU: Android's settings name the chip under "About phone", and Droi
 | GPU | Phone | What works | Not tried yet |
 |---|---|---|---|
 | **Immortalis-G925 MC12** | **Xiaomi 15T Pro**, Dimensity 9400+, 12 GB, Android 17, kernel 6.6 | Start, setup guide, lock screen, home screen, settings, sound of the start | Browser, camera, films, a long run |
-| **Mali-G715 MC7** | **Pixel 9 Pro**, Tensor G4, Android 17, kernel 6.1, kbase 1.38 | Start and pages of the setup guide (Pura 70 Pro+ 7.0.0.107 SP8) | Home screen, apps, a long run |
+| **Mali-G720** | **POCO X7 Pro**, Dimensity 8400-Ultra, Android 17, kernel 6.1 | Start, home screen (60–120 FPS), camera (Pura 70 Pro+ 7.0.0.107 SP8) | Sound, microphone, network, a long run |
+| **Mali-G715 MC7** | **Pixel 9 Pro** (Tensor G4) / **Pixel 8 Pro** (Tensor G3), Mali-G715, kbase 1.38 | Start, setup guide, home screen, settings, WLAN (Pura 70 Pro+ 7.0.0.107 SP8) | Apps, camera, a long run |
 | **Mali-G76 MP16** | **Honor 30 Pro** (EBG-AN00, pre-spin-off Huawei/HONOR), Kirin 990 5G, 8 GB, HarmonyOS 4.2.0.121 / Android 12, Linux 5.10.43, kbase JM 11.38 | Start, boot logo, setup guide, home screen, settings, WLAN, browser, camera app (photos saved), Huawei Video, HAP installs (PiliNara, ZhihuPlus), lock/sleep/wake, touch, 7-hour idle run | Everyday physical rotation, other Kirin 990 models |
 
-On this Pixel, PanVK times out on the second command stream when three share a queue group. Droidmony asks PanVK for a group per stream on Tensor G4. This also turns off incremental rendering, so a scene that fills the tiler heap may still fail. See [panvk-kbase-android #46](https://github.com/zenithblue-oss/panvk-kbase-android/issues/46).
+On these Pixels, PanVK times out on the second command stream when three share a queue group. Droidmony asks PanVK for a group per stream on Tensor G3 and G4. This also turns off incremental rendering, so a scene that fills the tiler heap may still fail. See [panvk-kbase-android #46](https://github.com/zenithblue-oss/panvk-kbase-android/issues/46).
 
 ## May work, by phone
 
