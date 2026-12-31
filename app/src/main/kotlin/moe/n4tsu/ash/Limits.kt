@@ -11,16 +11,25 @@ object Limits {
     fun battery(c: Context) = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
 
     // The name Android asks before it counts child processes (FeatureFlagUtils.isEnabled): first the setting, which adb writes, then the property, which the switch in the developer options writes. "false" in the first of them that says something: nobody counts any more. In neither: the limit holds.
-    private const val WATCH = "settings_enable_monitor_phantom_procs"
+    data class ProcessState(val global: String?, val override: String?) {
+        val disabled get() = droidmony.Phantom.disabled(global, override)
+    }
+    /** Current raw values read from Settings.Global and the developer-options override property. */
+    fun processState(c: Context): ProcessState {
+        val v = try { Settings.Global.getString(c.contentResolver, droidmony.Phantom.WATCH) } catch (_: SecurityException) { null }
+        val o = property(droidmony.Phantom.OVERRIDE)
+        return ProcessState(droidmony.Phantom.clean(v), droidmony.Phantom.clean(o))
+    }
     /** The limit on child processes is off. One that was only made higher with adb (max_phantom_processes) cannot be seen from an app. */
-    fun processes(c: Context): Boolean { val v = try { Settings.Global.getString(c.contentResolver, WATCH) } catch (_: SecurityException) { null }; return (v?.ifEmpty { null } ?: property("persist.sys.fflag.override.$WATCH")).let { it.isNotEmpty() && !it.toBoolean() } }
+    fun processes(c: Context): Boolean = processState(c).disabled
     @Suppress("PrivateApi") private val get = try { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java) } catch (_: Exception) { null }
     private fun property(n: String) = try { get?.invoke(null, n) as? String ?: "" } catch (_: Exception) { "" }
     fun developer(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0
     /** What the switch is called on this phone, in its language; null: this phone's settings have none (Android 12 and 13, and some makers'). */
     fun switchName(c: Context): String? = try { val r = c.createPackageContext("com.android.settings", 0).resources; r.getIdentifier("disable_phantom_process_monitor_title", "string", "com.android.settings").let { if (it != 0) r.getString(it) else null } } catch (_: Exception) { null }
-    /** For a phone without the switch, from a computer: the switch's value, and the number itself for Android 12, kept from being set back. */
-    const val ADB = "adb shell \"settings put global $WATCH false; device_config set_sync_disabled_for_tests persistent; device_config put activity_manager max_phantom_processes 2147483647\""
+    /** For a phone without the switch, from a computer: the switch's value, the number itself for Android 12, kept from being set back, and a readback of both. */
+    const val ADB = droidmony.Phantom.ADB
+    val adbHint = droidmony.Phantom.hint(Build.MANUFACTURER, Build.BRAND)
 
     private fun me(c: Context) = Uri.parse("package:" + c.packageName)
     /** The first of them that this phone has. */

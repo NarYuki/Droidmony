@@ -70,6 +70,13 @@
     <string name="n_2_the_switch">2. 開啟開關</string>
     <string name="if_the_switch_is_not">找不到開關時</string>
     <string name="developer_options_stay_on_switched">請保持「開發人員選項」開啟。關閉後限制會恢復。若僅以 adb 的 device_config 變更，即使限制已解除，這裡仍會顯示「受限制」。</string>
+    <string name="adb_expected_output_note">執行成功會依序輸出 false 與 2147483647。若出現權限錯誤，表示系統攔截了寫入；部分機型套用後需重開機生效。</string>
+    <string name="adb_hint_oplus">OPPO / OnePlus / realme：請先將系統語言暫時切換為英文，於開發人員選項開啟「Disable permission monitoring（停用權限監控）」後再執行指令，完成後可切回原語言。</string>
+    <string name="adb_hint_xiaomi">小米 / Redmi / POCO：請於開發人員選項開啟「USB 偵錯（安全設定）」，否則系統會拒絕寫入設定。</string>
+    <string name="adb_hint_huawei">華為 / 榮耀：請於開發人員選項開啟「僅充電模式下允許 ADB 偵錯」，否則連線維持僅充電時 ADB 指令不會生效。</string>
+    <string name="adb_hint_vivo">vivo / iQOO：若執行時出現權限遭拒，請先於開發人員選項開啟 USB 安全權限。</string>
+    <string name="current_setting_value">目前偵測到的設定值</string>
+    <string name="not_set">未設定</string>
     <string name="copy">複製</string>
     <string name="with_adb_from_a_computer">在電腦上使用 adb 變更</string>
     <string name="copy_the_command">複製指令</string>

@@ -76,6 +76,13 @@
     <string name="n_2_the_switch">2. المفتاح</string>
     <string name="if_the_switch_is_not">إذا لم يكن المفتاح موجودًا</string>
     <string name="developer_options_stay_on_switched">تبقى خيارات المطوّر مفعّلة؛ فعند إيقافها يعيد Android القيود. القيد المرفوع عبر device_config وحده لا يظهر هنا.</string>
+    <string name="adb_expected_output_note">عند النجاح يطبع الأمر false و2147483647. إذا ظهر خطأ صلاحية فقد منع النظام الكتابة؛ وبعض الأجهزة تحتاج إلى إعادة التشغيل.</string>
+    <string name="adb_hint_oplus">OPPO / OnePlus / realme: بدّل لغة النظام مؤقتًا إلى الإنجليزية، وفعّل “Disable permission monitoring” في خيارات المطوّر قبل تشغيل الأمر، ثم أعد اللغة كما كانت.</string>
+    <string name="adb_hint_xiaomi">Xiaomi / Redmi / POCO: فعّل «تصحيح أخطاء USB (إعدادات الأمان)» في خيارات المطوّر وإلا سيرفض النظام كتابة الإعداد.</string>
+    <string name="adb_hint_huawei">HUAWEI / HONOR: فعّل «السماح بتصحيح أخطاء ADB في وضع الشحن فقط» في خيارات المطوّر حتى لا يفشل تنفيذ أوامر ADB.</string>
+    <string name="adb_hint_vivo">vivo / iQOO: إذا ظهر رفض الصلاحية، ففعّل أذونات أمان USB في خيارات المطوّر أولًا.</string>
+    <string name="current_setting_value">القيمة الحالية المقروءة</string>
+    <string name="not_set">غير مضبوط</string>
     <string name="copy">نسخ</string>
     <string name="with_adb_from_a_computer">عبر adb من كمبيوتر</string>
     <string name="copy_the_command">انسخ الأمر</string>

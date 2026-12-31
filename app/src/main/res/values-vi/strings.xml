@@ -76,6 +76,13 @@
     <string name="n_2_the_switch">2. Công tắc</string>
     <string name="if_the_switch_is_not">Nếu không thấy công tắc</string>
     <string name="developer_options_stay_on_switched">Hãy để Tùy chọn cho nhà phát triển luôn bật: nếu tắt, Android sẽ đặt lại giới hạn. Giới hạn chỉ được bỏ bằng device_config sẽ không hiện ở đây.</string>
+    <string name="adb_expected_output_note">Khi thành công, lệnh sẽ in ra false và 2147483647. Nếu báo lỗi quyền, hệ thống đã chặn ghi; một số máy cần khởi động lại để có hiệu lực.</string>
+    <string name="adb_hint_oplus">OPPO / OnePlus / realme: hãy tạm chuyển ngôn ngữ hệ thống sang tiếng Anh, bật “Disable permission monitoring” trong Tùy chọn cho nhà phát triển rồi chạy lệnh, sau đó chuyển lại như cũ.</string>
+    <string name="adb_hint_xiaomi">Xiaomi / Redmi / POCO: bật “Gỡ lỗi USB (Cài đặt bảo mật)” trong Tùy chọn cho nhà phát triển, nếu không hệ thống sẽ từ chối ghi cài đặt.</string>
+    <string name="adb_hint_huawei">HUAWEI / HONOR: bật “Cho phép gỡ lỗi ADB ở chế độ chỉ sạc” trong Tùy chọn cho nhà phát triển, nếu không lệnh ADB sẽ không có tác dụng khi kết nối chỉ sạc.</string>
+    <string name="adb_hint_vivo">vivo / iQOO: nếu báo lỗi từ chối quyền, hãy bật quyền bảo mật gỡ lỗi USB trong Tùy chọn cho nhà phát triển trước.</string>
+    <string name="current_setting_value">Giá trị cài đặt hiện tại</string>
+    <string name="not_set">chưa đặt</string>
     <string name="copy">Sao chép</string>
     <string name="with_adb_from_a_computer">Dùng adb từ máy tính</string>
     <string name="copy_the_command">Sao chép lệnh</string>

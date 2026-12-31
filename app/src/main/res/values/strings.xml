@@ -77,6 +77,13 @@
     <string name="n_2_the_switch">2. The switch</string>
     <string name="if_the_switch_is_not">If the switch is not there</string>
     <string name="developer_options_stay_on_switched">Developer options stay on: switched off, Android sets the limit again. A limit lifted with device_config alone is not shown here.</string>
+    <string name="adb_expected_output_note">When it succeeds, the command prints false and 2147483647. If an error appears, Android blocked the write; some devices also need a reboot.</string>
+    <string name="adb_hint_oplus">OPPO / OnePlus / realme: temporarily switch the system language to English, enable “Disable permission monitoring” in Developer options, run the command, then switch back.</string>
+    <string name="adb_hint_xiaomi">Xiaomi / Redmi / POCO: enable “USB debugging (Security settings)” in Developer options, or Android will reject settings put global.</string>
+    <string name="adb_hint_huawei">HUAWEI / HONOR: enable “Allow ADB debugging in charge only mode” in Developer options, or USB stays charge-only and ADB commands will not apply.</string>
+    <string name="adb_hint_vivo">vivo / iQOO: if ADB reports permission denied, enable “USB debugging (Security settings)” in Developer options first.</string>
+    <string name="current_setting_value">Current setting read by app</string>
+    <string name="not_set">not set</string>
     <string name="copy">Copy</string>
     <string name="with_adb_from_a_computer">With adb, from a computer</string>
     <string name="copy_the_command">Copy the command</string>

@@ -91,6 +91,21 @@ class Tests {
         val l = Release.newer("[${one("v0.1.1")},${one("v0.2.0")},${one("v0.1.0")},${one("v0.3.0", ",\"draft\":true")},${one("v0.4.0", ",\"prerelease\":true")},${one("v0.5.0", page = "https://example.com/")},${one("nightly")}]", v("0.1.0 (1)")); assertEquals(listOf("0.2.0", "0.1.1"), l.map { "${it.version}" }); assertEquals(11364786L, l[0].size); assertEquals("$s/releases/download/v0.2.0/a.apk", l[0].apk)
         assertTrue(Release.newer("[]", v("0.1.0")).isEmpty()); assertFailsWith<IllegalArgumentException> { Release.newer("{\"message\":\"rate limit\"}", v("0.1.0")) }
         assertTrue(Release.official("moe.n4tsu.ash")); assertFalse(Release.official("com.example.clone")) }
+    @Test fun phantom() {
+        assertFalse(Phantom.disabled(null, null)); assertFalse(Phantom.disabled("", "")); assertFalse(Phantom.disabled("null", "")); assertFalse(Phantom.disabled("true", "false"))
+        assertTrue(Phantom.disabled("false", null)); assertTrue(Phantom.disabled("FALSE", "true")); assertTrue(Phantom.disabled("0", null))
+        assertTrue(Phantom.disabled(null, "false")); assertTrue(Phantom.disabled("null", "false")); assertFalse(Phantom.disabled("1", "false")); assertFalse(Phantom.disabled("garbage", null))
+        assertNull(Phantom.clean("null")); assertNull(Phantom.clean("  ")); assertEquals("false", Phantom.clean(" false "))
+        // PowerShell 5.1 / 7.1.1 / CMD compatibility: single outer double-quoted string, no $, %, &, or inner quotes
+        assertTrue(Phantom.ADB.startsWith("adb shell \"") && Phantom.ADB.endsWith("\""))
+        val inner = Phantom.ADB.removePrefix("adb shell \"").removeSuffix("\"")
+        for (bad in listOf("\"", "'", "$", "%", "&", "`")) assertFalse(bad in inner, "forbidden char $bad in ADB")
+        assertTrue("settings get global ${Phantom.WATCH}" in inner && "/system/bin/device_config get activity_manager max_phantom_processes" in inner)
+        assertEquals(Phantom.Hint.OPLUS, Phantom.hint("OPPO")); assertEquals(Phantom.Hint.OPLUS, Phantom.hint("OnePlus")); assertEquals(Phantom.Hint.OPLUS, Phantom.hint("realme"))
+        assertEquals(Phantom.Hint.XIAOMI, Phantom.hint("Xiaomi")); assertEquals(Phantom.Hint.XIAOMI, Phantom.hint("Xiaomi", "Redmi")); assertEquals(Phantom.Hint.XIAOMI, Phantom.hint("Black Shark"))
+        assertEquals(Phantom.Hint.HUAWEI, Phantom.hint("HUAWEI")); assertEquals(Phantom.Hint.HUAWEI, Phantom.hint("HONOR"))
+        assertEquals(Phantom.Hint.VIVO, Phantom.hint("vivo", "iQOO")); assertNull(Phantom.hint("Google", "google")); assertNull(Phantom.hint("samsung"))
+    }
     @Test fun changed() { val l = Changed.between(mapOf("a" to "1", "b" to "1", "c" to "1"), mapOf("a" to "1", "b" to "2", "d" to "1")); assertEquals("~ b\n- c\n+ d\n", Changed.write(l)); assertEquals(Changed.write(l), Changed.write(Changed.read(Changed.write(l))))
         for ((p, a) in listOf("vendor/lib64/passthrough/vulkan.tu.so" to Changed.Area.GPU, "chip_prod/etc/init/CameraDaemon.cfg" to Changed.Area.CAMERA, "recovery/lib64/libmsh_recovery.so" to Changed.Area.RECOVERY, "system/etc/init/teecd.cfg" to Changed.Area.SECURITY, "vendor/bin/hdfload" to Changed.Area.START, "vendor/lib64/libmsh_ril.z.so" to Changed.Area.SIM, "vendor/etc/audio/audio_policy_config.xml" to Changed.Area.SOUND)) assertEquals(a, Changed.Area.of(p), p) }
     private fun begins(vararg n: String) = n.joinToString("") { "<6>[pid=1][Init][INFO][init_common_service.c:7]ServiceStart started info $it(pid 7 uid 0)" }
