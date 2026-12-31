@@ -448,7 +448,7 @@ public class PrivilegedService extends IPrivilegedService.Stub {
 
   private int runConnectCmd(String ssid, String bssid, int sec, String pass) {
     String kind = WifiScan.INSTANCE.cmdSecArg(sec);
-    boolean hexSsid = needsHexSsid(ssid);
+    boolean hexSsid = android.os.Build.VERSION.SDK_INT >= 33 && needsHexSsid(ssid);
     ArrayList<String> cmd = new ArrayList<>();
     cmd.add("/system/bin/cmd");
     cmd.add("wifi");
