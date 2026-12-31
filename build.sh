@@ -15,7 +15,7 @@ done
 need "Turnip, drivers/mesa/mesa.sh" build/vulkan.tu.so; if [ "$PIXEL" != 1 ]; then need "PanVK (CSF), drivers/mali/mali.sh" build/vulkan.mali.so; need "PanVK (JM), drivers/mali/kirin.sh" build/vulkan.mali.jm.so; fi; need "the security chip, chip/build.sh" build/chip/libhuks_ca_hdi.z.so; need "the runtime, build.sh all" build/msh
 # Android takes a new build only with the key of the one before; with another it wants the app removed first, and every container's data with it. Keep the key.
 # DROIDMONY_KEY, DROIDMONY_KEY_ALIAS and the passphrase in the file DROIDMONY_KEY_PASS_FILE (or in DROIDMONY_KEY_PASS) name the real one; without them, and for VARIANT=debug, it is build/debug.jks, made here
-if [ "$PIXEL" = 1 ];
+if [ "$PIXEL" = 1 ]; then
   need "Lavapipe, see docs/pixel.md" build/vulkan.lvp.so
   if [ "${1:-}" = all ]; then sh drivers/vkbridge/build.sh; fi
   need "the Vulkan bridge, sh drivers/vkbridge/build.sh" build/vulkan.g4.so

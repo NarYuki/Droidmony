@@ -3,6 +3,9 @@
 set -eu
 cd "$(dirname "$0")/../.."
 case ${1:-} in ''|--payload) ;; *) echo "usage: sh tests/pixel/check.sh [--payload]" >&2; exit 2 ;; esac
+for script in build.sh native/build.sh drivers/build.sh runtime/build.sh drivers/vkbridge/build.sh tools/pack.sh; do
+    sh -n "$script"
+done
 out=build/tests/pixel-host
 mkdir -p "$out"
 python3 tests/pixel/frames.py --test
