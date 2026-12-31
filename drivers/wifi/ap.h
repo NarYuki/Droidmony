@@ -31,9 +31,9 @@ PUB int ap_main(int,char**){
   sockaddr_un addr={};addr.sun_family=AF_UNIX;
   strcpy(addr.sun_path,path);
   // A killed service leaves the runtime's empty socket placeholder behind.
-  struct stat st;
-  if(!lstat(path,&st)&&S_ISREG(st.st_mode)&&!st.st_size)unlink(path);
-  if(bind(fd,(sockaddr*)&addr,sizeof addr)){close(fd);dlclose(lib);return -1;}
+  if(bind(fd,(sockaddr*)&addr,sizeof addr)){
+    if(errno!=EADDRINUSE||unlink(path)||bind(fd,(sockaddr*)&addr,sizeof addr)){close(fd);dlclose(lib);return -1;}
+  }
   bool on=false;
   for(;;){
     sockaddr_un from={};socklen_t len=sizeof from;
