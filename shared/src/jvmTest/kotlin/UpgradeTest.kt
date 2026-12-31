@@ -17,6 +17,57 @@ class UpgradeTest {
     private fun library(vararg nr: Int): ByteArray { val b = ByteBuffer.allocate(4096).order(ByteOrder.LITTLE_ENDIAN); b.putInt(0, 0x464c457f); b.putLong(32, 64); b.putShort(56, 1); b.putInt(64, 1); b.putInt(68, 5); b.putLong(72, 0); b.putLong(80, 0); b.putLong(96, 4096); b.putLong(104, 5000); var o = 512; for (n in nr) { b.putInt(o, 0xd2800008.toInt() or (n shl 5)); b.putInt(o + 4, 0xd4000001.toInt()); b.putInt(o + 8, 0x14000001); o += 12 }; return b.array() }
     private fun archive(name: String, calls: String = "X(1) X(2)", entry: String = "0x7000", vararg files: Pair<String, String>): () -> InputStream { val x = File(d, name); for (n in listOf("root", "phone", "pc", "recovery")) File(x, n).mkdirs(); x.put("numbers/calls", calls); x.put("numbers/entry", entry); for ((p, t) in files) x.put(p, t)
         val p = ProcessBuilder("/bin/sh", "-c", "COPYFILE_DISABLE=1 tar -C $name -cf $name.tar --format ustar root phone pc recovery numbers").directory(d).start(); assertEquals(0, p.waitFor()); return { File(d, "$name.tar").inputStream() } }
+    private val mic = """<adapter name="primary">
+        <pipe name="primary_input" role="input">
+            <paProp lib="libmodule-hdi-source.z.so" role="source" moduleName="Built_in_mic"/>
+            <streamProps>
+                <streamProp format="s16le" sampleRates="48000" channelLayout="CH_LAYOUT_STEREO" bufferSize="3840" supportDevices="Builtin_Mic_In"/>
+                <streamProp format="s16le" sampleRates="16000" channelLayout="CH_LAYOUT_MONO" bufferSize="640" supportDevices="Builtin_Mic_In, Bt_SCO_In"/>
+            </streamProps>
+            <attributes><attribute name="flag" value="AUDIO_INPUT_FLAG_NORMAL"/></attributes>
+        </pipe>
+        <device name="Builtin_Mic_In" type="DEVICE_TYPE_MIC" supportPipes="primary_input,primary_input_AI"/>
+        <device name="Bt_SCO_In" type="DEVICE_TYPE_SCO" supportPipes="primary_input"/>
+    </adapter>"""
+
+    @Test fun recognition() {
+        val policy = "vendor/etc/audio/audio_policy_config.xml"
+        val strategy = "system/etc/audio/audio_source_strategy.xml"
+        val driver = archive("voice", files = arrayOf("root/vendor/lib64/libaudio_primary_impl.z.so" to "driver"))
+        fun phone(id: String): File = firmware(id).also { File(it, "root").put(policy, mic); File(it, "root/system/etc/audio").mkdirs() }
+        val c = phone("speech"); val r = File(c, "root")
+        Firmware.adjust(c, "phone", old); born(c, "old")
+        val box = Upgrade.Box(c, "phone", conf("speech"))
+        assertTrue(Upgrade.run(box, null, "2", "driver", 1, mine = driver))
+        val updated = r.text(policy)!!
+        val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        val pipes = parser.parse(updated.byteInputStream()).getElementsByTagName("pipe")
+        val route = parser.parse(r.text(strategy)!!.byteInputStream()).getElementsByTagName("item").item(0).attributes
+        assertEquals(2, pipes.length); assertEquals("AUDIO_INPUT_FLAG_VOICE_RECOGNITION", route.getNamedItem("audioFlag").nodeValue)
+        assertEquals(route.getNamedItem("pipe").nodeValue, pipes.item(1).attributes.getNamedItem("name").nodeValue)
+        assertTrue(updated.contains(mic.substringAfter("<adapter name=\"primary\">").substringBefore("</pipe>") + "</pipe>"))
+        assertTrue(updated.contains("""name="Bt_SCO_In" type="DEVICE_TYPE_SCO" supportPipes="primary_input""""))
+        assertEquals(updated, Firmware.voice(updated))
+        Firmware.overlay(c, "phone", null, false, mine = driver)
+        assertEquals(updated, r.text(policy))
+        assertTrue(Upgrade.run(box, null, "1", "old", 2, mine = old))
+        assertEquals(mic, r.text(policy)); assertNull(r.text(strategy))
+        val has = phone("other"); val custom = File(has, "root")
+        custom.put(strategy, "existing")
+        Firmware.adjust(has, "phone", driver)
+        assertEquals("existing", custom.text(strategy)); assertEquals(mic, custom.text(policy))
+        for ((id, other) in listOf("pc" to "pc", "vendor" to "phone", "edited" to "phone")) {
+            val boxDir = phone(id); val files = File(boxDir, "root")
+            val edited = File(boxDir, "edited")
+            if (id == "vendor") files.put("vendor/etc/audio/audio_source_strategy.xml", "provided")
+            if (id == "edited") { edited.put(policy, mic); files.put(policy, "custom") }
+            Firmware.overlay(boxDir, other, edited, true, mine = driver)
+            assertNull(files.text(strategy)); assertEquals(if (id == "edited") "custom" else mic, files.text(policy))
+        }
+        for (other in listOf(sound, mic.replace("16000", "48000"), mic.replace("Builtin_Mic_In,", "Other_Mic,"),
+            mic.replace("primary_input_AI", "primary_input_voice_recognition"))) assertEquals(other, Firmware.voice(other))
+    }
+
     private val sound = "<adapter name=\"primary\"><pipe name=\"a\">x</pipe>\n<pipe name=\"b\">FLAG_FAST</pipe><p supportPipes=\"a,b\"/></adapter>"
     private fun firmware(id: String): File { val c = File(d, id); val r = File(c, "root"); r.put("system/lib/ld-musl-aarch64.so.1", "").writeBytes(library(1, 2, 3)); r.put("system/etc/init/a.cfg", "firmware a"); r.put("system/etc/init/b.cfg", "firmware b"); r.put("vendor/lib64/theirs.so", "theirs"); r.put("vendor/etc/audio/audio_policy_config.xml", sound); r.put("data/user", "mine"); r.put("dev/msh_tee/key", "secret"); c.put("recovery/bin/updater", "u"); return c }
     private fun conf(id: String) = File(d, "$id.conf")

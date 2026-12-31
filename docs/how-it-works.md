@@ -128,6 +128,7 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 ## Camera and films
 * `drivers/camera/camera.cc` is HarmonyOS' camera driver, `native/camera.cc` takes the pictures with Android's Camera2: ultra wide, wide, telephoto and front, 10x to 100x by cutting out the middle.
 * The colours are Droidmony's own look in the style of XMAGE, not Huawei's processing. Portrait, night and pro mode take the same pictures as photo mode; sizes the phone does not have are scaled.
+* **Colour styles** (`drivers/camera/style.h`): the styles of HUAWEI's camera app (original, vivid, bright, black and white, nature, film, cinema, anime) with their sliders for warmth, saturation and tone. Tables, networks and rules are read from the firmware (`/chip_prod/etc/camera/cnnmodel/xtcode`, `libXTcode.so`) when a style is chosen. The CPU runs the networks, about 35 ms every three seconds on a Snapdragon 8 Gen 3. Not told to them: how bright the scene is and where faces are.
 * Films are encoded by the phone's chip (`drivers/video/omx.cc`, MediaCodec), sound comes from AAudio's microphone. HDR films are ordinary pictures placed in HLG (BT.2408), not more light. HarmonyOS gives the times of the pictures in nanoseconds from the start of the film; taken for microseconds they made the encoder spend 220 instead of 34 Mbit/s.
 
 ## What is not real

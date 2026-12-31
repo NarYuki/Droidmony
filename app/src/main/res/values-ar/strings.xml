@@ -27,7 +27,7 @@
     <string name="free_space">المساحة المتاحة</string>
     <!-- %1$s: free space, like 20 GB; %2$s: space that is needed -->
     <string name="needs">%1$s · المطلوب %2$s</string>
-    <string name="only_adreno_and_mali_are_supported">لا يستطيع HarmonyOS رسم شاشته إلا على معالجات الرسوميات Adreno (Snapdragon) ومعالجات Mali أو Immortalis الأحدث، بدءًا من Mali-G310 وG610 وG710.</string>
+    <string name="only_adreno_and_mali_are_supported">لا يستطيع HarmonyOS رسم شاشته إلا على معالجات الرسوميات Adreno (Snapdragon) وMali-G76 (Kirin 990) ومعالجات Mali أو Immortalis الأحدث، بدءًا من Mali-G310 وG610 وG710.</string>
     <string name="linux_4_19_or_newer">مطلوب Linux 4.19 أو أحدث.</string>
     <string name="not_enough_memory">الذاكرة غير كافية</string>
     <string name="memory_too_low">يلزم توفر 6 GB من الذاكرة على الأقل. في الأجهزة ذات الذاكرة الأقل، يغلق Android تطبيق Droidmony أثناء تشغيل HarmonyOS.</string>
@@ -375,6 +375,21 @@
     <string name="uninstall">إزالة التثبيت؟</string>
     <string name="uninstall_apps">إزالة التثبيت</string>
     <string name="refresh">تحديث</string>
+    <string name="preload_apps">التطبيقات المثبتة مسبقًا</string>
+    <string name="preload_apps_note">أضف تطبيقات الشركات الأخرى التي تأتي مع أجهزة HUAWEI، مثل Taobao وDouyin</string>
+    <string name="preload_about">تُنزَّل من خادم HUAWEI الأجزاء اللازمة للتطبيقات المختارة فقط، وتُثبَّت بتوقيعها الأصلي.</string>
+    <string name="preload_made">تاريخ القائمة: %1$s</string>
+    <string name="preload_zip">استخدام ملف zip لديك</string>
+    <string name="preload_zip_note">التطبيقات الموجودة في ملف update_full_preload_….zip المختار لا تُنزَّل</string>
+    <string name="preload_zip_used">تُقرأ %1$s من التطبيقات من ملف zip المختار</string>
+    <string name="preload_zip_unknown">لا يعرف Droidmony هذه الحزمة.</string>
+    <string name="preload_add">إضافة %1$s · %2$s</string>
+    <string name="preload_there">مثبَّت</string>
+    <string name="preload_failed">تعذّر تثبيت: %1$s</string>
+    <string name="preload_which">ما التطبيقات التي تريدها؟</string>
+    <string name="preload_which_note">تطبيقات الشركات الأخرى التي تأتي مع أجهزة HUAWEI. يمكنك المتابعة دون اختيار أي منها.</string>
+    <string name="preload_first">بعد اكتمال أول تشغيل لنظام HarmonyOS، يُنزّل Droidmony التطبيقات المختارة من خادم HUAWEI ويثبّتها. عند استخدام بيانات الجوّال ينتظر الاتصال بشبكة Wi-Fi.</string>
+    <string name="preload_waiting">لم يُثبَّت بعد %1$s من التطبيقات المختارة. تُثبَّت عندما يعمل HarmonyOS ويكون الهاتف متصلًا بشبكة Wi-Fi.</string>
     <string name="install_hap_apps">تثبيت HAP</string>
     <string name="harmonyos_is_not_running">HarmonyOS غير قيد التشغيل</string>
     <string name="its_own_bundle_manager_installs">مدير الحزم الخاص به يثبّت التطبيقات، لذا يجب أن يكون قيد التشغيل.</string>
