@@ -2,7 +2,7 @@
 # HarmonyOS' side of everything Android provides: allocator, display, Vulkan front, sound, video, camera, Wi-Fi, SIM, the security chip's switch, recovery. Output build/vendor/lib64 and build/*.
 # The names of HarmonyOS' libraries are enough for the linker, so none of its files is needed here.
 set -e; cd "$(dirname "$0")/.."; . tools/env.sh; need "the headers" "$SYSROOT/include"; need "Vulkan's headers" "$SYSROOT/vulkan"
-S=$SYSROOT; O=build/vendor/lib64; T=build/o/drivers; mkdir -p $O/passthrough/indirect $T
+S=$SYSROOT; O=build/vendor/lib64; T=build/o/drivers; mkdir -p $O/passthrough/indirect $O/hw $T
 H="-target aarch64-linux-musl -nostdinc -isystem $S/cl -isystem $S/include"; X="-target aarch64-linux-musl -nostdinc -nostdinc++ -isystem $S/cl -isystem $S/include"
 F="clang++ $X -I$S/vulkan -Idrivers -Iprotocol -march=armv8.2-a -mno-outline-atomics -O2 -fPIC -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fvisibility=hidden -std=c++20 -Wall -Wno-unused -Wno-missing-field-initializers -Wno-parentheses"
 L="$LINK -shared -Bsymbolic --eh-frame-hdr -z max-page-size=16384"
@@ -26,8 +26,15 @@ $F -c drivers/display/motion.cc -o $T/motion.o; $L -soname libmsh_rotation.z.so 
 driver audio/audio libaudio_primary_impl.z.so
 driver vibrator/vibrator libhdi_vibrator_impl.z.so
 driver sensor/sensor libhdi_sensor_impl.z.so
+$F -c drivers/gps/gnss.cc -o $T/gnss.o; $L -soname vendorGnssAdapter.so --no-undefined $T/gnss.o $T/libhilog.so $S/lib/libc.so -o $O/hw/vendorGnssAdapter.so
 driver video/omx passthrough/indirect/libOMX_Core.z.so
-for f in shrink.comp across.comp down.frag all.vert; do glslangValidator -V --target-env vulkan1.1 -Os drivers/vulkan/blur/$f --vn sh_${f%.*} -o $T/$f.h > /dev/null; done
+# Keep the descriptor set in the SPIR-V and the pipeline layout in agreement.
+for f in shrink.comp across.comp down.frag; do
+  for set in 3 5; do
+    glslangValidator -DHPS_SET=$set -V --target-env vulkan1.1 -Os drivers/vulkan/blur/$f --vn sh_${f%.*}_$set -o $T/$f.$set.h > /dev/null
+  done
+done
+glslangValidator -V --target-env vulkan1.1 -Os drivers/vulkan/blur/all.vert --vn sh_all -o $T/all.vert.h > /dev/null
 $F -I$T -c drivers/vulkan/icd.cc -o $T/icd.o; $L -soname vulkan.msh.so --no-undefined $T/icd.o $T/libhilog.so $S/lib/libc.so -o $O/passthrough/vulkan.msh.so
 
 # the radio and the modem that Android already runs, Android's cameras
