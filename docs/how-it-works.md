@@ -81,7 +81,11 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 
 **Volume.** The volume keys go to HarmonyOS, which shows its own bar and keeps its own volume; Android's media volume is only the upper limit. The switch in Droidmony gives the keys back to Android.
 
+**Notifications.** `msh_notes` (`drivers/helpers/notes.cc`) subscribes to them in HarmonyOS and writes each into a file in `/dev/msh/notes`; the app shows it as one of Android's (`Notices.kt`), with the name and icon of the HarmonyOS app and a channel for each app. A tap opens in HarmonyOS what the notification leads to, and one that is swiped away goes there too. Sound and vibration come from HarmonyOS alone. The container's page "System" has a switch for it.
+
 **Brightness.** HarmonyOS always takes over Android's: the app writes it to `/dev/msh/brightness`, and `msh_follow` sets it in HarmonyOS. HarmonyOS' own slider changes only the brightness of Droidmony's window, so Android's setting stays as it is and no permission is needed; that lasts until Android's brightness changes again. What HarmonyOS asks of its panel comes through the composer (`D_LIGHT`), also while it follows Android; `Glow.kt` tells the two apart.
+
+**Droidmony Tools.** An app for HarmonyOS (`harmony/`) that every container gets at its first start; once uninstalled it stays away, and the container's page "Apps" brings it back. It installs HAP, HSP and APP packages and changes the system's files. It does neither itself: it puts a question into its own folder, and Droidmony on Android answers (`Inside.kt`), with the same code as its own pages, so the first version of a changed system file is kept. No other package may be installed under this app's name, and the security chip's secrets stay closed.
 
 ## Power, recovery, developer options
 * Restart and power off in HarmonyOS' menu work. "Power off" would first try to hibernate, which takes 10 s and fails, so both hibernation settings are switched off.
@@ -127,6 +131,7 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 ## Camera and films
 * `drivers/camera/camera.cc` is HarmonyOS' camera driver, `native/camera.cc` takes the pictures with Android's Camera2: ultra wide, wide, telephoto and front, 10x to 100x by cutting out the middle.
 * The colours are Droidmony's own look in the style of XMAGE, not Huawei's processing. Portrait, night and pro mode take the same pictures as photo mode; sizes the phone does not have are scaled.
+* A photo is made of up to eight pictures taken right after each other (`native/merge.h`), without the noise reduction and sharpening of the phone's camera. They are laid over each other in tiles of 64 points and averaged; what moved in between is left out. With the flash it is one picture.
 * **Colour styles** (`drivers/camera/style.h`): the styles of HUAWEI's camera app (original, vivid, bright, black and white, nature, film, cinema, anime) with their sliders for warmth, saturation and tone. Tables, networks and rules are read from the firmware (`/chip_prod/etc/camera/cnnmodel/xtcode`, `libXTcode.so`) when a style is chosen. The CPU runs the networks, about 35 ms every three seconds on a Snapdragon 8 Gen 3. Not told to them: how bright the scene is and where faces are.
 * Films are encoded by the phone's chip (`drivers/video/omx.cc`, MediaCodec), sound comes from AAudio's microphone. HDR films are ordinary pictures placed in HLG (BT.2408), not more light. HarmonyOS gives the times of the pictures in nanoseconds from the start of the film; taken for microseconds they made the encoder spend 220 instead of 34 Mbit/s.
 
