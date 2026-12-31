@@ -27,7 +27,7 @@
     <string name="free_space">Free space</string>
     <!-- %1$s: free space, like 20 GB; %2$s: space that is needed -->
     <string name="needs">%1$s · needs %2$s</string>
-    <string name="only_adreno_and_mali_are_supported">HarmonyOS can only draw its screen on Adreno (Snapdragon) and newer Mali or Immortalis GPUs, from Mali-G310, G610 and G710 on.</string>
+    <string name="only_adreno_and_mali_are_supported">HarmonyOS can only draw its screen on Adreno (Snapdragon), Mali-G76 (Kirin 990), and newer Mali or Immortalis GPUs from Mali-G310, G610 and G710 on.</string>
     <string name="linux_4_19_or_newer">Linux 4.19 or newer is needed.</string>
     <string name="not_enough_memory">Not enough memory</string>
     <string name="memory_too_low">At least 6 GB of RAM is needed. On phones with less memory, Android closes Droidmony while HarmonyOS is starting.</string>
@@ -420,6 +420,26 @@
     <string name="uninstall">Uninstall?</string>
     <string name="uninstall_apps">Uninstall</string>
     <string name="refresh">Refresh</string>
+    <string name="preload_apps">Preinstalled apps</string>
+    <string name="preload_apps_note">Add the apps of other makers that HUAWEI\'s devices come with, such as Taobao and Douyin</string>
+    <string name="preload_about">Only the parts for the chosen apps are downloaded from HUAWEI\'s server. They are installed with their original signature.</string>
+    <!-- %1$s: a date -->
+    <string name="preload_made">List of %1$s</string>
+    <string name="preload_zip">Use a zip you have</string>
+    <string name="preload_zip_note">Apps that are in the chosen update_full_preload_….zip are not downloaded</string>
+    <!-- %1$s: a number -->
+    <string name="preload_zip_used">%1$s apps are read from the chosen zip</string>
+    <string name="preload_zip_unknown">Droidmony does not know this package.</string>
+    <!-- %1$s: a number; %2$s: a size, like 120 MB -->
+    <string name="preload_add">Add %1$s · %2$s</string>
+    <string name="preload_there">Installed</string>
+    <!-- %1$s: names of apps -->
+    <string name="preload_failed">Could not be installed: %1$s</string>
+    <string name="preload_which">Which apps do you want?</string>
+    <string name="preload_which_note">Apps of other makers that HUAWEI\'s devices come with. You can go on without choosing any.</string>
+    <string name="preload_first">When HarmonyOS has started for the first time, Droidmony downloads the chosen apps from HUAWEI\'s server and installs them. Over mobile data it waits for Wi-Fi.</string>
+    <!-- %1$s: how many -->
+    <string name="preload_waiting">%1$s chosen apps are not installed yet. They are installed when HarmonyOS runs and the phone is on Wi-Fi.</string>
     <string name="install_hap_apps">Install HAP</string>
     <string name="harmonyos_is_not_running">HarmonyOS is not running</string>
     <string name="its_own_bundle_manager_installs">Its own bundle manager installs the apps, so it has to run.</string>

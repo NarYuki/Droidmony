@@ -22,7 +22,7 @@
     <string name="needs_6_gb_or_more">%1$s（需要：6 GB 或以上）</string>
     <string name="free_space">可用空間</string>
     <string name="needs">%1$s（需要：至少 %2$s）</string>
-    <string name="only_adreno_and_mali_are_supported">只有 Adreno（Snapdragon）以及 Mali-G310、G610、G710 及更新的 Mali、Immortalis GPU 才能顯示 HarmonyOS 的畫面。</string>
+    <string name="only_adreno_and_mali_are_supported">只有 Adreno（Snapdragon）、Mali-G76（麒麟 990）以及 Mali-G310、G610、G710 及更新的 Mali、Immortalis GPU 才能顯示 HarmonyOS 的畫面。</string>
     <string name="linux_4_19_or_newer">需要 4.19 或更新版本的核心。</string>
     <string name="not_enough_memory">記憶體不足</string>
     <string name="memory_too_low">至少需要 6 GB 記憶體。記憶體低於此容量的裝置在啟動 HarmonyOS 時會被 Android 強制結束。</string>
@@ -360,12 +360,49 @@
     <string name="package_it">軟體包</string>
     <string name="upgrades">更新紀錄</string>
     <string name="there_has_been_no_upgrade">建立後未曾更新過。</string>
+    <string name="upgrade_details">更新內容</string>
+    <string name="what_has_changed">變更內容</string>
+    <string name="changed_system_files">已變更的系統檔案</string>
+    <string name="apps_data_and_settings_were">應用程式、資料與設定維持不變。</string>
+    <string name="no_list_of_files">沒有已變更檔案的紀錄</string>
+    <string name="which_files_an_upgrade_changes">自 Droidmony 0.1.1 的更新起會記錄已變更的檔案。</string>
+    <string name="no_file_has_changed">沒有變更任何系統檔案</string>
+    <string name="file_added">新增：%1$s</string>
+    <string name="file_changed">變更：%1$s</string>
+    <string name="file_removed">移除：%1$s</string>
+    <string name="area_gpu">GPU 驅動程式</string>
+    <string name="area_screen">畫面顯示</string>
+    <string name="area_sound">音訊</string>
+    <string name="area_video">影片播放</string>
+    <string name="area_camera">相機</string>
+    <string name="area_wifi">Wi-Fi</string>
+    <string name="area_sim">SIM 卡與行動網路</string>
+    <string name="area_security">安全晶片與解鎖</string>
+    <string name="area_mouse">滑鼠與觸控板</string>
+    <string name="area_library">C 函式庫</string>
+    <string name="area_start">啟動與服務</string>
+    <string name="area_recovery">復原模式</string>
 
     <!-- ==== Apps of a container ==== -->
 
     <string name="uninstall">要解除安裝嗎？</string>
     <string name="uninstall_apps">解除安裝</string>
     <string name="refresh">重新整理</string>
+    <string name="preload_apps">預裝應用程式</string>
+    <string name="preload_apps_note">加入華為裝置內建的第三方應用程式，例如淘寶和抖音</string>
+    <string name="preload_about">只從華為伺服器下載所選應用程式需要的部分，並保留原始簽章安裝。</string>
+    <string name="preload_made">清單日期：%1$s</string>
+    <string name="preload_zip">使用已儲存的 zip</string>
+    <string name="preload_zip_note">選擇 update_full_preload_….zip 後，其中的應用程式不需下載</string>
+    <string name="preload_zip_used">從所選 zip 讀取 %1$s 個應用程式</string>
+    <string name="preload_zip_unknown">Droidmony 的清單中沒有這個套件。</string>
+    <string name="preload_add">加入 %1$s 個 · %2$s</string>
+    <string name="preload_there">已安裝</string>
+    <string name="preload_failed">無法安裝：%1$s</string>
+    <string name="preload_which">要安裝哪些應用程式？</string>
+    <string name="preload_which_note">這些是華為裝置內建的第三方應用程式。也可以不選，直接繼續。</string>
+    <string name="preload_first">HarmonyOS 首次啟動完成後，Droidmony 會從華為伺服器下載所選應用程式並安裝。使用行動數據時，會等到連上 Wi-Fi 後再下載。</string>
+    <string name="preload_waiting">還有 %1$s 個所選應用程式尚未安裝。HarmonyOS 執行中且手機連上 Wi-Fi 時會自動安裝。</string>
     <string name="install_hap_apps">安裝 HAP</string>
     <string name="harmonyos_is_not_running">HarmonyOS 未在執行</string>
     <string name="its_own_bundle_manager_installs">應用程式由 HarmonyOS 本身的套件管理員安裝，因此需要先啟動它。</string>
@@ -535,6 +572,20 @@
 
     <string name="version_settings">版本 %1$s</string>
     <string name="start_the_last_container_with">開啟應用程式時啟動上次的容器</string>
+    <string name="update_droidmony">Droidmony 更新</string>
+    <string name="check_for_updates">檢查更新</string>
+    <string name="asking_github">正在查詢 GitHub</string>
+    <string name="this_is_the_newest_version">已是最新版本</string>
+    <string name="github_could_not_be_reached">無法連線至 GitHub</string>
+    <string name="check_when_the_app_starts">開啟應用程式時檢查</string>
+    <string name="see_what_is_new">檢視更新內容</string>
+    <string name="droidmony_is_available">Droidmony %1$s 已發布</string>
+    <string name="before_updating">更新前須知</string>
+    <string name="new_in_it">新增功能</string>
+    <string name="fixed_in_it">問題修復</string>
+    <string name="container_system">容器系統</string>
+    <string name="known_issues">已知問題</string>
+    <string name="updates_of_droidmony">Droidmony 更新</string>
     <string name="menu_over_harmonyos">HarmonyOS 畫面中的選單</string>
     <string name="if_three_fingers_already_do_settings">如果與 Android 的三指截圖等操作衝突，請選擇按鈕。按鈕可拖曳到任意位置。</string>
     <string name="open_it_with">開啟方式</string>
@@ -599,6 +650,24 @@
     <string name="try_again_report">重試</string>
     <string name="upgrading_the_container">正在更新容器</string>
     <string name="harmonyos_system_files_are_being">正在更新 HarmonyOS 系統檔案，使其與 Droidmony %1$s 一致，應用程式與資料維持不變。\n\n完成後，HarmonyOS 會自動啟動。</string>
+    <string name="programs_and_steps">程序 %1$s · 步驟 %2$s/%3$s</string>
+    <string name="seconds_cpu_memory">%1$s 秒   CPU %2$s%%   %3$s</string>
+    <string name="the_container_will_be_upgraded">即將更新容器</string>
+    <string name="upgrade_begins_soon">HarmonyOS 系統檔案將會更新至與 Droidmony %1$s 一致，應用程式與資料維持不變。\n\n若取消，HarmonyOS 將不會啟動，並於下次啟動時再次詢問。</string>
+    <string name="tap_the_screen_to_cancel">輕觸螢幕即可取消</string>
+    <plurals name="begins_in_seconds">
+        <item quantity="other">%1$s 秒後開始</item>
+    </plurals>
+    <string name="harmonyos_could_not_be_started">無法啟動 HarmonyOS</string>
+    <string name="the_gpu_cannot_be_used">GPU 驅動程式不支援此手機的 GPU，因此無法繪製 HarmonyOS 畫面。較新版本的 Droidmony 可能會支援。</string>
+    <string name="the_gpu_driver_does_not">Droidmony 內建的 GPU 驅動程式不支援 %1$s 的 GPU。</string>
+    <string name="a_needed_program_keeps_ending">HarmonyOS 啟動所需的程序發生當機，因此已停止啟動。應用程式與資料仍完整保留。\n\n若每次啟動都發生此問題，請在容器的「記錄」頁面儲存所有記錄，並至 GitHub 回報。</string>
+    <string name="ended_with">%1$s 異常結束（%2$s）。</string>
+    <string name="android_ends_harmonyos_programs">Android 持續終止 HarmonyOS 的程序，因此已停止啟動。請在 Droidmony 設定中解除「程序數限制」後重試。</string>
+    <string name="was_ended_from_outside">%1$s 遭到強制終止（signal 9）。</string>
+    <string name="the_first_program_did_not">HarmonyOS 的第一個程序在系統啟動前便已結束。應用程式與資料仍完整保留。</string>
+    <string name="an_error_came_up_before">準備啟動 HarmonyOS 時發生錯誤。應用程式與資料仍完整保留。</string>
+    <string name="error_of_the_preparation">無法完成啟動準備。</string>
     <plurals name="of_files">
         <item quantity="other">%2$s / %1$s 個檔案</item>
     </plurals>

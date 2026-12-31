@@ -12,7 +12,7 @@ import java.util.*;
 /** Starts HarmonyOS' init in the runtime (libmsh.so, an ordinary program in the app's library folder) and shows its screen (libscreen.so). */
 public class Main extends Activity implements SurfaceHolder.Callback, View.OnTouchListener {
   static { System.loadLibrary("screen"); System.loadLibrary("cam"); }
-  static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count); static native int wifiNext(byte[] out, int cap); static native void wifiDone(int id, int res);
+  static native int listen(long magic); static native void surface(Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees); static native long hold(boolean asleep); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count); static native int wifiNext(byte[] out, int cap); static native void wifiDone(int id, int res); static native int gpsNext(int[] out); static native void gpsFix(int flags, int sats, double lat, double lon, double alt, float speed, float bearing, float hacc, float vacc, float sacc, float bacc, long timeMs, long bootNs);
   static android.content.Context appCtx;
   static int torch(int cam, float level) {
     try {
@@ -129,6 +129,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (want.isEmpty()) answered.countDown(); else { getPreferences(0).edit().putBoolean("asked", true).putBoolean("asked.camera", true).putBoolean("asked.mic", true).putBoolean("asked.notes", true).apply(); requestPermissions(want.toArray(new String[0]), 1); }
     vibStart();
     sensorsInit();
+    gpsInit();
     wifiStart();
     go(); }
   final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
@@ -366,8 +367,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     listen(m); }
   /** For tests: a command in run/cmd (only this app and "run-as" can write there) is run inside HarmonyOS, its output goes to run/cmd.out. */
   void command() throws Exception { File f = new File(base, "run/cmd"); if (!f.exists()) return; String c = new String(java.nio.file.Files.readAllBytes(f.toPath())); f.delete(); File o = new File(base, "run/cmd.tmp"); java.lang.Process p = run(o, rt, root.getPath(), "/system/bin/sh", "sh", "-c", c); if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly(); o.renameTo(new File(base, "run/cmd.out")); }
-  /** Everything of HarmonyOS that still runs: the programs of the runtime, which belong to this app and call themselves "msh". */
-  static int left(boolean end) { int n = 0; File[] ps = new File("/proc").listFiles(); if (ps != null) for (File p : ps) { try (BufferedReader r = new BufferedReader(new FileReader(p + "/cmdline"))) { String l = r.readLine(); if (l == null || !l.startsWith("msh\0")) continue; n++; if (end) android.os.Process.killProcess(Integer.parseInt(p.getName())); } catch (IOException | NumberFormatException e) { } } return n; }
+  /** Everything of HarmonyOS that still runs: the programs of the runtime, which belong to this app and call themselves "msh", or are the app's own libmsh.so (init, helper); Fleet.runtimeRoot tells them. */
+  static int left(boolean end) { int n = 0; File[] ps = new File("/proc").listFiles(); if (ps != null) for (File p : ps) { try (BufferedReader r = new BufferedReader(new FileReader(p + "/cmdline"))) { String l = r.readLine(); if (l == null || droidmony.Fleet.INSTANCE.runtimeRoot(l) == null) continue; n++; if (end) android.os.Process.killProcess(Integer.parseInt(p.getName())); } catch (IOException | NumberFormatException e) { } } return n; }
   static int turn; boolean mine(int t) { synchronized (Main.class) { return t == turn; } }
   /** Runs HarmonyOS until it switches itself off, and starts it again when it asks for that or has broken down. */
   final Runnable volumeHeld = () -> { if (frames() == 0) menu = true; };
@@ -377,7 +378,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       quick = !menu && SystemClock.elapsedRealtime() - t < 60000 ? quick + 1 : 0; if (quick == 3) { quick = 0; menu = true; } } } // three starts in a row that ended within a minute: something is broken, the menu can help
   /** One run; true if HarmonyOS wanted to be switched off. */
   boolean once(int me) throws Exception { monitor.setPhase(droidmony.Stage.PREPARE); if (!new File(root, "system/bin/init").exists()) { bad = Refusal.of(this, new File(root, "system/bin/init") + ": no such file"); return false; }
-    if (init == null || !init.isAlive()) { wipe(new File(root, "dev/unix")); wipe(new File(root, "dev/__parameters__")); dirs(); answered.await(2, java.util.concurrent.TimeUnit.MINUTES); if (pc) { sized.await(10, java.util.concurrent.TimeUnit.SECONDS); if (width == 0) { bad = Refusal.of(this, "The screen did not turn on its side."); return false; } } Refusal no = Installer.before(this, id, conf, eye); if (no == Installer.NOT_NOW) { h.post(this::finishAndRemoveTask); return false; } if (no != null) { bad = no; return false; } h.post(report::hide); screen(); identity(); touchscreen(); cable(); Journal.turn(base); logged = false; helper(); init = run(new File(base, "run/init.log"), Gpu.environment(), rt, "1" + root.getPath(), "/system/bin/init", "/bin/init", "--second-stage", "0"); }
+    if (init == null || !init.isAlive()) { wipe(new File(root, "dev/unix")); wipe(new File(root, "dev/__parameters__")); dirs(); answered.await(2, java.util.concurrent.TimeUnit.MINUTES); if (pc) { sized.await(10, java.util.concurrent.TimeUnit.SECONDS); if (width == 0) { bad = Refusal.of(this, "The screen did not turn on its side."); return false; } } Refusal no = Installer.before(this, id, conf, eye); if (no == Installer.NOT_NOW) { h.post(this::finishAndRemoveTask); return false; } if (no != null) { bad = no; return false; } h.post(report::hide); screen(); identity(); touchscreen(); cable(); Journal.turn(base); logged = false; Store.sweep(id); helper(); init = run(new File(base, "run/init.log"), Gpu.environment(), rt, "1" + root.getPath(), "/system/bin/init", "/bin/init", "--second-stage", "0"); }
     monitor.setPhase(droidmony.Stage.INIT);
     int few = 0, dark = 0; boolean drawn = false; for (int k = 0; mine(me); k++) { if (!drawn && frames() > 0) { drawn = true; logo(false); show(""); h.post(this::pip); } if (!init.isAlive()) { int e = init.exitValue(); droidmony.Fault x = mine(me) && !menu ? monitor.over(e) : null; if (x != null) bad = Refusal.of(this, x, monitor.report(x.getProgram())); return e == 43; } droidmony.Fault x = monitor.fault(); if (x != null) { bad = Refusal.of(this, x, monitor.report(x.getProgram())); return false; } if (menu) { monitor.setPhase(droidmony.Stage.STOPPING); orderly(); return false; } command(); changed(); knob(); if (net != null) { net.traffic(); if (k % 8 == 0) net.radio(); } Journal.trim(base); if (drawn && !logged && conf.on("log.all")) { logged = true; run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog"); } if (drawn) Inside.follow(this, id, monitor.getDone()); StringBuilder t = new StringBuilder(); int n = 0; File[] ps = new File("/proc").listFiles(); if (ps != null) for (File p : ps) { try (BufferedReader r = new BufferedReader(new FileReader(p + "/cmdline"))) { String l = r.readLine(); if (l == null) continue; String[] w = l.split("\0"); if (w.length > 3 && w[0].equals("msh")) { n++; t.append(w[2].substring(w[2].lastIndexOf('/') + 1)).append(' ').append(w.length > 4 ? w[4] : "").append('\n'); } } catch (IOException e) { } }
       dark = asleep() != 0 && frames() > 0 ? dark + 1 : 0; boolean z = dark > 4 && !inPip; /* not while it switches off */ h.post(() -> wake.show(z, name(), java.util.TimeZone.getTimeZone(zoneName()))); few = frames() > 0 && n < 8 ? few + 1 : 0; if (few == 8) return false; for (int i = 0; i < (drawn ? 1 : 14) && (drawn || frames() == 0); i++) Thread.sleep(drawn ? 700 : 50); } return false; }
@@ -488,6 +489,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
           if (e.values.length < 4) v3 = (float) Math.sqrt(Math.max(0.0, 1.0 - v0 * v0 - v1 * v1 - v2 * v2));
           cnt = 4;
         }
+        if (!Float.isFinite(v0) || (cnt > 1 && !Float.isFinite(v1)) || (cnt > 2 && !Float.isFinite(v2)) || (cnt > 3 && !Float.isFinite(v3))) return;
         senEvent(type, e.timestamp, e.accuracy, v0, v1, v2, v3, cnt);
       }
       public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
@@ -555,6 +557,170 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     t.setDaemon(true);
     t.start();
   }
+  // ---- GNSS: bridges Android LocationManager to HarmonyOS vendorGnssAdapter.so (drivers/gps/gnss.cc -> native/screen.cc) ----
+  static volatile boolean gpsOn;
+  static volatile android.location.LocationManager gpsMgr;
+  static HandlerThread gpsThread;
+  static Handler gpsHandler;
+  static final Object gpsLock = new Object();
+  static final ArrayList<android.location.LocationListener> gpsListeners = new ArrayList<>();
+  static android.os.CancellationSignal gpsCancel;
+  static volatile boolean gpsActive;
+  static volatile long gpsIntervalMs = 1000L;
+  static volatile long gpsLastGpsMs;
+  static volatile long gpsLastEmitMs;
+  static volatile long gpsLastRealMs;
+  static volatile android.location.Location gpsLastLoc;
+  static volatile boolean gpsLoggedFix;
+  static final Runnable gpsPulse = new Runnable() {
+    public void run() {
+      Handler gh;
+      android.location.Location loc;
+      long iv;
+      synchronized (gpsLock) {
+        if (!gpsActive) return;
+        gh = gpsHandler;
+        loc = gpsLastLoc;
+        iv = gpsIntervalMs;
+      }
+      long now = SystemClock.elapsedRealtime();
+      if (loc != null && now - gpsLastRealMs < 300_000L && now - gpsLastEmitMs >= iv - 100L) {
+        gpsSend(loc, true);
+      }
+      if (gh != null && gpsActive) gh.postDelayed(this, Math.max(1000L, iv));
+    }
+  };
+  static void gpsSend(android.location.Location loc, boolean refreshTime) {
+    if (loc == null) return;
+    double lat = loc.getLatitude(), lon = loc.getLongitude();
+    if (!Double.isFinite(lat) || !Double.isFinite(lon)) return;
+    if (lat == 0.0 && lon == 0.0) return;
+    int flags = (1 << 0) | (1 << 1) | (1 << 5) | (1 << 9) | (1 << 10);
+    double alt = 0.0;
+    if (loc.hasAltitude() && Double.isFinite(loc.getAltitude())) { alt = loc.getAltitude(); flags |= (1 << 2); }
+    float speed = 0f, bearing = 0f, hacc = 15f, vacc = 0f, sacc = 0f, bacc = 0f;
+    if (loc.hasSpeed() && Float.isFinite(loc.getSpeed())) { speed = loc.getSpeed(); flags |= (1 << 3); }
+    if (loc.hasBearing() && Float.isFinite(loc.getBearing())) { bearing = loc.getBearing(); flags |= (1 << 4); }
+    if (loc.hasAccuracy() && Float.isFinite(loc.getAccuracy()) && loc.getAccuracy() > 0f) hacc = loc.getAccuracy();
+    if (loc.hasVerticalAccuracy() && Float.isFinite(loc.getVerticalAccuracyMeters()) && loc.getVerticalAccuracyMeters() > 0f) { vacc = loc.getVerticalAccuracyMeters(); flags |= (1 << 6); }
+    if (loc.hasSpeedAccuracy() && Float.isFinite(loc.getSpeedAccuracyMetersPerSecond()) && loc.getSpeedAccuracyMetersPerSecond() > 0f) { sacc = loc.getSpeedAccuracyMetersPerSecond(); flags |= (1 << 7); }
+    if (loc.hasBearingAccuracy() && Float.isFinite(loc.getBearingAccuracyDegrees()) && loc.getBearingAccuracyDegrees() > 0f) { bacc = loc.getBearingAccuracyDegrees(); flags |= (1 << 8); }
+    long nowWall = System.currentTimeMillis();
+    long nowBoot = SystemClock.elapsedRealtimeNanos();
+    long timeMs = (!refreshTime && loc.getTime() > 0 && Math.abs(nowWall - loc.getTime()) < 5_000L) ? loc.getTime() : nowWall;
+    long bootNs = (!refreshTime && loc.getElapsedRealtimeNanos() > 0 && Math.abs(nowBoot - loc.getElapsedRealtimeNanos()) < 5_000_000_000L) ? loc.getElapsedRealtimeNanos() : nowBoot;
+    gpsLastEmitMs = SystemClock.elapsedRealtime();
+    if (!gpsLoggedFix) {
+      gpsLoggedFix = true;
+      android.util.Log.i("msh", "gps fix: provider=" + loc.getProvider() + " hacc=" + Math.round(hacc) + "m alt=" + loc.hasAltitude() + " cached=" + refreshTime);
+    }
+    gpsFix(flags, 0, lat, lon, alt, speed, bearing, hacc, vacc, sacc, bacc, timeMs, bootNs);
+  }
+  static void gpsEmit(android.location.Location loc) {
+    if (loc == null) return;
+    double lat = loc.getLatitude(), lon = loc.getLongitude();
+    if (!Double.isFinite(lat) || !Double.isFinite(lon)) return;
+    if (lat == 0.0 && lon == 0.0) return;
+    long now = SystemClock.elapsedRealtime();
+    boolean isGps = android.location.LocationManager.GPS_PROVIDER.equals(loc.getProvider());
+    if (isGps) gpsLastGpsMs = now;
+    else if (gpsLastGpsMs > 0 && now - gpsLastGpsMs < 10_000L) return; // keep fresh GPS precision & altitude over coarser network fixes
+    gpsLastLoc = loc;
+    gpsLastRealMs = now;
+    gpsSend(loc, false);
+  }
+  static void gpsStopAll() {
+    android.location.LocationManager lm = gpsMgr;
+    synchronized (gpsLock) {
+      boolean was = gpsActive;
+      gpsActive = false;
+      if (gpsHandler != null) gpsHandler.removeCallbacks(gpsPulse);
+      if (gpsCancel != null) { try { gpsCancel.cancel(); } catch (RuntimeException e) { } gpsCancel = null; }
+      if (lm != null) for (android.location.LocationListener li : gpsListeners) { try { lm.removeUpdates(li); } catch (RuntimeException e) { } }
+      gpsListeners.clear();
+      gpsLastGpsMs = 0L;
+      gpsLoggedFix = false;
+      if (was) android.util.Log.i("msh", "gps stop");
+    }
+  }
+  static void gpsStart(int intervalMs) {
+    android.content.Context ctx = appCtx;
+    android.location.LocationManager lm = gpsMgr;
+    if (ctx == null || lm == null || gpsThread == null || gpsHandler == null) return;
+    boolean fine = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    boolean coarse = ctx.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    if (!fine && !coarse) { android.util.Log.w("msh", "gps start: no location permission"); return; }
+    long iv = Math.max(500L, Math.min(30_000L, intervalMs > 0 ? intervalMs : 1000L));
+    gpsStopAll();
+    List<String> all;
+    try { all = lm.getAllProviders(); } catch (RuntimeException e) { return; }
+    String[] want = fine
+      ? new String[]{ android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.FUSED_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER }
+      : new String[]{ android.location.LocationManager.FUSED_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER };
+    android.location.Location best = null;
+    long nowWall = System.currentTimeMillis();
+    StringBuilder started = new StringBuilder();
+    synchronized (gpsLock) {
+      gpsActive = true;
+      gpsIntervalMs = iv;
+      gpsLoggedFix = false;
+      Looper looper = gpsThread.getLooper();
+      Handler gh = gpsHandler;
+      android.os.CancellationSignal cs = new android.os.CancellationSignal();
+      gpsCancel = cs;
+      String currentProvider = null;
+      for (String p : want) {
+        if (!all.contains(p)) continue;
+        try {
+          android.location.Location last = lm.getLastKnownLocation(p);
+          if (last != null && nowWall - last.getTime() < 1_800_000L) {
+            if (best == null || last.getTime() > best.getTime() || (android.location.LocationManager.GPS_PROVIDER.equals(p) && nowWall - last.getTime() < 60_000L)) best = last;
+          }
+          android.location.LocationListener li = new android.location.LocationListener() {
+            public void onLocationChanged(android.location.Location location) { gpsEmit(location); }
+            public void onProviderEnabled(String provider) { }
+            public void onProviderDisabled(String provider) { }
+          };
+          lm.requestLocationUpdates(p, iv, 0f, li, looper);
+          gpsListeners.add(li);
+          if (started.length() > 0) started.append(',');
+          started.append(p);
+          if (currentProvider == null && !android.location.LocationManager.GPS_PROVIDER.equals(p)) currentProvider = p;
+        } catch (SecurityException | IllegalArgumentException e) { android.util.Log.w("msh", "gps " + p + ": " + e); }
+      }
+      if (currentProvider != null && android.os.Build.VERSION.SDK_INT >= 30) {
+        try { lm.getCurrentLocation(currentProvider, cs, r -> gh.post(r), loc -> { if (gpsActive) gpsEmit(loc); }); }
+        catch (SecurityException | IllegalArgumentException e) { android.util.Log.w("msh", "gps current " + currentProvider + ": " + e); }
+      }
+      gh.postDelayed(gpsPulse, Math.max(1000L, iv));
+    }
+    android.util.Log.i("msh", "gps start: iv=" + iv + "ms providers=" + started + " cached=" + (best != null));
+    if (best != null) {
+      gpsLastLoc = best;
+      gpsLastRealMs = SystemClock.elapsedRealtime();
+      gpsSend(best, true);
+    }
+  }
+  void gpsInit() {
+    android.location.LocationManager lm = getApplicationContext().getSystemService(android.location.LocationManager.class);
+    if (lm == null) return;
+    gpsMgr = lm;
+    synchronized (Main.class) { if (gpsOn) return; gpsOn = true; }
+    gpsThread = new HandlerThread("msh-gps");
+    gpsThread.start();
+    gpsHandler = new Handler(gpsThread.getLooper());
+    Thread t = new Thread(() -> {
+      int[] cmd = new int[2];
+      while (true) {
+        if (gpsNext(cmd) < 2) continue;
+        int op = cmd[0], iv = cmd[1];
+        if (op == 1) gpsStart(iv);
+        else if (op == 2 || op == 3) gpsStopAll();
+      }
+    }, "msh-gps-cmd");
+    t.setDaemon(true);
+    t.start();
+  }
   static volatile boolean wifiOn;
   static String cstr(byte[] b, int off, int len) {
     int end = off;
@@ -592,5 +758,5 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     t.setDaemon(true);
     t.start();
   }
-  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { senStopAll(); if (net != null) net.close(); ShizukuBridge.unbind(); if (senThread != null) { senThread.quitSafely(); senThread = null; } if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
+  protected void onDestroy() { super.onDestroy(); if (isFinishing()) { senStopAll(); gpsStopAll(); if (net != null) net.close(); ShizukuBridge.unbind(); if (senThread != null) { senThread.quitSafely(); senThread = null; } if (gpsThread != null) { gpsThread.quitSafely(); gpsThread = null; } if (vibDev != null) try { vibDev.cancel(); } catch (RuntimeException e) { } if (monitor != null) monitor.end(); Running.end(this); synchronized (Main.class) { turn++; } if (init != null) init.destroyForcibly(); if (helper != null) helper.destroyForcibly(); left(true); android.os.Process.killProcess(android.os.Process.myPid()); } }
 }

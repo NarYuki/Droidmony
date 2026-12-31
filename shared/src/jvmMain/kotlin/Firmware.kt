@@ -13,7 +13,9 @@ import java.util.zip.Inflater
 class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long)
 
 /** Where a package comes from: a file, or a server. Both can be read from any place. */
-interface Source : Closeable { val size: Long; fun open(at: Long): InputStream; override fun close() {} }
+interface Source : Closeable { val size: Long; fun open(at: Long): InputStream
+    /** The same when only what lies before `end` is wanted: a server is asked for no more. */
+    fun open(at: Long, end: Long): InputStream = open(at); override fun close() {} }
 
 class FileSource(private val channel: FileChannel, private val closer: Closeable? = null) : Source {
     override val size = channel.size()
@@ -38,12 +40,13 @@ class NetSource(address: String, private val stop: () -> Boolean = { false }, pr
     private class Final(m: String) : IOException(m)
     private class Piece(val from: Long, val n: Int, val b: ByteArray) { var have = 0; var bad: IOException? = null }
 
-    override fun open(at: Long): InputStream = Flow(at)
+    override fun open(at: Long): InputStream = Flow(at, size)
+    override fun open(at: Long, end: Long): InputStream = Flow(at, minOf(end, size))
     /** The parts from `at` on. It begins with one small part alone, so that a look at a table does not start a flood; each further one is larger, and only then many run at once. */
-    private inner class Flow(at: Long) : InputStream() {
+    private inner class Flow(at: Long, private val end: Long) : InputStream() {
         private val lock = Object(); private val order = ArrayDeque<Piece>(); private val todo = ArrayDeque<Piece>(); private val spare = ArrayDeque<ByteArray>(); private var ahead = at; private var given = 0; private var off = 0; private var closed = false; private var threads = 0; private var troubled = 0; private var told = false
         /** Under the lock: as many parts as may lie in memory. */
-        private fun plan() { while (!closed && ahead < size && order.size < (if (given < 2) 1 else lines + SPARE)) { val n = minOf(size - ahead, if (given < 2) FIRST.toLong() else PART.toLong()).toInt(); val b = if (n > FIRST) spare.removeFirstOrNull() ?: ByteArray(PART) else ByteArray(n); val p = Piece(ahead, n, b); ahead += n; given++; order.add(p); todo.add(p); if (threads < lines && threads < order.size) { threads++; Thread({ work() }, "part").apply { isDaemon = true; start() } } }; lock.notifyAll() }
+        private fun plan() { while (!closed && ahead < end && order.size < (if (given < 2) 1 else lines + SPARE)) { val n = minOf(end - ahead, if (given < 2) FIRST.toLong() else PART.toLong()).toInt(); val b = if (n > FIRST) spare.removeFirstOrNull() ?: ByteArray(PART) else ByteArray(n); val p = Piece(ahead, n, b); ahead += n; given++; order.add(p); todo.add(p); if (threads < lines && threads < order.size) { threads++; Thread({ work() }, "part").apply { isDaemon = true; start() } } }; lock.notifyAll() }
         private fun work() { while (true) { val p = synchronized(lock) { while (todo.isEmpty() && !closed) lock.wait(); if (closed) return; todo.removeFirst() }; fetch(p) } }
         private fun over() = stop() || synchronized(lock) { closed }
         private fun fetch(p: Piece) { var since = 0L; var rest = 1000L; try { while (p.have < p.n) { if (over()) return
@@ -53,7 +56,7 @@ class NetSource(address: String, private val stop: () -> Boolean = { false }, pr
         private fun tell(x: Boolean) { if (x != told) { told = x; waiting(x) } }
         override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 255 }
         override fun read(b: ByteArray, o: Int, n: Int): Int { if (n == 0) return 0; while (true) { var stuck = false
-            synchronized(lock) { if (closed) throw IOException("closed"); if (order.isEmpty()) { if (ahead >= size) return -1; plan() }; val p = order.first(); if (p.have > off) { val k = minOf(n, p.have - off); System.arraycopy(p.b, off, b, o, k); off += k; if (off == p.n) { order.removeFirst(); off = 0; if (p.b.size == PART) spare.add(p.b); plan() }; stuck = false; return k.also { if (told) { told = false; waiting(false) } } }
+            synchronized(lock) { if (closed) throw IOException("closed"); if (order.isEmpty()) { if (ahead >= end) return -1; plan() }; val p = order.first(); if (p.have > off) { val k = minOf(n, p.have - off); System.arraycopy(p.b, off, b, o, k); off += k; if (off == p.n) { order.removeFirst(); off = 0; if (p.b.size == PART) spare.add(p.b); plan() }; stuck = false; return k.also { if (told) { told = false; waiting(false) } } }
                 p.bad?.let { throw it }; if (stop()) throw InterruptedIOException("stopped"); lock.wait(200); stuck = p.have <= off && troubled > 0 }
             if (stuck) tell(true) } }
         override fun close() { synchronized(lock) { closed = true; todo.clear(); order.clear(); spare.clear(); lock.notifyAll() } }
@@ -301,13 +304,32 @@ object Firmware {
         }
         // the loader takes every driver the folder names: those for HUAWEI's GPUs are put aside, whatever number they have. One of a former run is in `aside` already
         val icd = "vendor/etc/vulkan/icd.d"; if (sure && now.any { it.startsWith("$icd/") }) for (n in listOf(File(root, icd), File(aside, icd)).flatMap { it.list()?.toList() ?: emptyList() }.toSortedSet()) { val p = "$icd/$n"; if (!n.endsWith(".json") || p in now || way(p)?.path?.startsWith(root.path + "/") != true) continue; now += p; save(now + was); away(p, false) }
-        for (p in was - now) { val o = File(aside, p); val f = way(p) ?: continue; if (there(o)) java.nio.file.Files.move(o.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) else if (there(File(root, p)) && f.path.startsWith(root.path + "/")) f.delete() }
+        val speech = "system/$strategy"
+        val policy = "vendor/etc/audio/audio_policy_config.xml"
+        fun sound(xml: String): String {
+            val base = normalStreams(xml)
+            // Keep the strategy and the input together. Preserve firmware and user routes.
+            if (kind != "phone" || !sure || "vendor/lib64/libaudio_primary_impl.z.so" !in now ||
+                edited?.let { dir -> File(dir, policy).isFile || File(dir, speech).isFile } == true ||
+                !File(root, "system/etc/audio").isDirectory ||
+                listOf("vendor", "sys_prod", "chip_prod").any { part -> there(File(root, "$part/$strategy")) }) return base
+            val target = way(speech) ?: return base
+            if (speech !in was && there(target)) return base
+            val updated = voice(base)
+            if (updated != base) {
+                now += speech
+                if (speech !in was) save(now + was)
+                put(target, false) { out -> out.write(voiceSource.toByteArray()) }
+            }
+            return updated
+        }
 
         /** Changes a file of the firmware, from its own text. */
         fun amend(p: String, change: (ByteArray) -> ByteArray) { val f = way(p) ?: return; if (!f.isFile) return; if (sure) away(p, true); val o = File(aside, p); val b = change((if (o.isFile) o else f).readBytes()); put(f, f.canExecute()) { it.write(b) } }
         val musl = "system/lib/ld-musl-aarch64.so.1"; File(aside, musl).let { o -> if (!o.isFile) { val f = File(root, musl); o.parentFile.mkdirs(); val b = pristine(f.readBytes()); put(o, true) { it.write(b) } } }
         val (l, s) = library(File(aside, musl).readBytes(), numbers["entry"]!!.trim().removePrefix("0x").toLong(16), Regex("X\\((\\d+)\\)").findAll(numbers["calls"]!!).map { it.groupValues[1].toInt() }.toSet()); put(File(root, "$musl.stubs"), false) { it.write(s) }; put(File(root, musl), true) { it.write(l) }
         amend("vendor/etc/audio/audio_policy_config.xml") { sound(String(it)).toByteArray() }
+        for (p in was - now) { val o = File(aside, p); val f = way(p) ?: continue; if (there(o)) java.nio.file.Files.move(o.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) else if (there(File(root, p)) && f.path.startsWith(root.path + "/")) f.delete() }
         amend("system/etc/init/resource_schedule_service.cfg") { bare(String(it)).toByteArray() }
         // the numbers of the driver hosts: a computer has them in the firmware's file that one of ours covers (a container without its original in the list made then), a phone in the folder adjust() has put aside
         val pc = kind == "pc"; val own = File(if (pc) aside else root, "chip_prod/etc/init${if (pc) "" else ".hw"}/hdf_devhost.cfg"); val theirs = if (own.isFile) drivers(own.readText()) { File(root, if (pc) it else it.replaceFirst("/etc/init/", "/etc/init.hw/")) } else if (pc) before else null
@@ -346,8 +368,45 @@ object Firmware {
             if (nr >= 0 && nr !in ours) continue; w(0xa9bf7bfd.toInt(), jump(0x94000000.toInt(), 8L - (a + 4)), 0xa8c17bfd.toInt(), jump(0x14000000, site + 4 - (st + 12))); b.putInt(o + 4 * i, jump(0x14000000, st - site)) } }
         return d to s.toByteArray() }
 
+    // Speech recognition can ask for a mono stream and four microphone channels together.
+    // Audio policy only accepts that request on a separate input. Leave existing routes alone.
+    private const val recognition = "primary_input_voice_recognition"
+    private const val strategy = "etc/audio/audio_source_strategy.xml"
+    private const val voiceSource = """<audio_source_strategy>
+    <audio_source_config>
+        <source source="SOURCE_TYPE_VOICE_RECOGNITION" hdiSource="AUDIO_INPUT_VOICE_RECOGNITION_TYPE">
+            <item adapter="primary" pipe="$recognition" audioFlag="AUDIO_INPUT_FLAG_VOICE_RECOGNITION" priority="1"/>
+        </source>
+    </audio_source_config>
+</audio_source_strategy>
+"""
+
+    internal fun voice(s: String): String {
+        if (recognition in s || "Built_in_voice_recognition" in s) return s
+        val adapter = Regex("""<adapter name="primary".*?</adapter>""", RegexOption.DOT_MATCHES_ALL).find(s) ?: return s
+        val input = Regex("""<pipe name="primary_input" role="input">.*?</pipe>""", RegexOption.DOT_MATCHES_ALL).find(adapter.value) ?: return s
+        if ("moduleName=\"Built_in_mic\"" !in input.value || "AUDIO_INPUT_FLAG_NORMAL" !in input.value) return s
+        val mic = Regex("""<device name="Builtin_Mic_In"[^>]*supportPipes="([^"]*)"""").find(adapter.value) ?: return s
+        val routes = mic.groupValues[1]
+        if ("primary_input" !in routes.split(',').map { it.trim() }) return s
+        val profile = Regex("""<streamProp [^>]+/>""").findAll(input.value).firstOrNull {
+            "sampleRates=\"16000\"" in it.value && "channelLayout=\"CH_LAYOUT_MONO\"" in it.value &&
+                "format=\"s16le\"" in it.value && "bufferSize=\"640\"" in it.value &&
+                Regex("""supportDevices="([^"]*)"""").find(it.value)?.groupValues?.get(1)?.split(',')?.any { device -> device.trim() == "Builtin_Mic_In" } == true
+        } ?: return s
+        val mono = profile.value.replace(Regex("""supportDevices="[^"]*""""), """supportDevices="Builtin_Mic_In"""")
+        val pipe = """<pipe name="$recognition" role="input">
+                <paProp lib="libmodule-hdi-source.z.so" role="source" moduleName="Built_in_voice_recognition"/>
+                <streamProps>$mono</streamProps>
+                <attributes><attribute name="flag" value="AUDIO_INPUT_FLAG_VOICE_RECOGNITION"/></attributes>
+            </pipe>"""
+        val updated = adapter.value.replaceRange(mic.groups[1]!!.range, "$routes,$recognition")
+            .replace(input.value, input.value + "\n            " + pipe)
+        return s.replaceRange(adapter.range, updated)
+    }
+
     /** Takes out the kinds of sound stream that msh's sound driver does not make. */
-    fun sound(s: String): String { val dot = RegexOption.DOT_MATCHES_ALL; val m = Regex("<adapter name=\"primary\".*?</adapter>", dot).find(s) ?: return s; var p = m.value; val gone = Regex("<pipe name=\"(\\w+)\".*?</pipe>", dot).findAll(p).filter { Regex("FLAG_(FAST|LOWPOWER|VOIP)").containsMatchIn(it.value) }.map { it.groupValues[1] }.toList()
+    private fun normalStreams(s: String): String { val dot = RegexOption.DOT_MATCHES_ALL; val m = Regex("<adapter name=\"primary\".*?</adapter>", dot).find(s) ?: return s; var p = m.value; val gone = Regex("<pipe name=\"(\\w+)\".*?</pipe>", dot).findAll(p).filter { Regex("FLAG_(FAST|LOWPOWER|VOIP)").containsMatchIn(it.value) }.map { it.groupValues[1] }.toList()
         for (n in gone) p = p.replace(Regex("\\s*<pipe name=\"$n\".*?</pipe>", dot), ""); p = Regex("supportPipes=\"([^\"]*)\"").replace(p) { "supportPipes=\"" + it.groupValues[1].split(',').filter { x -> x.trim() !in gone }.joinToString(",") + "\"" }; return s.substring(0, m.range.first) + p + s.substring(m.range.last + 1) }
 
     /**
