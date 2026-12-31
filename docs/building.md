@@ -40,4 +40,5 @@ Then:
 | `drivers/` | HarmonyOS' side of the hardware, and the patch for Mesa |
 | `protocol/` | what `native/` and `drivers/` say to each other |
 | `chip/` | the security chip as software |
+| `harmony/` | Droidmony Tools, the app for HarmonyOS; built only where DevEco Studio is, the rest works without it |
 | `overlay/` | files laid over a firmware's |
