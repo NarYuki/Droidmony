@@ -18,7 +18,7 @@ import rikka.sui.Sui
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Optional multi-process Shizuku bridge backed by Shizuku-API 13.1.6 (HSSkyBoy/Shizuku-API). */
+/** Optional multi-process Shizuku bridge backed by RikkaApps/Shizuku-API. */
 object ShizukuBridge {
     const val SHIZUKU_PKG = "moe.shizuku.privileged.api"
     const val SHIZUKU_URL = "https://github.com/HSSkyBoy/Shizuku"
