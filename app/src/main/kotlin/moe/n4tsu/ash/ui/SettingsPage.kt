@@ -7,6 +7,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import moe.n4tsu.ash.*
 import moe.n4tsu.ash.R
 import droidmony.*
@@ -19,11 +22,19 @@ import kotlinx.coroutines.*
     val own = remember { Limits.maker(c) }; val yes = allowed(true); val no = allowed(false)
     val shizukuVer = ShizukuBridge.version
     var shizukuStatus by remember { mutableStateOf(ShizukuBridge.peekStatus(c)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(shizukuVer) {
-        while (true) {
-            shizukuStatus = withContext(Dispatchers.IO) { ShizukuBridge.status(c) }
-            delay(1000)
+        shizukuStatus = withContext(Dispatchers.IO) { ShizukuBridge.peekStatus(c) }
+    }
+    DisposableEffect(lifecycleOwner, c) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch { shizukuStatus = withContext(Dispatchers.IO) { ShizukuBridge.status(c) } }
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val shizukuText = when (shizukuStatus) {
         ShizukuBridge.Status.READY -> yes
@@ -33,7 +44,7 @@ import kotlinx.coroutines.*
     }
     Page(t(R.string.settings), null, large = true) { p -> Column(p) {
         Surface(Modifier.fillMaxWidth(), RoundedCornerShape(36.dp), MaterialTheme.colorScheme.primaryContainer) { Box(Modifier.padding(24.dp)) { Head("Droidmony", t(R.string.version_settings, v), { Logo(64.dp) }) } }
-        val scope = rememberCoroutineScope(); val new = l.updates.firstOrNull(); Group(t(R.string.update_droidmony)) {
+        val new = l.updates.firstOrNull(); Group(t(R.string.update_droidmony)) {
             tap(R.drawable.ic_download, if (new != null) l.t(R.string.droidmony_is_available, new.version) else l.t(R.string.check_for_updates), if (new != null) l.t(R.string.see_what_is_new) else when (l.asked) { Live.Asked.NOT -> null; Live.Asked.BUSY -> l.t(R.string.asking_github); Live.Asked.DONE -> l.t(R.string.this_is_the_newest_version); Live.Asked.FAILED -> l.t(R.string.github_could_not_be_reached) }, enabled = l.asked != Live.Asked.BUSY, end = if (l.asked == Live.Asked.BUSY) ({ Busy() }) else null) { if (new != null) l.news = true else scope.launch { l.check(true) } }
             switch(R.drawable.ic_refresh, l.t(R.string.check_when_the_app_starts), null, s.on(Settings.CHECK)) { Store.app(c, Settings.CHECK, if (it) "1" else "0"); s = Store.app(c) } }
         Group(t(R.string.start)) { switch(R.drawable.ic_play_arrow, t(R.string.start_the_last_container_with), null, s.on(Settings.AUTOSTART)) { Store.app(c, Settings.AUTOSTART, if (it) "1" else "0"); s = Store.app(c) } }
