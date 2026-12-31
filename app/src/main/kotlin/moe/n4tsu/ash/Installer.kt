@@ -87,7 +87,7 @@ object Installer {
             at(0); val root = File(part, "root"); var now: java.util.concurrent.Future<*>? = null; var what = ""
             fun rest() { try { now?.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e } }
             fun take(n: String, f: File) { if (stop) throw Stopped(); if (n.startsWith("updater")) Firmware.ramdisk(f, File(part, "recovery").also { it.mkdirs() })
-                else { val all = n == "system"; val e = android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { Image.unpack(it.fd, if (all) "system" else "", if (all) "" else "/$n", root.path, Firmware.UNPACK_SKIP, object : Image.Ear { override fun at(bytes: Long, name: String): Boolean { what = "$n  ${Meter.size(bytes)}"; return !stop } }) }; if (stop) throw Stopped(); if (e.isNotEmpty()) throw IOException("$n: $e") }; if (!f.delete()) throw IOException("$f"); what = "" }
+                else { val all = n == "system"; val e = android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { Image.unpack(it.fd, if (all) "system" else "", if (all) "" else "/$n", root.path, "/sys_prod/variant/region_comm/china/ai_model/llm", object : Image.Ear { override fun at(bytes: Long, name: String): Boolean { what = "$n  ${Meter.size(bytes)}"; return !stop } }) }; if (stop) throw Stopped(); if (e.isNotEmpty()) throw IOException("$n: $e") }; if (!f.delete()) throw IOException("$f"); what = "" }
             fun unpackFrom(s: Source, p: Pack, stepIdx: Int) {
                 at(stepIdx); var seen = 0L; var then = System.nanoTime(); var pace = 0.0
                 Firmware.unpack(s, p, part, { n -> if (stop) throw Stopped(); val t = System.nanoTime(); if (t - then > 700_000_000L) { val v = (n - seen) / ((t - then) / 1e9); pace = if (pace == 0.0) v else pace * .8 + v * .2; seen = n; then = t; val v2 = pace; main.post { speed = v2.toLong(); left = if (v2 > 1) ((p.packed - n) / v2).toLong() else null }; on(n.toFloat() / p.packed, "${Meter.size(n)} / ${Meter.size(p.packed)}") } }) { n, f -> rest(); now = hands.submit { take(n, f) } }
@@ -96,7 +96,7 @@ object Installer {
             val baseStep = if (cachedFlow) 1 else 0
             val pack = if (!cachedFlow) {
                 from.source(c, { stop }) { w -> main.post { waiting = w } }.use { s ->
-                    val p = Firmware.look(s); val need = Firmware.room(p.offer, p.offer?.kind ?: kind).first; if (free(c) < need) throw IOException(say(R.string.not_enough_space_needed, Meter.size(need)))
+                    val p = Firmware.look(s); val need = Firmware.room(p.offer?.kind ?: kind).first; if (free(c) < need) throw IOException(say(R.string.not_enough_space_needed, Meter.size(need)))
                     if (!root.mkdirs()) throw IOException("$root")
                     unpackFrom(s, p, 1); p
                 }
@@ -110,7 +110,7 @@ object Installer {
                     NetSource(url, { stop }, { w -> main.post { waiting = w } }).use { ns ->
                         val p = Firmware.look(ns)
                         val already = FirmwareStore.findPartial(scan, offer ?: p.exactOffer, url)?.downloaded ?: 0L
-                        val need = Firmware.room(offer ?: p.offer, p.offer?.kind ?: kind).first + maxOf(0L, ns.size - already)
+                        val need = Firmware.room(p.offer?.kind ?: kind).first + maxOf(0L, ns.size - already)
                         if (free(c) < need) throw IOException(say(R.string.not_enough_space_needed, Meter.size(need)))
                         at(1)
                         if (already > 0L) on(already.toFloat() / ns.size.coerceAtLeast(1), "${Meter.size(already)} / ${Meter.size(ns.size)}")
@@ -130,7 +130,7 @@ object Installer {
                 }
                 localFirm.source(c, { stop }) { }.use { s ->
                     val p = localFirm.pack ?: Firmware.look(s)
-                    val need = Firmware.room(offer ?: p.offer, p.offer?.kind ?: kind).first
+                    val need = Firmware.room(p.offer?.kind ?: kind).first
                     if (free(c) < need) throw IOException(say(R.string.not_enough_space_needed, Meter.size(need)))
                     if (!root.mkdirs()) throw IOException("$root")
                     unpackFrom(s, p, 2); p

@@ -10,7 +10,7 @@ import java.security.MessageDigest
 import java.util.zip.Inflater
 
 /** An update package as HUAWEI's server offers it. */
-class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long, private val takes: Pair<Long, Long>? = null, val primary: Boolean = true) {
+class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long, private val takes: Pair<Long, Long>? = null) {
     val room get() = takes ?: Firmware.room(kind)
 }
 
@@ -88,26 +88,11 @@ class Pack(val model: String, val code: String, val at: Long, val packed: Long, 
 object Firmware {
     private const val HOST = "https://update.dbankcdn.com/download/data/pub_13/HWHOTA_hota_900_9"
     val offers = listOf(
-        Offer("pura80-7.0.0.111", "Pura 80 Ultra", "7.0.0.111 SP22", "phone", "LMU-AL10", "$HOST/c7/v3/CLpHnGPFQzaHnfFwwd-n7g/full/update_full_base.zip", 13576847979, 17_000_000_000L to 11_000_000_000L),
+        Offer("pura70-7.0.0.130", "Pura 70 Pro+", "7.0.0.130 SP6", "phone", "HBN-AL00;HBN-AL10;HBN-AL80", "$HOST/58/v3/i9vidU6KR1WWqSBqAhrgtw/full/update_full_base.zip", 7117321302),
         Offer("matex7-7.0.0.130", "Mate X7", "7.0.0.130 SP6", "phone", "DEL-AL10", "$HOST/45/v3/np2msPOIRNaYir9iaWJM6A/full/update_full_base.zip", 15612782605, 19_500_000_000L to 17_000_000_000L),
         Offer("matebook-7.0.0.105", "MateBook Pro", "7.0.0.105 SP10", "pc", "HAD-W24", "$HOST/b3/v3/1T3Rl5lJSrmu4ysms3HOZw/full/update_full_base.zip", 11960779168),
         Offer("matepadair-7.0.0.130", "MatePad Air", "7.0.0.130 SP12", "tablet", "WKI-W10;WKI-W10G", "$HOST/22/v3/rhUs9CwYR0GsTP1D4ryFIg/full/update_full_base.zip", 9829385556),
-        Offer("pura70-7.0.0.130", "Pura 70 Pro+", "7.0.0.130 SP6", "phone", "HBN-AL00;HBN-AL10;HBN-AL80", "$HOST/58/v3/i9vidU6KR1WWqSBqAhrgtw/full/update_full_base.zip", 7117321302, primary = false),
     )
-    /** Kirin-only NPU/ISP/Maleoon blobs and Anco Android container overlays skipped during Image.unpack; `!` keeps subpaths needed on CPU (XMAGE colour styles). Must stay <= 390 UTF-8 bytes for native/image.cc. */
-    val UNPACK_SKIP = listOf(
-        "/sys_prod/variant/region_comm/china/ai_model/llm",
-        "/sys_prod/variant/region_comm/china/ai_model/aigc",
-        "/chip_prod/etc/camera/cnnmodel",
-        "!/chip_prod/etc/camera/cnnmodel/xtcode",
-        "/vendor/etc/camera/cnnmodel",
-        "/chip_prod/etc/smartisp",
-        "/vendor/etc/smartisp",
-        "/vendor/etc/models",
-        "/chip_prod/etc/graphic/super_cache",
-        "/chip_prod/anco_spec",
-        "/vendor/anco_spec",
-    ).joinToString("\n")
     const val MIN_PACKAGE_BYTES = 512L shl 20
     private const val CHECKPOINT_BYTES = 8L shl 20
 
@@ -224,9 +209,8 @@ object Firmware {
         metaFile.delete()
         return pack
     }
-    /** Room it takes while it is made, and afterwards: measured with the Pura and the MateBook; for the tablet, and for the Pura 80 Ultra and Mate X7 in their lines above, the sum of the files and some to spare. */
+    /** Room it takes while it is made, and afterwards: measured with the Pura and the MateBook; for the tablet, and for the Mate X7 in its line above, the sum of the files and some to spare. */
     fun room(kind: String): Pair<Long, Long> = when (kind) { "pc" -> 21_500_000_000 to 12_500_000_000; "tablet" -> 16_000_000_000 to 14_000_000_000; else -> 13_000_000_000 to 11_500_000_000 }
-    fun room(offer: Offer?, kind: String = "phone"): Pair<Long, Long> = offer?.room ?: room(kind)
 
     private fun InputStream.full(n: Int): ByteArray { val b = ByteArray(n); var k = 0; while (k < n) { val r = read(b, k, n - k); if (r < 0) throw EOFException("the package is cut off"); k += r }; return b }
     private fun le(b: ByteArray) = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
