@@ -18,7 +18,7 @@ The method is the one iDroid (github.com/tiann/iDroid) made known for Android on
 | Screen, touch, sound, video | `drivers/`, `native/`, `protocol/` | HarmonyOS' allocator, composer, sound and codec drivers are ours and talk to the app: pictures are handed to Android's compositor without a copy, sound goes to AAudio, video is decoded by MediaCodec |
 | GPU | `drivers/vulkan/icd.cc`, `drivers/mesa/` | Mesa's Turnip on `/dev/kgsl-3d0`, behind a front that adds what HarmonyOS asks of a Vulkan driver |
 
-**Protection of the phone:** programs of HarmonyOS can signal only processes of this runtime; nothing is written to the real `/proc/sys` or `/sys`; `reboot` only ends or restarts HarmonyOS, mounts are kept per process inside the runtime, namespaces do nothing.
+**Protection of the phone:** programs of HarmonyOS can signal only processes of this runtime; nothing is written to the real `/proc/sys` or `/sys`; `reboot` only ends or restarts HarmonyOS, mounts are kept per process inside the runtime, namespaces do nothing. `madvise` is called from a page that belongs to no file (`runtime/sys.cc`): Android kernels from before autumn 2025 crash, and restart the phone, when a library's last pages are given back by code from a file whose path is longer than 63 letters, as all in a container are. HarmonyOS 7.0.0.130 does that at its start.
 
 **Permissions the app asks for:** INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, READ_BASIC_PHONE_STATE, camera and microphone when they are used, and location, without which Android does not tell the name of the Wi-Fi. If location is refused, the network is shown under a stand-in name.
 
@@ -55,6 +55,8 @@ HarmonyOS draws only when it is told that the screen begins a new picture. Durin
 
 **Updates of the app** (`Updates.kt`, `Release.kt`). At each start of the app, unless that is switched off in the settings, GitHub is asked for the list of releases; the question says nothing about the phone or the user. A newer version is told of once in a notification, and its text is shown in the app. Droidmony does not install it: the button opens the APK's address in the browser.
 
+**Drivers.** Each of HarmonyOS' driver hosts has a number, and every firmware counts them differently. `Firmware.kt` reads the numbers from the firmware's list into Droidmony's own (`init.msh.cfg`); a host the firmware does not know is left out. The files that name the Vulkan drivers for HUAWEI's GPUs are put aside, so that only Droidmony's is loaded.
+
 ## What HarmonyOS takes the machine for
 One firmware is for several models; each has a folder in `sys_prod/variant/hw_oem` with its name, number, themes and wallpaper. A Huawei boot loader names the model, the country and the serial number on the kernel's command line (`devmodel`, `certifiedModel`, `vendorcountry`, `oemSn`, `ohos.boot.sn`), and so does Droidmony (`Identity.cmdline`); without them HarmonyOS falls back to a "factory" model called `ohos`. The line must not end with one of these values: init takes the line's end for a part of it and throws the value away.
 What the user changes goes into `/proc/dsmm/dsl`, a file of parameters that init reads before the firmware's own: of a `const.` parameter the first value counts. The firmware's file is no longer touched. The build number has parts for two packages that are not in the firmware's file; `compose_package_content.xml` says that they are not there.
@@ -89,8 +91,9 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 * Developer options: the mode is kept by `chip/teec.c`. Use wireless debugging, there is no USB for HarmonyOS here; a session of `hdc` has not been tried.
 
 ## The GPU
-* **Mali** (`drivers/mali/`): PanVK on `/dev/mali0`, chosen by the front where there is no `/dev/kgsl-3d0`. Tried on one phone only, a Xiaomi 15T Pro (MT6991, Immortalis-G925, Android 17, kernel 6.6), for minutes, not days. What was different there:
-  * The display's fences come from the driver's kernel queues (`drivers/kbase.h`), 0.14 ms for a pair (`tests/kbase.cc`).
+* **Mali** (`drivers/mali/`): PanVK on `/dev/mali0`, chosen by the front where there is no `/dev/kgsl-3d0`. Tried on a Xiaomi 15T Pro (MT6991, Immortalis-G925, Android 17, kernel 6.6) and on an Honor 30 Pro (EBG-AN00, Kirin 990 5G, Mali-G76 MP16, HarmonyOS 4.2 / Android 12, kernel 5.10.43, kbase JM 11.38). What was different there:
+  * On the G925 the display's fences come from the driver's kernel queues (`drivers/kbase.h`), 0.14 ms for a pair (`tests/kbase.cc`). The G76's kernel has no such queues: each fence queues a soft-event wait and a soft-fence trigger as two 72-byte jobs, and `KBASE_IOCTL_SOFT_EVENT_UPDATE` wakes them when Android has shown the frame. `tests/kbase.cc` passes on both phones.
+  * Huawei's kbase on the Honor 30 Pro rejects 64-byte job atoms for real work; it needs 72-byte atoms (with `seq_nr`). It also crashed when rotating HarmonyOS while `VK_KHR_swapchain_maintenance1` was offered. Both workarounds are limited to this GPU (`0x72110000`) and come from [soulexit's PanVK work](https://github.com/soulexit/panvk-kirin990). `drivers/mali/kirin990.patch` adds Bifrost v7 fixes on top (intra-batch varying clobber, 2x→4x MSAA promotion on `arch < 12`, JM fence export via ioctl 24, sleep in wait-any, and `PANVK_OVERLAP`). See [Kirin 990 notes](kirin990.md).
   * MediaTek's allocator puts two files of its own before the picture's memory; the first one is not it (`native/screen.cc`).
   * Its memory may be uncached, and one atomic operation in it (the lock of the table behind a picture) ended in an SError and a kernel panic: the whole phone restarted. No atomics in the memory of pictures, and Mali phones ask for cached buffers.
   * HarmonyOS' C library has no `pthread_cancel`; a driver that names it is not loaded (`drivers/mali/libc.c`).
@@ -124,10 +127,11 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 ## Camera and films
 * `drivers/camera/camera.cc` is HarmonyOS' camera driver, `native/camera.cc` takes the pictures with Android's Camera2: ultra wide, wide, telephoto and front, 10x to 100x by cutting out the middle.
 * The colours are Droidmony's own look in the style of XMAGE, not Huawei's processing. Portrait, night and pro mode take the same pictures as photo mode; sizes the phone does not have are scaled.
+* **Colour styles** (`drivers/camera/style.h`): the styles of HUAWEI's camera app (original, vivid, bright, black and white, nature, film, cinema, anime) with their sliders for warmth, saturation and tone. Tables, networks and rules are read from the firmware (`/chip_prod/etc/camera/cnnmodel/xtcode`, `libXTcode.so`) when a style is chosen. The CPU runs the networks, about 35 ms every three seconds on a Snapdragon 8 Gen 3. Not told to them: how bright the scene is and where faces are.
 * Films are encoded by the phone's chip (`drivers/video/omx.cc`, MediaCodec), sound comes from AAudio's microphone. HDR films are ordinary pictures placed in HLG (BT.2408), not more light. HarmonyOS gives the times of the pictures in nanoseconds from the start of the film; taken for microseconds they made the encoder spend 220 instead of 34 Mbit/s.
 
 ## What is not real
-* **Security chip**: software (`chip/`). The attestation is signed by our own CA, "msh software attestation (not a Huawei device)". Its secrets are in `root/dev/msh_tee`; whoever can read the app's files can read them.
+* **Security chip**: software (`chip/`). The attestation is signed by our own CA, "msh software attestation (not a Huawei device)". Its secrets are in `root/dev/msh_tee`; whoever can read the app's files can read them. Until 7.0.0.107 HarmonyOS asks a driver about PINs (`user_auth_host`); from 7.0.0.130 on its service `useriam` asks the chip's program directly, through `libteec.so`. Both reach the same engine: `chip/teec.c` passes the service's requests on to `chip/user_auth_tee.cpp`.
 * **AppGallery** asks the security chip for a certificate that Huawei puts into its own devices. There is none here, so its downloads fail ([details](appgallery.md)); signing in with a HUAWEI ID and Cloud work.
 * **Checks on files** (fs-verity, code signatures, labels) are answered, not enforced.
 * **SIM**: the numbers of the card (IMSI, ICCID) are made up, zeros behind the operator's code. Calls and SMS do not work.

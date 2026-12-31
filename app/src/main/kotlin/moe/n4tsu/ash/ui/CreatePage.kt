@@ -33,7 +33,16 @@ import kotlinx.coroutines.*
     var scanRound by remember { mutableIntStateOf(0) }
     var scan by remember { mutableStateOf(FirmwareStore.ScanResult(emptyList(), emptyList())) }
 
-    val steps = if (way == "share") listOf("way", "source", "contents", "name", "check") else listOf("way", way, "name", "check")
+    val net = Firmware.offers.firstOrNull { it.id == offer }; val source = l.device(src)
+    val targetUrl = net?.url ?: url
+    val cachedHit = remember(scan, net, url) { FirmwareStore.findMatch(scan, net, targetUrl) }
+
+    // the preinstalled apps that run on it; none for a package that is not known before it is read, and for a copy that brings its own
+    val list = remember { Updates.preload(c) }; var want by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val fits = remember(way, net, cachedHit, file, source?.conf, data) { when (way) { "net" -> cachedHit?.pack?.let { p -> p.offer?.let { it.kind to p.offerVersion } } ?: net?.let { it.kind to it.version }; "file" -> file?.pack?.let { p -> p.offer?.let { it.kind to p.offerVersion } }; else -> source?.takeIf { !data }?.let { it.conf[Settings.KIND] to it.conf[Fleet.VERSION] } }?.let { (k, v) -> list.of(Installer.type(k), v) } ?: emptyList() }
+    val chosen = fits.filter { it.bundle in want }
+
+    val steps = (if (way == "share") listOf("way", "source", "contents", "name") else listOf("way", way, "name")) + (if (fits.isNotEmpty()) listOf("apps") else emptyList()) + "check"
     var step by rememberSaveable { mutableIntStateOf(if (from != null || preselectedKey != null) 2 else 0) }
     val at = steps[step.coerceIn(steps.indices)]
 
@@ -61,9 +70,6 @@ import kotlinx.coroutines.*
         if (u != null) { FirmwareStore.rememberFolder(c, u); scanRound++ }
     }
 
-    val net = Firmware.offers.firstOrNull { it.id == offer }; val source = l.device(src)
-    val targetUrl = net?.url ?: url
-    val cachedHit = remember(scan, net, url) { FirmwareStore.findMatch(scan, net, targetUrl) }
     val partialHit = remember(scan, net, url) { FirmwareStore.findPartial(scan, net, targetUrl) }
     LaunchedEffect(partialHit?.fileName) { if (partialHit != null) keepZip = true }
 
@@ -75,19 +81,23 @@ import kotlinx.coroutines.*
     val zipTotal = net?.size ?: partialHit?.total ?: if (pc) 12_000_000_000L else 7_100_000_000L
     val extraZipPeak = if (way == "net" && keepZip && cachedHit == null) maxOf(0L, zipTotal - (partialHit?.downloaded ?: 0L)) else 0L
     val extraZipKept = if (way == "net" && keepZip && cachedHit == null) zipTotal else 0L
-    val room = baseRoom?.let { (it.first + extraZipPeak) to (it.second + extraZipKept) }
+    val appRoom = chosen.sumOf { it.size * 2 } // HarmonyOS keeps the package and what it unpacks out of it
+    val room = baseRoom?.let { (it.first + extraZipPeak + appRoom) to (it.second + extraZipKept + appRoom) }
     val streamWouldFit = way == "net" && keepZip && cachedHit == null && baseRoom != null && l.free > baseRoom.first && (room != null && l.free <= room.first)
 
+    val ramGb = remember { Limits.memoryGb(c) }
+    val ramOk = ramGb == 0 || ramGb >= Meter.MIN_RAM_GB
+    val ramGood = ramGb == 0 || ramGb >= Meter.GOOD_RAM_GB
     val enough = room == null || l.free == 0L || l.free > room.first
-    val ready = enough && when (way) { "net" -> net != null || NetSource.good(url); "file" -> file != null; else -> source != null && !(data && l.on(src)) }
+    val ready = ramOk && enough && when (way) { "net" -> net != null || NetSource.good(url); "file" -> file != null; else -> source != null && !(data && l.on(src)) }
     fun go() {
-        val n = name.trim().ifEmpty { hint }
+        val n = name.trim().ifEmpty { hint }; val apps = chosen.map { it.bundle }
         if (way != "share") home?.ask(Manifest.permission.POST_NOTIFICATIONS)
         made(when (way) {
-            "net" -> if (cachedHit != null) Installer.install(c, cachedHit.toFirm(), n, cachedHit.pack.offer?.kind ?: net?.kind ?: "phone", l.say)
-                else Installer.install(c, Firm(n, url = targetUrl), n, net?.kind ?: "phone", l.say, keepZip = keepZip)
-            "file" -> Installer.install(c, file!!, n, file!!.pack?.offer?.kind ?: "phone", l.say)
-            else -> Installer.create(c, source!!, n, data, l.say)
+            "net" -> if (cachedHit != null) Installer.install(c, cachedHit.toFirm(), n, cachedHit.pack.offer?.kind ?: net?.kind ?: "phone", l.say, apps = apps)
+                else Installer.install(c, Firm(n, url = targetUrl), n, net?.kind ?: "phone", l.say, keepZip = keepZip, apps = apps)
+            "file" -> Installer.install(c, file!!, n, file!!.pack?.offer?.kind ?: "phone", l.say, apps = apps)
+            else -> Installer.create(c, source!!, n, data, l.say, apps)
         })
     }
     if (mobile) Sure(t(R.string.download_over_mobile_data), t(R.string.about_will_be_used_wi, net?.let { Meter.size(maxOf(0L, it.size - (partialHit?.downloaded ?: 0L))) } ?: "7–12 GB"), t(R.string.download), close = { mobile = false }) { go() }
@@ -102,7 +112,7 @@ import kotlinx.coroutines.*
             if (way == "net" && cachedHit == null && m.isActiveNetworkMetered) mobile = true else go()
         }
     }
-    Steps(step, steps.size, { back() }, if (step > 0) ({ before() }) else null, next = { h -> Onward(if (at != "check") t(R.string.next) else if (!enough) t(R.string.not_enough_space) else t(R.string.create), h, if (at == "check" && enough) (if (way == "net" && cachedHit == null) R.drawable.ic_download else R.drawable.ic_add) else null, next) { forward() } }) { i ->
+    Steps(step, steps.size, { back() }, if (step > 0) ({ before() }) else null, next = { h -> Onward(if (at != "check") t(R.string.next) else if (!ramOk) t(R.string.not_enough_memory) else if (!enough) t(R.string.not_enough_space) else t(R.string.create), h, if (at == "check" && ramOk && enough) (if (way == "net" && cachedHit == null) R.drawable.ic_download else R.drawable.ic_add) else null, next) { forward() } }) { i ->
         when (steps[i.coerceIn(steps.indices)]) {
             "way" -> Question(R.drawable.ic_layers, t(R.string.where_does_the_system_come), t(R.string.a_container_is_one_harmonyos)) { Group {
                 pick(R.drawable.ic_download, l.t(R.string.download_from_huawei), l.t(R.string.the_official_package_from_huaweis), way == "net") { way = "net" }
@@ -120,12 +130,12 @@ import kotlinx.coroutines.*
             }
             "file" -> Question(R.drawable.ic_upload_file, t(R.string.choose_the_zip), t(R.string.the_full_package_update_full)) {
                 val f = file
-                Card({ if (!reading) choose.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(36.dp), colors = if (f != null) CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer) else CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceBright)) { Box(Modifier.padding(24.dp)) { Head(if (reading) t(R.string.reading) else if (f != null) hint0(f.pack!!) else t(R.string.tap_to_choose), if (f != null) "${f.pack!!.offer?.version ?: f.pack.version} · ${Meter.size(f.pack.packed)}\n${f.name}" else "", { if (reading) Busy(64.dp) else if (f != null) Face(pc, true) else Art(R.drawable.ic_folder, 64.dp) }) } }
+                Card({ if (!reading) choose.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(36.dp), colors = if (f != null) CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer) else CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceBright)) { Box(Modifier.padding(24.dp)) { Head(if (reading) t(R.string.reading) else if (f != null) hint0(f.pack!!) else t(R.string.tap_to_choose), if (f != null) "${f.pack!!.offerVersion} · ${Meter.size(f.pack.packed)}\n${f.name}" else "", { if (reading) Busy(64.dp) else if (f != null) Face(pc, true) else Art(R.drawable.ic_folder, 64.dp) }) } }
                 if (scan.packages.isNotEmpty()) {
                     Group(t(R.string.saved_firmware_list)) {
                         for (pkg in scan.packages) {
                             val on = f?.name == pkg.name && ((f.uri != null && f.uri == pkg.uri) || (f.file != null && f.file == pkg.file))
-                            pick(if (pkg.pack.offer?.kind == "pc") R.drawable.ic_laptop_mac else R.drawable.ic_phone_android, "${hint0(pkg.pack)} (${pkg.pack.offer?.version ?: pkg.pack.version})", "${Meter.size(pkg.size)} · ${pkg.location}", on) { wrong = null; file = pkg.toFirm() }
+                            pick(if (pkg.pack.offer?.kind == "pc") R.drawable.ic_laptop_mac else R.drawable.ic_phone_android, "${hint0(pkg.pack)} (${pkg.pack.offerVersion})", "${Meter.size(pkg.size)} · ${pkg.location}", on) { wrong = null; file = pkg.toFirm() }
                         }
                     }
                 }
@@ -136,10 +146,13 @@ import kotlinx.coroutines.*
             "contents" -> Question(R.drawable.ic_content_copy, t(R.string.what_to_copy), t(R.string.from, source?.name)) { Group { pick(R.drawable.ic_add, l.t(R.string.system_only), l.t(R.string.starts_with_the_setup_guide), !data) { data = false }; pick(R.drawable.ic_content_copy, l.t(R.string.with_apps_and_data), l.t(R.string.as_it_is_now_with), data) { data = true } }
                 if (data && l.on(src)) Notice(R.drawable.ic_warning, t(R.string.switch_off_first, source?.name), true) }
             "name" -> Question(if (pc) R.drawable.ic_laptop_mac else R.drawable.ic_phone_android, t(R.string.what_is_it_called), t(R.string.can_be_changed_at_any)) { OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), placeholder = { Text(hint, style = MaterialTheme.typography.titleLarge) }, textStyle = MaterialTheme.typography.titleLarge, singleLine = true, shape = MaterialTheme.shapes.large, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Next), keyboardActions = androidx.compose.foundation.text.KeyboardActions { forward() }) }
+            "apps" -> Question(R.drawable.ic_apps, t(R.string.preload_which), t(R.string.preload_which_note)) {
+                Group(note = t(R.string.preload_first)) { every(t(R.string.all), fits, want.toSet()) { want = it.toList() } }
+                Group { for (a in fits) tick(a.name, a.version + " · " + Meter.size(a.load), a.bundle in want) { want = if (it) want + a.bundle else want - a.bundle } } }
             else -> Question(R.drawable.ic_check_circle, t(R.string.create_it_like_this), if (way == "net" && cachedHit == null) t(R.string.the_download_goes_on_with) else t(R.string.a_moment_and_it_is)) {
                 Group {
                     info(R.drawable.ic_sell, l.t(R.string.name), name.trim().ifEmpty { hint })
-                    info(R.drawable.ic_layers, l.t(R.string.system), when (way) { "net" -> net?.let { "${it.name}\n${it.version}" } ?: l.t(R.string.from_an_address); "file" -> file?.pack?.let { hint0(it) + "\n" + (it.offer?.version ?: it.version) } ?: ""; else -> source?.name ?: "" })
+                    info(R.drawable.ic_layers, l.t(R.string.system), when (way) { "net" -> net?.let { "${it.name}\n${it.version}" } ?: l.t(R.string.from_an_address); "file" -> file?.pack?.let { hint0(it) + "\n" + it.offerVersion } ?: ""; else -> source?.name ?: "" })
                     if (way == "net") info(R.drawable.ic_download, l.t(R.string.download), when {
                         cachedHit != null -> l.t(R.string.using_cached_package)
                         partialHit != null && keepZip -> l.t(R.string.resume_progress_line, Meter.size(partialHit.downloaded), Meter.size(partialHit.total))
@@ -147,8 +160,11 @@ import kotlinx.coroutines.*
                     })
                     if (way == "net" && cachedHit == null) switch(R.drawable.ic_save, l.t(R.string.keep_firmware_zip), null, keepZip) { keepZip = it }
                     if (way == "share") info(R.drawable.ic_content_copy, l.t(R.string.copied), if (data) l.t(R.string.with_apps_and_data) else l.t(R.string.system_only))
+                    if (chosen.isNotEmpty()) info(R.drawable.ic_apps, l.t(R.string.preload_apps), "${chosen.size} · ${Meter.size(chosen.sumOf { it.load })}")
                 }
                 if (room != null) Room(room, l.free, enough)
+                if (!ramOk) Notice(R.drawable.ic_error, t(R.string.memory_too_low), true)
+                else if (!ramGood) Notice(R.drawable.ic_warning, t(R.string.memory_tight), false)
                 if (streamWouldFit) FilledTonalButton({ keepZip = false }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) { Text(t(R.string.switch_to_stream_install, Meter.size(extraZipPeak))) }
             }
         }

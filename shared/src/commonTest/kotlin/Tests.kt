@@ -138,6 +138,15 @@ class Tests {
         assertEquals(30, Meter.ticks("12 (a) b) (x) S 1 2 3 4 5 6 7 8 9 10 10 20 0 0 20")); assertEquals(3072, Meter.own("VmRSS: 9 kB\nRssAnon:\t 1 kB\nVmSwap: 2 kB\n"))
         assertEquals(50f, Meter.load(mapOf(1 to 0L, 2 to 500L), mapOf(1 to 100L, 3 to 900L), 1000, 2)); assertEquals("1.5 KB", Meter.size(1536)); assertEquals("4.1 GB", Meter.size(4444444444)); assertEquals("0 B", Meter.size(0))
     }
+    @Test fun memory() {
+        assertEquals(0, Meter.soldRamGb(0L)); assertEquals(0, Meter.soldRamGb(-1L)); assertTrue(Meter.ramSupported(0L))
+        assertEquals(2, Meter.soldRamGb(1_900_000_000L)); assertFalse(Meter.ramSupported(1_900_000_000L))
+        assertEquals(4, Meter.soldRamGb(3_700_000_000L)); assertFalse(Meter.ramSupported(3_700_000_000L))
+        assertEquals(4, Meter.soldRamGb(4L shl 30)); assertFalse(Meter.ramSupported(4L shl 30))
+        assertEquals(6, Meter.soldRamGb(5_600_000_000L)); assertTrue(Meter.ramSupported(5_600_000_000L))
+        assertEquals(8, Meter.soldRamGb(7_500_000_000L)); assertTrue(Meter.ramSupported(7_500_000_000L))
+        assertEquals(12, Meter.soldRamGb(11_500_000_000L)); assertEquals(32, Meter.soldRamGb(30_000_000_000L))
+    }
     @Test fun link() {
         val s = Settings(); val real = "state=5\nsim=44010\nsimname=A\nnet=44010\nnetname=A\nlevel=3\ntype=13\nzone=32400\n"
         assertEquals(real, Link.sim(s, 0, real)); s["sim.0.type"] = "20"; s["sim.0.name"] = "My Net"; assertTrue(Link.sim(s, 0, real).contains("netname=My Net\nlevel=3\ntype=20\nzone=32400")); assertTrue(Link.sim(s, 0, "state=1\n").contains("sim=00101")); assertEquals(real, Link.sim(s, 1, real))
@@ -355,5 +364,27 @@ class Tests {
             "<config><cutoutArea>0 0 0 0</cutoutArea><defaultDisplayCutoutPath></defaultDisplayCutoutPath></config>",
             Panel.applyCutout(xmlSelfClosing, null)
         )
+    }
+
+    @Test fun runtimeOwners() {
+        val rt = "/data/app/~~abc/moe.n4tsu.ash-def/lib/arm64/libmsh.so"
+        val base = "/data/user/0/moe.n4tsu.ash/files/d1"
+        // The app starts the runtime itself: init ("1ROOT"), the helper ("-d ROOT"), a command and a shell (ROOT, with the developer token when there is one)
+        assertEquals("d1", Fleet.owner("$rt\u00001$base/root\u0000/system/bin/init\u0000/bin/init\u0000--second-stage\u00000\u0000"))
+        assertEquals("d1", Fleet.owner("$rt\u0000-d\u0000$base/root\u0000"))
+        assertEquals("d1", Fleet.owner("$rt\u0000$base/root\u0000/system/bin/sh\u0000sh\u0000-c\u0000id\u0000"))
+        assertEquals("d1", Fleet.owner("$rt\u0000T123:$base/root\u0000/system/bin/sh\u0000sh\u0000"))
+        assertEquals("$base/root", Fleet.runtimeRoot("$rt\u0000T123:$base/root\u0000/system/bin/sh\u0000sh\u0000"))
+        // Programs inside HarmonyOS, as runtime/sys.cc starts them: "msh +ROOT", or "+!ROOT" when tracing
+        assertEquals("d1", Fleet.owner("msh\u0000+$base/root\u0000/system/bin/init\u0000/bin/init\u0000"))
+        assertEquals("d1", Fleet.owner("msh\u0000+!$base/root\u0000/system/bin/sh\u0000sh\u0000"))
+        // Not a runtime process, or a command line without a root
+        assertNull(Fleet.owner(""))
+        assertNull(Fleet.owner("moe.n4tsu.ash\u0000android.app.ActivityThread\u0000"))
+        assertNull(Fleet.owner("/system/bin/init\u0000second_stage\u0000"))
+        assertNull(Fleet.owner("$rt\u0000-d\u0000"))
+        assertNull(Fleet.owner("$rt\u0000--second-stage\u0000"))
+        // The recovery program runs on the container's folder, not on its root
+        assertEquals("recovery", Fleet.owner("$rt\u0000$base/recovery\u0000/bin/sh\u0000sh\u0000-c\u0000updater\u0000"))
     }
 }

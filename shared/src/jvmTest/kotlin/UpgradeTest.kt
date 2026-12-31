@@ -17,6 +17,57 @@ class UpgradeTest {
     private fun library(vararg nr: Int): ByteArray { val b = ByteBuffer.allocate(4096).order(ByteOrder.LITTLE_ENDIAN); b.putInt(0, 0x464c457f); b.putLong(32, 64); b.putShort(56, 1); b.putInt(64, 1); b.putInt(68, 5); b.putLong(72, 0); b.putLong(80, 0); b.putLong(96, 4096); b.putLong(104, 5000); var o = 512; for (n in nr) { b.putInt(o, 0xd2800008.toInt() or (n shl 5)); b.putInt(o + 4, 0xd4000001.toInt()); b.putInt(o + 8, 0x14000001); o += 12 }; return b.array() }
     private fun archive(name: String, calls: String = "X(1) X(2)", entry: String = "0x7000", vararg files: Pair<String, String>): () -> InputStream { val x = File(d, name); for (n in listOf("root", "phone", "pc", "recovery")) File(x, n).mkdirs(); x.put("numbers/calls", calls); x.put("numbers/entry", entry); for ((p, t) in files) x.put(p, t)
         val p = ProcessBuilder("/bin/sh", "-c", "COPYFILE_DISABLE=1 tar -C $name -cf $name.tar --format ustar root phone pc recovery numbers").directory(d).start(); assertEquals(0, p.waitFor()); return { File(d, "$name.tar").inputStream() } }
+    private val mic = """<adapter name="primary">
+        <pipe name="primary_input" role="input">
+            <paProp lib="libmodule-hdi-source.z.so" role="source" moduleName="Built_in_mic"/>
+            <streamProps>
+                <streamProp format="s16le" sampleRates="48000" channelLayout="CH_LAYOUT_STEREO" bufferSize="3840" supportDevices="Builtin_Mic_In"/>
+                <streamProp format="s16le" sampleRates="16000" channelLayout="CH_LAYOUT_MONO" bufferSize="640" supportDevices="Builtin_Mic_In, Bt_SCO_In"/>
+            </streamProps>
+            <attributes><attribute name="flag" value="AUDIO_INPUT_FLAG_NORMAL"/></attributes>
+        </pipe>
+        <device name="Builtin_Mic_In" type="DEVICE_TYPE_MIC" supportPipes="primary_input,primary_input_AI"/>
+        <device name="Bt_SCO_In" type="DEVICE_TYPE_SCO" supportPipes="primary_input"/>
+    </adapter>"""
+
+    @Test fun recognition() {
+        val policy = "vendor/etc/audio/audio_policy_config.xml"
+        val strategy = "system/etc/audio/audio_source_strategy.xml"
+        val driver = archive("voice", files = arrayOf("root/vendor/lib64/libaudio_primary_impl.z.so" to "driver"))
+        fun phone(id: String): File = firmware(id).also { File(it, "root").put(policy, mic); File(it, "root/system/etc/audio").mkdirs() }
+        val c = phone("speech"); val r = File(c, "root")
+        Firmware.adjust(c, "phone", old); born(c, "old")
+        val box = Upgrade.Box(c, "phone", conf("speech"))
+        assertTrue(Upgrade.run(box, null, "2", "driver", 1, mine = driver))
+        val updated = r.text(policy)!!
+        val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        val pipes = parser.parse(updated.byteInputStream()).getElementsByTagName("pipe")
+        val route = parser.parse(r.text(strategy)!!.byteInputStream()).getElementsByTagName("item").item(0).attributes
+        assertEquals(2, pipes.length); assertEquals("AUDIO_INPUT_FLAG_VOICE_RECOGNITION", route.getNamedItem("audioFlag").nodeValue)
+        assertEquals(route.getNamedItem("pipe").nodeValue, pipes.item(1).attributes.getNamedItem("name").nodeValue)
+        assertTrue(updated.contains(mic.substringAfter("<adapter name=\"primary\">").substringBefore("</pipe>") + "</pipe>"))
+        assertTrue(updated.contains("""name="Bt_SCO_In" type="DEVICE_TYPE_SCO" supportPipes="primary_input""""))
+        assertEquals(updated, Firmware.voice(updated))
+        Firmware.overlay(c, "phone", null, false, mine = driver)
+        assertEquals(updated, r.text(policy))
+        assertTrue(Upgrade.run(box, null, "1", "old", 2, mine = old))
+        assertEquals(mic, r.text(policy)); assertNull(r.text(strategy))
+        val has = phone("other"); val custom = File(has, "root")
+        custom.put(strategy, "existing")
+        Firmware.adjust(has, "phone", driver)
+        assertEquals("existing", custom.text(strategy)); assertEquals(mic, custom.text(policy))
+        for ((id, other) in listOf("pc" to "pc", "vendor" to "phone", "edited" to "phone")) {
+            val boxDir = phone(id); val files = File(boxDir, "root")
+            val edited = File(boxDir, "edited")
+            if (id == "vendor") files.put("vendor/etc/audio/audio_source_strategy.xml", "provided")
+            if (id == "edited") { edited.put(policy, mic); files.put(policy, "custom") }
+            Firmware.overlay(boxDir, other, edited, true, mine = driver)
+            assertNull(files.text(strategy)); assertEquals(if (id == "edited") "custom" else mic, files.text(policy))
+        }
+        for (other in listOf(sound, mic.replace("16000", "48000"), mic.replace("Builtin_Mic_In,", "Other_Mic,"),
+            mic.replace("primary_input_AI", "primary_input_voice_recognition"))) assertEquals(other, Firmware.voice(other))
+    }
+
     private val sound = "<adapter name=\"primary\"><pipe name=\"a\">x</pipe>\n<pipe name=\"b\">FLAG_FAST</pipe><p supportPipes=\"a,b\"/></adapter>"
     private fun firmware(id: String): File { val c = File(d, id); val r = File(c, "root"); r.put("system/lib/ld-musl-aarch64.so.1", "").writeBytes(library(1, 2, 3)); r.put("system/etc/init/a.cfg", "firmware a"); r.put("system/etc/init/b.cfg", "firmware b"); r.put("vendor/lib64/theirs.so", "theirs"); r.put("vendor/etc/audio/audio_policy_config.xml", sound); r.put("data/user", "mine"); r.put("dev/msh_tee/key", "secret"); c.put("recovery/bin/updater", "u"); return c }
     private fun conf(id: String) = File(d, "$id.conf")
@@ -56,6 +107,8 @@ class UpgradeTest {
         after(c); assertEquals("", Record.read(c)[Record.FAILED]); assertEquals("firmware b", c.text("original/system/etc/init/b.cfg")); assertNull(c.text("original/vendor/etc/more")) } }
 
     /** Made before there was a record: what is there cannot be told from the firmware's, and is only replaced. */
+    @Test fun soundChip() { val r = File(java.nio.file.Files.createTempDirectory("sound").toFile(), "root"); r.put("chip_prod/etc/audio/algorithm/algorithm_ABC_normal.xml", ""); r.put("chip_prod/etc/audio/voip/x.xml", ""); r.put("chip_prod/etc/audio/DA_x/mixer_paths_ABC.xml", "")
+        assertTrue(Firmware.sound(r).isEmpty()); r.put("vendor/lib64/librecord_post_edit.z.so", ""); assertEquals(mapOf("product_name" to "ABC\u0000", "codec_name" to "DA_x\u0000"), Firmware.sound(r)); r.parentFile.deleteRecursively() }
     @Test fun withoutRecord() { val c = firmware("d3"); Firmware.adjust(c, "phone", old); File(c, "original").deleteRecursively(); File(c, "laid").delete(); c.put("msh.version", "1"); assertTrue(Upgrade.run(Upgrade.Box(c, "phone", conf("d3")), null, "1.1", "new", 1, mine = new)); assertNull(c.text("msh.version")); assertEquals("two", c.text("root/vendor/etc/fstab")); assertNull(c.text("original/system/etc/init/a.cfg")); assertContentEquals(library(1, 2, 3), File(c, "original/system/lib/ld-musl-aarch64.so.1").readBytes()); assertContentEquals(Firmware.library(library(1, 2, 3), 0x9000, setOf(1, 3)).first, File(c, "root/system/lib/ld-musl-aarch64.so.1").readBytes()); assertEquals(Upgrade.LEVEL, Record.level(Record.read(c))) }
 
     @Test fun linked() { val a = firmware("a"); Firmware.adjust(a, "phone", old); born(a, "old"); val b = File(d, "b"); File(a, "laid").copyTo(File(b, "laid")); File(a, "original").copyRecursively(File(b, "original")); File(a, "root/system/lib").copyRecursively(File(b, "root/system/lib")); File(a, "root/vendor/etc").copyRecursively(File(b, "root/vendor/etc")); Files.createSymbolicLink(File(b, "root/vendor/lib64").toPath(), File(a, "root/vendor/lib64").toPath()); File(a, "root/system/etc/init").copyRecursively(File(b, "root/system/etc/init")); born(b, "old"); b.put("root/data/user", "mine"); b.put("root/dev/msh_tee/key", "secret")
@@ -97,6 +150,23 @@ class UpgradeTest {
         assertTrue("vibrator_host" in kept && "\"27\"" in kept && "\"13\"" !in kept, kept)
         val keptSensor = Firmware.hosts(list(42, ",{\"name\":\"sensor_host\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"28\"]}"), list(0, ",{\"name\":\"sensor_host\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"12\"]}"))
         assertTrue("sensor_host" in keptSensor && "\"28\"" in keptSensor && "\"12\"" !in keptSensor, keptSensor) }
+
+    /** A phone's numbers come from the firmware too, from one list or from a file for each host; a host it does not have is not started. */
+    @Test fun phone() { fun host(n: String, i: Int, more: String = "") = "{\"name\":\"$n\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"$i\",\"-n\",\"$n\"$more],\"uid\":\"$n\"}"
+        fun list(vararg h: String) = "{\"services\":[${h.joinToString(",")}]}"
+        val mine = list(host("audio_host", 2), host("composer_host", 8), host("user_auth_host", 27), "{\"name\":\"zone\",\"path\":[\"/vendor/bin/zone\"]}"); val a = archive("ph1", files = arrayOf("root/vendor/etc/init.msh.cfg" to mine)); val b = archive("ph2", files = arrayOf("root/vendor/etc/init.msh.cfg" to mine, "root/vendor/etc/more" to "x")); val dir = "root/chip_prod/etc/init"
+        val whole = firmware("ph-whole"); whole.put("$dir/hdf_devhost.cfg", list(host("usb_host", 0), host("audio_host", 1), host("composer_host", 11, ",\"-p\",\"-8\",\"-s\",\"2\""), host("other_host", 27)))
+        val split = firmware("ph-split"); split.put("$dir/hdf_devhost.cfg", "{\"import\":[\"/chip_prod/etc/init/hosts/a.cfg\",\"/chip_prod/etc/init/hosts/c.cfg\",\"/chip_prod/etc/init/hosts/gone.cfg\"]}"); split.put("$dir/hosts/a.cfg", list(host("audio_host", 1))); split.put("$dir/hosts/c.cfg", list(host("composer_host", 11), host("other_host", 27)))
+        for (c in listOf(whole, split)) { Firmware.adjust(c, "phone", a); born(c, "ph1"); for (again in listOf(false, true)) { if (again) assertTrue(Upgrade.run(Upgrade.Box(c, "phone", conf("ph")), null, "1.1", "ph2", 1, mine = b)); assertEquals(Json.parse(list(host("audio_host", 1), host("composer_host", 11), "{\"name\":\"zone\",\"path\":[\"/vendor/bin/zone\"]}")), Json.parse(c.text("root/vendor/etc/init.msh.cfg")!!)) } }
+        // the same numbers, no list or one that cannot be read: ours stays as it is, letter by letter
+        for ((n, t) in listOf("same" to list(host("composer_host", 8), host("audio_host", 2), host("user_auth_host", 27), host("usb_host", 0)), "none" to null, "bad" to "{ // no", "empty" to "{}")) { val c = firmware("ph-$n"); if (t != null) c.put("$dir/hdf_devhost.cfg", t); Firmware.adjust(c, "phone", a); assertEquals(mine, c.text("root/vendor/etc/init.msh.cfg"), n) } }
+
+    /** Only Droidmony's Vulkan driver is named; the firmware's are put aside as they are, and come back when Droidmony has none. */
+    @Test fun vulkan() { val icd = "vendor/etc/vulkan/icd.d"; val a = archive("vk1", files = arrayOf("root/$icd/v200.json" to "ours")); val b = archive("vk2", files = arrayOf("root/$icd/v200.json" to "ours, newer")); val c = firmware("vk"); c.put("root/$icd/v200.json", "theirs 200"); c.put("root/$icd/v350.json", "theirs 350")
+        fun names() = File(c, "root/$icd").list()!!.sorted()
+        Firmware.adjust(c, "phone", a); born(c, "vk1"); assertEquals(listOf("v200.json"), names()); assertEquals("theirs 350", c.text("original/$icd/v350.json")); val box = Upgrade.Box(c, "phone", conf("vk"))
+        for ((n, x) in listOf("vk2" to b, "vk1" to a)) { assertTrue(Upgrade.run(box, null, "1.1", n, 1, mine = x)); assertEquals(listOf("v200.json"), names()); assertEquals("theirs 350", c.text("original/$icd/v350.json")) }
+        assertTrue(Upgrade.run(box, null, "1.2", "old", 2, mine = old)); assertEquals(listOf("v200.json", "v350.json"), names()); assertEquals("theirs 200", c.text("root/$icd/v200.json")); assertEquals("theirs 350", c.text("root/$icd/v350.json")) }
 
     /** Real logs, if there are any: DROIDMONY_STARTS names files, "+" before those of starts that came through and "-" before those that did not. */
     @Test fun starts() { for (x in System.getenv("DROIDMONY_STARTS")?.split(':') ?: return) { val s = Startup(); val t = File(x.drop(1)).readText(); var was = 0f; for (c in t.chunked(9000)) { s.feed(c); s.load?.let { assertTrue(it.part >= was); was = it.part } }; s.feed(""); println("$x ${s.load} up=${s.up} ${s.fault?.kind} ${s.fault?.program} ${s.fault?.how}"); assertEquals(x[0] == '-', s.fault != null, x) } }

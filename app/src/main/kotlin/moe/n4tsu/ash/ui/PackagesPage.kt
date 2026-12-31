@@ -77,7 +77,7 @@ import kotlinx.coroutines.*
                 Group(t(R.string.saved_firmware_list)) {
                     for (pkg in scan.packages) {
                         val model = pkg.pack.offer?.name ?: pkg.pack.model.substringBefore(';').ifEmpty { "HarmonyOS" }
-                        val ver = pkg.pack.offer?.version ?: pkg.pack.version
+                        val ver = pkg.pack.offerVersion
                         tap(
                             if (pkg.pack.offer?.kind == "pc") R.drawable.ic_laptop_mac else R.drawable.ic_phone_android,
                             "$model ($ver)",
