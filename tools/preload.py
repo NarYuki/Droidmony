@@ -13,9 +13,9 @@ NAMES = {
     'com.sankuai.dianping': '大众点评', 'com.sankuai.hmeituan': '美团', 'com.sdu.didi.hmos.psnger': '滴滴出行', 'com.ss.hm.article.news': '今日头条',
     'com.taobao.idlefish4ohos': '闲鱼', 'com.taobao.taobao4hmos': '淘宝', 'com.tongcheng.hmos': '同程旅行', 'com.vip.hosapp': '唯品会',
     'com.sina.weibo.stage': '微博', 'com.wuba.life': '58同城', 'com.xunmeng.pinduoduo.hos': '拼多多', 'com.youku.next': '优酷', 'com.zwsoft.zwcad.PE': '中望CAD', 'yylx.danmaku.bili': '哔哩哔哩',
-    'cn.wondershare.filmora.2in1': '万兴喵影', 'com.dingtalk.hmos.pc': '钉钉', 'com.edrawsoft.edrawmax.pc': '亿图图示', 'com.foxit.foxitpdfeditor': '福昕PDF编辑器',
+    'cn.wondershare.filmora.2in1': '万兴喵影', 'com.dingtalk.hmos': '钉钉', 'com.dingtalk.hmos.pc': '钉钉电脑版', 'com.edrawsoft.edrawmax.pc': '亿图图示', 'com.foxit.foxitpdfeditor': '福昕PDF编辑器',
     'com.haitai.htbrowser': '海泰浏览器', 'com.haozip2345.app': '2345好压', 'com.meitu.mtxxpro': '美图秀秀', 'com.photosir.himirage': '悟空图像',
-    'com.ss.ohpc.ugc.aweme': '抖音电脑版', 'com.strato.webprinter': '智睦云打印', 'com.xunlei.xmp': '迅雷影音'}
+    'com.ss.ohpc.ugc.aweme': '抖音电脑版', 'com.strato.webprinter': '智睦云打印', 'com.xunlei.thunder': '迅雷', 'com.xunlei.xmp': '迅雷影音', 'com.zuoyebang.homework': '作业帮'}
 
 def module(p):
     with zipfile.ZipFile(p) as z: return json.loads(z.read('module.json'))
