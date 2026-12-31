@@ -1,7 +1,10 @@
 // Linux host test. Use the real send/answer threads and a synthetic display.
 // clang++ -std=c++17 -pthread -DSYSTEM_NEW -Idrivers -Iprotocol tests/composer_window_test.cc
-#include "display/composer.cc"
+#include "display/pixel_composer.cc"
 #include <cassert>
+
+static_assert(D_WIFI==17 && D_GPS==18 && D_FAILED==19 && D_VULKAN==20 && D_PENDING==21,
+              "Pixel messages must follow the upstream Wi-Fi and GPS slots");
 #include <sys/eventfd.h>
 #include <thread>
 

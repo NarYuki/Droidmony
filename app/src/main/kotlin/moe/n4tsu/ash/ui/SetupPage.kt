@@ -23,9 +23,11 @@ import droidmony.*
 import kotlinx.coroutines.*
 
 /** How the phone stands to Droidmony; looked up anew all the time, because the user changes it in Android's settings and comes back. */
-data class Leave(val battery: Boolean, val processes: Boolean, val developer: Boolean, val switch: String?, val note: Boolean, val media: Boolean, val wifi: Boolean)
+data class Leave(val battery: Boolean, val process: Limits.ProcessState, val developer: Boolean, val switch: String?, val note: Boolean, val media: Boolean, val wifi: Boolean) {
+    val processes get() = process.disabled
+}
 private fun leave(c: Context): Leave { fun has(p: String) = c.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    return Leave(Limits.battery(c), Limits.processes(c), Limits.developer(c), Limits.switchName(c), if (Build.VERSION.SDK_INT >= 33) has(Manifest.permission.POST_NOTIFICATIONS) else c.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled(), has(Manifest.permission.CAMERA) && has(Manifest.permission.RECORD_AUDIO), has(Manifest.permission.ACCESS_FINE_LOCATION)) }
+    return Leave(Limits.battery(c), Limits.processState(c), Limits.developer(c), Limits.switchName(c), if (Build.VERSION.SDK_INT >= 33) has(Manifest.permission.POST_NOTIFICATIONS) else c.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled(), has(Manifest.permission.CAMERA) && has(Manifest.permission.RECORD_AUDIO), has(Manifest.permission.ACCESS_FINE_LOCATION)) }
 @Composable fun rememberLeave(): Leave { val c = LocalContext.current; var v by remember { mutableStateOf(leave(c)) }; LaunchedEffect(Unit) { while (true) { delay(700); v = leave(c) } }; return v }
 
 fun askNotes(h: Home?) = if (Build.VERSION.SDK_INT >= 33) h?.ask(Manifest.permission.POST_NOTIFICATIONS) else h?.let { Limits.details(it) }
@@ -50,17 +52,19 @@ fun askWifi(h: Home?) = h?.ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifes
         else -> Onward(t(R.string.next), h) { on() } } }) { i -> when (steps[i + 1]) {
         "hello" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(32.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Logo(176.dp)
-            Text(t(R.string.welcome_to_droidmony), style = MaterialTheme.typography.headlineLargeEmphasized, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t(R.string.welcome_to_droidmony), style = MaterialTheme.typography.headlineLargeEmphasized, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(t(R.string.free_and_open_source_note, Release.SOURCE.removePrefix("https://")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
         "phone" -> { val room = Firmware.room("phone").first; val much = l.free == 0L || l.free > room; Question(R.drawable.ic_phone_android, t(R.string.requirements), t(R.string.what_it_takes_to_run)) {
             Group {
-                line(R.drawable.ic_memory, l.t(R.string.chip), l.t(if (Limits.pixelMali) R.string.pixel_mali else R.string.needs_adreno_or_mali, listOf(Build.SOC_MANUFACTURER.replace("QTI", "Qualcomm"), Build.SOC_MODEL).filter { it != Build.UNKNOWN }.joinToString(" ").ifEmpty { "—" })) { State(Limits.gpu) }
+                line(R.drawable.ic_memory, l.t(R.string.chip), l.t(if (Limits.pixelMali) R.string.pixel_mali else R.string.needs_adreno_or_mali, Limits.chip.ifEmpty { "—" })) { State(Limits.gpu) }
                 line(R.drawable.ic_settings, "Android", l.t(R.string.needs_12_or_newer, Build.VERSION.RELEASE)) { State(true) }
                 line(R.drawable.ic_terminal, l.t(R.string.kernel), l.t(R.string.needs_4_19_or_newer, Limits.kernel.substringBefore('-'))) { State(Limits.kernelGood) }
                 line(R.drawable.ic_memory, l.t(R.string.memory), l.t(R.string.needs_6_gb_or_more, if (ramGb > 0) "$ramGb GB" else "—")) { if (ramGood) State(true) else if (ramOk) Sign(R.drawable.ic_warning, null, tint = MaterialTheme.colorScheme.tertiary) else State(false) }
                 line(R.drawable.ic_storage, l.t(R.string.free_space), l.t(R.string.needs, Meter.size(l.free), Meter.size(room))) { State(much) }
             }
             if (Limits.pixelMali) Notice(R.drawable.ic_warning, t(R.string.mali_experimental), true)
-            else if (!Limits.gpu) Notice(R.drawable.ic_error, t(R.string.only_adreno_and_mali_are_supported), true)
+            if (!Limits.gpu) Notice(R.drawable.ic_error, t(R.string.only_adreno_and_mali_are_supported), true)
             if (!Limits.kernelGood) Notice(R.drawable.ic_error, t(R.string.linux_4_19_or_newer), true)
             if (!ramOk) Notice(R.drawable.ic_error, t(R.string.memory_too_low), true)
             else if (!ramGood) Notice(R.drawable.ic_warning, t(R.string.memory_tight), false)
@@ -72,7 +76,7 @@ fun askWifi(h: Home?) = h?.ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifes
         "allow" -> Question(R.drawable.ic_notifications, t(R.string.what_droidmony_may_use), t(R.string.all_of_it_can_be)) { Group {
             tap(R.drawable.ic_notifications, l.t(R.string.notifications), l.t(R.string.progress_of_a_download_and), end = { Mark(v.note) }) { askNotes(home) }
             tap(R.drawable.ic_camera, l.t(R.string.camera_and_microphone), l.t(R.string.for_the_apps_inside_harmonyos), end = { Mark(v.media) }) { askMedia(home) }
-            tap(R.drawable.ic_wifi, l.t(R.string.location), l.t(if (Limits.pixelMali) R.string.pixel_location_reason else R.string.only_for_the_name_of), end = { Mark(v.wifi) }) { askWifi(home) } } }
+            tap(R.drawable.ic_wifi, l.t(R.string.location), l.t(R.string.only_for_the_name_of), end = { Mark(v.wifi) }) { askWifi(home) } } }
         "swipe" -> PracticePage(practice, tried, way) { Store.app(c, Settings.MENU, it); way = it; tried = false }
         else -> { val all = v.battery && v.processes; Question(if (all) R.drawable.ic_check_circle else R.drawable.ic_warning, if (all) t(R.string.all_is_ready) else t(R.string.a_limit_is_still_on), if (all) t(R.string.next_comes_a_container_one) else t(R.string.android_can_stop_harmonyos_while)) { Group {
             tap(R.drawable.ic_battery_full, l.t(R.string.battery_limit), if (v.battery) l.t(R.string.no_limit) else l.t(R.string.limited), end = { State(v.battery) }) { step = steps.indexOf("battery") }
@@ -96,8 +100,19 @@ fun Rows.maker(l: Live, go: () -> Unit) = if (Limits.samsung) tap(R.drawable.ic_
     if (v.switch != null) Group { val build = if (Limits.samsung) l.t(R.string.in_software_information_tap_build) else if (Limits.xiaomi) l.t(R.string.tap_os_version_seven_times) else l.t(R.string.tap_build_number_seven_times)
         tap(null, l.t(R.string.n_1_developer_options), if (v.developer) l.t(R.string.on) else build, end = { Mark(v.developer) }) { if (v.developer) Limits.openDeveloper(c) else Limits.openAbout(c) }
         tap(null, l.t(R.string.n_2_the_switch), l.t(R.string.quoted, n), enabled = v.developer, end = { Mark(false) }) { Limits.openDeveloper(c) } }
-    Group(if (v.switch == null) null else t(R.string.if_the_switch_is_not), t(R.string.developer_options_stay_on_switched)) {
-        row { s -> SegmentedListItem({ copy(c) }, s, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright), leadingContent = { Sign(R.drawable.ic_terminal) }, supportingContent = { Text(Limits.ADB, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }, trailingContent = { Sign(R.drawable.ic_content_copy, l.t(R.string.copy)) }) { Text(l.t(R.string.with_adb_from_a_computer)) } } } }
+    val brandHint = when (Limits.adbHint) {
+        Phantom.Hint.OPLUS -> t(R.string.adb_hint_oplus)
+        Phantom.Hint.XIAOMI -> t(R.string.adb_hint_xiaomi)
+        Phantom.Hint.HUAWEI -> t(R.string.adb_hint_huawei)
+        Phantom.Hint.VIVO -> t(R.string.adb_hint_vivo)
+        null -> null
+    }
+    val note = listOfNotNull(t(R.string.developer_options_stay_on_switched), t(R.string.adb_expected_output_note), brandHint).joinToString("\n")
+    val unset = t(R.string.not_set)
+    val stateText = "Global: ${v.process.global ?: unset} · Override: ${v.process.override ?: unset}"
+    Group(if (v.switch == null) null else t(R.string.if_the_switch_is_not), note) {
+        row { s -> SegmentedListItem({ copy(c) }, s, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright), leadingContent = { Sign(R.drawable.ic_terminal) }, supportingContent = { Text(Limits.ADB, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }, trailingContent = { Sign(R.drawable.ic_content_copy, l.t(R.string.copy)) }) { Text(l.t(R.string.with_adb_from_a_computer)) } }
+        info(R.drawable.ic_info, l.t(R.string.current_setting_value), stateText) } }
 private fun copy(c: Context) = c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", Limits.ADB))
 @Composable private fun RowScope.ProcessButton(v: Leave, h: Dp) { val c = LocalContext.current
     if (v.switch == null) Onward(t(R.string.copy_the_command), h, R.drawable.ic_content_copy) { copy(c) } else if (v.developer) Onward(t(R.string.open_developer_options), h, R.drawable.ic_open_in_new) { Limits.openDeveloper(c) } else Onward(t(R.string.open_about_phone), h, R.drawable.ic_open_in_new) { Limits.openAbout(c) } }

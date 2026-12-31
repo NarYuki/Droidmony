@@ -2,7 +2,6 @@
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="36"/>
     <application android:label="Droidmony Display Check" android:debuggable="true"
         android:allowBackup="false" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
-        <activity android:name="moe.n4tsu.ash.Main$Cover" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|uiMode" android:screenOrientation="portrait"/>
         <activity android:name="moe.n4tsu.ash.Main" android:exported="true" android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|uiMode" android:screenOrientation="portrait"/>
     </application>

@@ -25,6 +25,7 @@ final class TouchInputCheck {
     private final int[] tracks = {-1, -1}, px = new int[2], py = new int[2];
     private final long now = SystemClock.uptimeMillis();
     private boolean held;
+    private droidmony.Panel mapped;
 
     private TouchInputCheck(FileDescriptor[] pipe, Handler handler) {
         this.pipe = pipe;
@@ -46,7 +47,7 @@ final class TouchInputCheck {
         MotionEvent e = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
                 count, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
         try {
-            input.send(panel, 1008, 2244, e, System.nanoTime());
+            input.send(mapped, panel, 1008, 2244, e, System.nanoTime());
         } finally {
             e.recycle();
         }
@@ -95,6 +96,15 @@ final class TouchInputCheck {
         input.cancel();
         receive();
         require(tracks[0] == -1 && !held);
+        // A quarter turn of the window leaves the guest's axes in portrait.
+        mapped = new droidmony.Panel(1344, 2992, 2244, 1008, 1);
+        event(MotionEvent.ACTION_DOWN, 15, 561, 252);
+        receive();
+        require(px[0] == 1007 && py[0] == 748 && held);
+        event(MotionEvent.ACTION_UP, 15, 561, 252);
+        receive();
+        require(tracks[0] == -1 && !held);
+        mapped = null;
         event(MotionEvent.ACTION_DOWN, 15, 504, 1122);
         receive();
         require(px[0] == 672 && py[0] == 1496 && held);

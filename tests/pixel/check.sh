@@ -21,11 +21,9 @@ for test in gpu_backend present fence_copies metadata kv_retry bytes transport c
     "${CXX:-clang++}" -std=c++17 -pthread -Wall -Wextra -O2 "tests/${test}_test.cc" -o "$out/$test"
     "$out/$test"
 done
-for test in devices gnss composer_window; do
-    "${CXX:-clang++}" -std=c++17 -pthread -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable \
-        -Wno-missing-field-initializers -DSYSTEM_NEW -Iprotocol -Idrivers "tests/${test}_test.cc" -o "$out/$test"
-    "$out/$test"
-done
+"${CXX:-clang++}" -std=c++17 -pthread -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable \
+    -Wno-missing-field-initializers -DPIXEL_GRAPHICS=1 -DSYSTEM_NEW -Iprotocol -Idrivers tests/composer_window_test.cc -o "$out/composer_window"
+"$out/composer_window"
 "$out/composer_window" --timeout
 if [ -f build/sysroot/vulkan/vulkan/vulkan.h ]; then
     "${CXX:-clang++}" -std=c++17 -O2 -Wall -Wextra -Ibuild/sysroot/vulkan tests/recycle_test.cc -o "$out/recycle"
@@ -36,7 +34,7 @@ if [ -f build/sysroot/vulkan/vulkan/vulkan.h ]; then
     if [ -f build/o/drivers/all.vert.h ]; then
         for test in image_import release_device orientation; do
             "${CXX:-clang++}" -std=c++17 -O2 -Wall -Wno-unused -Wno-missing-field-initializers \
-                -Wno-parentheses -fno-exceptions -fno-rtti -DSYSTEM_NEW -ffunction-sections -fdata-sections \
+                -Wno-parentheses -fno-exceptions -fno-rtti -DPIXEL_GRAPHICS=1 -DSYSTEM_NEW -ffunction-sections -fdata-sections \
                 -Ibuild/sysroot/vulkan -Ibuild/o/drivers -Idrivers -Iprotocol \
                 tests/pixel/$test.cc -Wl,--gc-sections -ldl -pthread -o "$out/$test"
             "$out/$test"
@@ -64,15 +62,12 @@ if [ "${1:-}" = --payload ]; then
     # Use a fresh directory so that omitted drivers cannot pass from an older build.
     scratch=$(mktemp -d "$out/payload.XXXXXXXX")
     trap 'rm -rf "$scratch"' EXIT
-    tar -xzf build/assets/msh.bin -C "$scratch" \
+    tar -xJf build/assets/msh.bin -C "$scratch" \
         phone/system/etc/vulkan/implicit_layer.d/VkLayer_Droidmony_orientation.json \
         phone/system/lib64/libmsh_orientation.so \
-        phone/$d/libhdi_sensor_impl.z.so phone/$d/vendorGnssAdapter.so \
-        root/$d/libhdi_vibrator_impl.z.so \
         root/$d/libdisplay_composer_vdi_impl.z.so \
         root/$d/passthrough/indirect/libdisplay_buffer_vdi_impl.z.so \
         root/$d/passthrough/vulkan.msh.so root/$d/passthrough/vulkan.lvp.so root/$d/passthrough/vulkan.g4.so
-    cp "$scratch"/phone/$d/libhdi_sensor_impl.z.so "$scratch"/phone/$d/vendorGnssAdapter.so "$scratch/root/$d/"
     javac -d "$scratch" tests/pixel/GuestLivenessTest.java app/src/main/java/moe/n4tsu/ash/GuestLiveness.java
     java -cp "$scratch" moe.n4tsu.ash.GuestLivenessTest "$scratch"
     javac -d "$scratch" tests/pixel/PixelPanelTest.java app/src/main/java/moe/n4tsu/ash/PixelPanel.java

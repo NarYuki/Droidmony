@@ -6,7 +6,7 @@
 #include "pixel/attachment.h"
 #endif
 int main(int argc,char**argv){ setvbuf(stdout,0,_IONBF,0); int f=open("/dev/ashmem",O_RDWR|O_CLOEXEC); char nm[256]="test"; printf("ashmem %d",f); int r=ioctl(f,_IOW(0x77,1,char[256]),nm); printf(" name %d/%d",r,r?errno:0); r=ioctl(f,_IOW(0x77,3,size_t),(size_t)131100); printf(" size %d/%d",r,r?errno:0); r=ioctl(f,_IO(0x77,4),0); printf(" get %d",r); void*p=mmap(0,131100,3,1,f,0); printf(" map %s\n",p==MAP_FAILED?strerror(errno):"ok");
-  int h=heap_alloc(1<<20); printf("dma heap %d %s\n",h,h<0?strerror(errno):""); printf("app %d, fences %d fd %d\n",up(),fences(),seq_fd(5)); int s=screen_alloc(1080,2340,12,0x540,4352,4352ull*2340); printf("screen buffer %d %s\n",s,s<0?strerror(errno):"");
+  int h=heap_alloc(1<<20); printf("dma heap %d %s\n",h,h<0?strerror(errno):""); printf("app %d, fences %d fd %d\n",up(),fences(),seq_fd(X,5)); int s=screen_alloc(1080,2340,12,0x540,4352,4352ull*2340); printf("screen buffer %d %s\n",s,s<0?strerror(errno):"");
   // Pass --icd to test the guest front before starting the rest of HarmonyOS.
   bool direct=argc>1&&!strcmp(argv[1],"--icd");
   void*l=dlopen(direct?"/vendor/lib64/passthrough/vulkan.msh.so":"libvulkan.so",RTLD_NOW);

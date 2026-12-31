@@ -1,6 +1,6 @@
 // Exercise the actual shared library in an isolated guest, without needing
 // a running system ability manager or the HarmonyOS shell.
-#include "../drivers/display/gralloc.cc"
+#include "../drivers/display/pixel_gralloc.cc"
 
 static int check(Buffers &api, unsigned w, unsigned h, unsigned fmt, u64 usage) {
     BufferHandle *p=nullptr;

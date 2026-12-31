@@ -2,8 +2,10 @@
 // A message is copied once, by its sender, into the buffer the receiver has mapped. Open files travel over a socket. Written from the
 // public interface (linux/android/binder.h) and from msh's own kernel additions (kernel/ohos/apply.py: tokens of the caller).
 #include "arena.h"
+#if PIXEL_GRAPHICS
 #include "boot_media.h"
 #include "game_phase.h"
+#endif
 i64 fwait(u32*w,u32 v,i64 ns){ u64 ts[2]={(u64)ns/1000000000,(u64)ns%1000000000}; return sc(N_futex,(u64)w,0,v,ns<0?0:(u64)ts); }
 void fwake(u32*w,int n){ sc(N_futex,(u64)w,1,n); }
 void lock(Lock&l){ static_assert(sizeof(u32)==4); u32 me=(u32)sc(N_gettid); for(int i=0;;i++){ u32 z=0; if(__atomic_compare_exchange_n(&l.w,&z,me,false,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED))return; if(i<100){ asm volatile("yield"); continue; }
@@ -25,6 +27,7 @@ enum{ W_TXN=1,W_DONE,W_NODE,W_DEAD,W_CLEARED,W_WAIT };
 enum{ L_REG=1,L_ENTER=2 };
 
 // ---- this process ---- forgotten in a forked child (the page is wiped), which then is a new binder process, as with the real driver
+#if PIXEL_GRAPHICS
 struct Local{ u32 pid; Proc*p[3]; int fd[3]; int sock; Lock fl; struct{ u64 id; int fd; }in[1024]; msh_game::AppPhase game; }; static Local*L_;
 // Local is zero-filled and WIPEONFORK. Never create Binder state from a
 // graphics call or wait while holding an arena or device-registry lock.
@@ -33,6 +36,9 @@ i64 game_frame_wait(u64 expected,u64 ns){
   if(!l)return 0;
   return l->game.wait(expected,ns,[](u32*w,u32 v,u64 t){fwait(w,v,t);});
 }
+#else
+struct Local{ u32 pid; Proc*p[3]; int fd[3]; int sock; Lock fl; struct{ u64 id; int fd; }in[1024]; }; static Local*L_;
+#endif
 static Local*loc(){ if(!L_){ const u64 sz=(sizeof(Local)+4095)&~4095ul; i64 m=sc(N_mmap,0,sz,3,0x22,-1,0); sc(233,m,sz,18); u64 z=0; if(!__atomic_compare_exchange_n((u64*)&L_,&z,(u64)m,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))sc(N_munmap,m,sz); } if(!L_->pid)L_->pid=(u32)sc(N_getpid); return L_; }
 static int procs_new(int ctx,u32 pid){ for(int i=0;i<MAXPROC;i++){ Proc&p=A->proc[i]; if(p.used)continue; memset(&p,0,sizeof p); p.used=true; p.idx=i; p.pid=pid; p.ctx=ctx; p.euid=ids.e; p.todo.init(); p.waiting.n=p.waiting.p=&p.waiting; p.nexth=1; memcpy(p.label,ids.ctx,96); return i; } return -1; }
 struct Sun2{ u16 fam; char p[108]; }; static int sname(u32 pid,int ctx,Sun2&s){ s.fam=1; char*w=s.p; *w++=0; const char*a="msh-binder-"; while(*a)*w++=*a++; u64 v=(u64)pid*4+ctx; u64 inst=A->magic; for(int k=0;k<2;k++){ for(int i=0;i<16;i++)*w++="0123456789abcdef"[(k?inst:v)>>(60-4*i)&15]; } return w-(char*)&s; }
@@ -101,6 +107,7 @@ static u32 transact(Proc*p,Thread*th,const Td&d,bool reply){ Proc*to=0; Thread*t
   else { tdone(th); if(node->async_busy)qadd(node->async,&t->w); else { node->async_busy=true; qadd(to->todo,&t->w); wake_proc(to); } }
   unlock(A->l); return 0; }
 
+#if PIXEL_GRAPHICS
 // Throttle only sustained, repetitive synchronous calls from a detached KV
 // executor on Pixel. Never wait inside the arena lock or a nested IPC.
 static void pace_kv(Thread* th, const Td& d) {
@@ -120,8 +127,13 @@ static void pace_kv(Thread* th, const Td& d) {
   sc(101,(u64)delay); // nanosleep, interruptible
 }
 
+#endif
 static i64 do_write(Proc*p,Thread*th,Bwr*b){ u8*s=(u8*)b->wbuf+b->wdone,*e=(u8*)b->wbuf+b->wsize; while(s+4<=e&&!th->err){ u32 c=*(u32*)s; u8*a=s+4; s=a+(c>>16&0x3fff); if(s>e)return -EINVAL; u64 v=0; if((c>>16&0x3fff)>=8)memcpy(&v,a,8); u32 h=(u32)v; if((c>>16&0x3fff)==4)h=*(u32*)a; switch(c){
+#if PIXEL_GRAPHICS
     case BC_TRANSACTION: case BC_REPLY: case BC_TRANSACTION_SG: case BC_REPLY_SG:{ Td d; memcpy(&d,a,64); if(c==BC_TRANSACTION||c==BC_TRANSACTION_SG)pace_kv(th,d); if(u32 r=transact(p,th,d,c==BC_REPLY||c==BC_REPLY_SG)){ if(c==BC_REPLY||c==BC_REPLY_SG){ lock(A->l); Txn*in=th->stack; if(in&&in->tot==th&&r==BR_FAILED){ reply_dead(in,BR_FAILED); in_done(th,in); } unlock(A->l); } /* as in the kernel: who answers learns nothing of the failure, who calls gets only the error. A second word would stay unread and end the thread's next call before it is sent; that call then goes out later, with its data long gone */ th->err=c==BC_REPLY||c==BC_REPLY_SG?BR_COMPLETE:r; } break; }
+#else
+    case BC_TRANSACTION: case BC_REPLY: case BC_TRANSACTION_SG: case BC_REPLY_SG:{ Td d; memcpy(&d,a,64); if(u32 r=transact(p,th,d,c==BC_REPLY||c==BC_REPLY_SG)){ if(c==BC_REPLY||c==BC_REPLY_SG){ lock(A->l); Txn*in=th->stack; if(in&&in->tot==th&&r==BR_FAILED){ reply_dead(in,BR_FAILED); in_done(th,in); } unlock(A->l); } /* as in the kernel: who answers learns nothing of the failure, who calls gets only the error. A second word would stay unread and end the thread's next call before it is sent; that call then goes out later, with its data long gone */ th->err=c==BC_REPLY||c==BC_REPLY_SG?BR_COMPLETE:r; } break; }
+#endif
     case BC_FREE:{ lock(A->l); Buf*x=p->bufs; while(x&&(x->freed||p->ubase+x->off!=v))x=x->n; if(x)buf_done(p,x); unlock(A->l); break; }
     case BC_INCREFS: case BC_ACQUIRE: case BC_RELEASE: case BC_DECREFS:{ lock(A->l); Ref*r=ref_h(p,h); if(!r&&!h&&A->mgr[p->ctx]&&A->mgr[p->ctx]->p!=p&&(c==BC_INCREFS||c==BC_ACQUIRE))r=ref_for(p,A->mgr[p->ctx]); if(r&&c==BC_ACQUIRE&&r->strong<=0&&r->node->strong<=0)r=0; /* nobody has held it any more: it cannot be brought back, only the owner can send it again */ if(r){ if(c==BC_INCREFS||c==BC_ACQUIRE)ref_inc(r,c==BC_ACQUIRE); else ref_put(r,c==BC_RELEASE); } unlock(A->l); break; }
     case BC_INCREFS_DONE: case BC_ACQUIRE_DONE:{ lock(A->l); Node*n=node_get(p,v,0,0,false); if(n&&(c==BC_ACQUIRE_DONE?n->pend:n->pendw)){ (c==BC_ACQUIRE_DONE?n->pend:n->pendw)=false; node_note(n); } unlock(A->l); break; } case BC_REGISTER: lock(A->l); th->looper|=L_REG; if(p->requested>0){ p->requested--; p->started++; } unlock(A->l); break; case BC_ENTER: th->looper|=L_ENTER; break; case BC_EXIT: th->looper=0; break;
@@ -142,13 +154,17 @@ static i64 do_read(Proc*p,Thread*th,Bwr*b,bool nonblock){ u8*o=(u8*)b->rbuf,*s=o
     if(w->type==W_DONE){ qdel(w); if(th->ndone){ th->ndone--; qadd(th->todo,w); } unlock(A->l); p32(BR_COMPLETE); got=true; continue; }
     if(w->type==W_DEAD){ Death*x=(Death*)w; qdel(w); x->sent=true; x->next=p->told; p->told=x; p32(BR_DEAD_BINDER); p64(x->cookie); unlock(A->l); got=true; break; } if(w->type==W_CLEARED){ Death*x=(Death*)w; qdel(w); u64 ck=x->cookie; adel(x); unlock(A->l); p32(BR_CLEAR_DONE); p64(ck); got=true; continue; }
     Txn*t=(Txn*)w; qdel(w); Buf*bf=t->b; Td d={}; d.code=t->code; d.flags=t->flags; d.pid=t->pid; d.euid=t->euid; if(t->node){ d.target=t->node->ptr; d.cookie=t->node->cookie;  /* the news of the first reference waits for the thread that sent the object, whose own reference keeps it until then: taken away and told here, that thread could let go before this one has come to it */ } d.dsize=bf->dsz; d.osize=bf->osz; d.data=p->ubase+bf->off; d.offs=d.data+((bf->dsz+7)&~7ul); th->token=0; u64 sec=t->sec; int nf=t->nfd; bool rep=t->reply;
+#if PIXEL_GRAPHICS
     u32 *resume=nullptr;
     if(!rep && d.code<=1 && d.dsize==msh_game::AppPhase::parcelSize && !p->ctx && A->tensorG4 &&
        msh_game::AppPhase::lifecycle(d.code,d.flags,d.euid,d.dsize,d.osize,bdata(p,bf)) &&
        L_->game.transition(d.pid,d.target,d.code==1))resume=&L_->game.word;
+#endif
     if(!rep){ th->rpid=t->rpid; ((u64*)&th->token)[0]=t->token; th->ftoken=t->ftoken; } if(t->need){ t->tot=th; t->tparent=th->stack; th->stack=t; } else { bf->t=0; txn_free(t); }
     bool spawn=!rep&&p->requested==0&&p->nwait==0&&p->started<p->maxth&&(th->looper&(L_REG|L_ENTER)); if(spawn)p->requested++; unlock(A->l);
+#if PIXEL_GRAPHICS
     if(resume)fwake(resume,0x7fffffff);
+#endif
     if(nf){ u8*dd=(u8*)bdata(p,bf); u64*oo=(u64*)(dd+((d.dsize+7)&~7ul)); for(u64 i=0;i<d.osize/8;i++){ Obj*x=(Obj*)(dd+oo[i]); if(x->type==T_FD){ x->h=(u32)fd_take(x->cookie); x->cookie=0; } } }
     if(spawn)*(u32*)o=BR_SPAWN; if(sec!=~0ul){ p32(BR_TRANSACTION_SEC); memcpy(s,&d,64); s+=64; p64(p->ubase+sec); } else { p32(rep?BR_REPLY:BR_TRANSACTION); memcpy(s,&d,64); s+=64; } got=true; break; }
   b->rdone=s-o; return 0; }
@@ -182,9 +198,13 @@ static i64 token_ioctl(u32 c,u64 a){ Local*l=loc(); Thread*th=0; if(l->p[0]){ lo
 bool binder_ioctl(u64 fd,u32 cmd,u64 arg,i64&r){ u32 ty=cmd>>8&255; if((ty=='A'||ty=='b')&&!arena_have())return false; if(ty=='A'){ u32 n=cmd&255; if(n<1||n>8)return false; r=token_ioctl(cmd,arg); return true; } if(ty!='b')return false;
   if(cmd==0x40086200||cmd==0x40046201||cmd==0x40086201||cmd==0xc0086202||cmd==0x40086203)return false;   // the same letter is used by the kernel's dma-bufs: sync, name, fences out and in
   Local*l=loc(); int c=ctx_of(fd); if(c<0)return false; Proc*p=l->p[c]; lock(A->l); Thread*th=me(p); unlock(A->l); r=0;
+#if PIXEL_GRAPHICS
   switch(cmd&255){ case 1:{ Bwr*b=(Bwr*)arg; if(b->wsize>b->wdone)r=do_write(p,th,b); if(r){ b->rdone=0; return true; } if(b->rsize>b->rdone)r=do_read(p,th,b,false);
     if(msh_boot_media::media.active())msh_boot_media::update();
     return true; }
+#else
+  switch(cmd&255){ case 1:{ Bwr*b=(Bwr*)arg; if(b->wsize>b->wdone)r=do_write(p,th,b); if(r){ b->rdone=0; return true; } if(b->rsize>b->rdone)r=do_read(p,th,b,false); return true; }
+#endif
   case 5: p->maxth=*(int*)arg; return true; case 7: case 13:{ Obj o={}; if((cmd&255)==13)memcpy(&o,(void*)arg,24); lock(A->l); if(A->mgr[c])r=-16; else { Node*n=node_get(p,o.h,o.cookie,o.flags,true); n->strong++; n->told=n->toldw=true; n->secctx=o.flags&0x1000; A->mgr[c]=n; } unlock(A->l); return true; }
   case 8: lock(A->l); { Thread**h=&p->th[(th->tp>>12^th->tp>>6)&63]; if(!th->stack&&th->todo.empty()){ while(*h!=th)h=&(*h)->nx; *h=th->nx; if(th->done.n)qdel(&th->done); adel(th); } } unlock(A->l); return true; case 9: *(int*)arg=8; return true; case 3: case 6: case 16: return true;
   case 30: *(u64*)arg=5; return true; case 31: case 32:{ u64*o=(u64*)arg; o[0]=th->token; o[1]=th->ftoken; o[2]=o[3]=0; if((cmd&255)==32)o[4]=th->rpid; return true; } case 33: return true; case 14: case 15:{ if((cmd&255)==15&&(cmd>>16&0x3fff)==8)((u32*)arg)[1]=1; return true; } }

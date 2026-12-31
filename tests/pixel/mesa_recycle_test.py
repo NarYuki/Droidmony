@@ -140,7 +140,7 @@ def extract(patch, module, signature, use, count):
 
 
 if __name__ == "__main__":
-    patch = Path("drivers/mesa/mesa.patch").read_text()
+    patch = Path("drivers/mesa/pixel.patch").read_text()
     recycle = extract(patch, "context", "static void\nzink_recycle_context_batches(",
                       "zink_recycle_context_batches(ctx, screen);", 1)
     sync = extract(patch, "batch", "static bool\nzink_needs_dmabuf_sync(",

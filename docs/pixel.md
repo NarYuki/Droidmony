@@ -1,6 +1,10 @@
 # Droidmony Pixel · Tensor G4 实验版
 
-本分支基于 [NarYuki/Droidmony](https://github.com/NarYuki/Droidmony/tree/ec408a954bc2c5ca2b1f7ed4fb267c3b0e2dabbd)。安装包显示为 **Droidmony Pixel**，应用 ID 为 `moe.n4tsu.ash.pixel`，可与上游应用共存。两个应用的容器互相独立。
+本分支基于 [NarYuki/Droidmony](https://github.com/NarYuki/Droidmony/tree/f6add32430e2a1e763bcce0fb020a689d27e2e74)。安装包显示为 **Droidmony Pixel**，应用 ID 为 `moe.n4tsu.ash.pixel`，可与上游应用共存。两个应用的容器互相独立。
+
+此构建面向 Tensor G4 的单屏手机容器。折叠屏容器请使用普通版。定位、传感器与振动沿用上游实现。
+
+> 这条分支基于 0.3.0，支持的容器升级等级为 2。曾经使用单独的安全芯片迁移补丁升到等级 3 的测试容器，需要包含对应迁移的构建。请勿手动降低容器等级。
 
 ## 使用
 
@@ -13,7 +17,7 @@
 
 ## 图形实现
 
-- 实测设备为 Google Pixel 9 Pro XL，Tensor G4，Android 17，4 KiB 内存页。测试容器为 Pura 70 Pro+，HarmonyOS 7.0.0.107 SP8。
+- 0.2.0 原型的实测设备为 Google Pixel 9 Pro XL，Tensor G4，Android 17，4 KiB 内存页。测试容器为 Pura 70 Pro+，HarmonyOS 7.0.0.107 SP8。0.3.0 移植版仍需真机回归。
 - 前台窗口请求 1344 × 2992、120 Hz 的显示模式，鸿蒙渲染和触控使用同一组尺寸。Android 仍可因省电、发热、分屏或应用切换调整显示模式。面板刷新率与应用实际呈现的独立帧数是两个指标。
 - 输入适配跟踪 [Android 触点编号](https://developer.android.com/develop/ui/views/touch-and-input/gestures/multi)，表内位置变动时仍为每根手指保留对应的 [Linux 多点触控槽位](https://docs.kernel.org/input/multi-touch-protocol.html)。手机窗口同时传递最多十个触点，失去焦点时释放触点。仅当最后一个抬起事件遇到管道已满时，按 8 毫秒间隔重试，最多六次。
 - 鸿蒙 Vulkan 驱动将命令和资源编号传给同一应用内的 Android 子进程，由系统 Vulkan 加载器调用 Mali 驱动。OpenGL ES 通过 Zink 转到 Vulkan。缓冲区的共享内存与图像资源分别管理。同步用的互斥量和元数据位于单独的普通内存文件，远离显示像素。
@@ -21,24 +25,19 @@
 - 在新图层开始显示时，前三帧分别指定目标显示时间，其后让 Android 自动排队。队列使用 [Android 12 起的缓冲区背压接口](https://developer.android.com/ndk/reference/group/native-activity#asurfacetransaction_setenablebackpressure)。[SurfaceFlinger 源码](https://android.googlesource.com/platform/frameworks/native/%2B/master/services/surfaceflinger/SurfaceFlinger.cpp)在判断当前图层是否已有排队缓冲区时，会检查事务是否使用自动时间戳。
 - 实测手机固件会复制显示服务返回的同步文件，保留原描述符。显示驱动在帧完成且 16 个帧槽轮换后，用内核 [F_DUPFD_QUERY](https://github.com/torvalds/linux/blob/v6.12/fs/fcntl.c) 比较打开的文件对象，再回收仍属于该帧的副本。这样可以避免长时间滚动后耗尽描述符。没有该功能的内核会回退到同步等待，可能降低帧率。
 - CPU 兼容模式使用 Mesa Lavapipe 和 LLVM，在不支持实测 GPU 路径的场景可用于诊断。其动画和三维性能有限。骁龙设备保留 KGSL 和 Turnip 路径，未做骁龙实机回归。
-- 早期试验包曾在图形初始化时导致 Pixel 整机重启。请勿使用旧测试包。当前构建启动前校验五个图形库，手机容器另校验三个外设驱动，使用 Android 提供的 Vulkan 接口，不直接打开 Mali 内核设备。出现异常退出或新显示服务崩溃时会停止自动启动。重要数据请另行备份。
+- 早期试验包曾在图形初始化时导致 Pixel 整机重启。请勿使用旧测试包。当前构建启动前校验五个图形库，使用 Android 提供的 Vulkan 接口，不直接打开 Mali 内核设备。出现异常退出或新显示服务崩溃时会停止自动启动。重要数据请另行备份。
 - 上游 [尚未支持的功能](../README.zh.md#尚未支持) 仍有限制，其中包括应用市场下载、通话短信、部分外设和相机模式。请把实测结果限定在列出的设备、固件和场景。
 
-## 前台定位、传感器和触感
+## 显示与调度
 
-关闭容器后，点设备卡片进入 **系统编辑**。在 **定位、传感器和触感** 中可以分别启用 **卫星定位**、**运动传感器**、**环境传感器** 和 **触感反馈**。四项默认关闭，启用后在下次启动时生效。每次启用时都校验对应服务库的文件大小、SHA-256 和主机启动参数。鸿蒙 7.0.0.107 SP8 的传感器事件长 80 字节，时间戳、向量和数据长度位于偏移 32、48 和 72。其他固件可能沿用相同的库名却改变内存布局。匹配失败时会跳过相应服务，电脑镜像不包含这三个驱动。
-
-- 卫星定位只使用 Android 的 [GPS_PROVIDER](https://developer.android.com/reference/android/location/LocationManager#GPS_PROVIDER)。只有主动开启此开关且已授予 [精确位置权限](https://developer.android.com/develop/sensors-and-location/location/permissions) 才会启用通道。单独授权获取 Wi-Fi 名称不会打开此开关。鸿蒙应用也需有相应权限。请仅对信任的容器开启此功能，容器中的系统服务和获准应用可能保存或使用收到的位置。
-- 桥接程序只响应前台订阅，每秒最多请求一次更新。失焦、关闭鸿蒙屏幕或断开连接会撤销订阅。恢复前台后丢弃旧回调、旧位置和重复时间戳。没有读取历史位置、使用网络定位、后台位置权限或记录坐标的代码。未接入辅助定位、地理围栏、卫星列表及原始测量。只在无定位权限的隔离应用中使用模拟数据验证过服务加载与收发，真实搜星速度、精度、应用授权流程和地图导航尚未验证。
-- 定位接口参考 OpenHarmony 的 [GNSS 适配接口](https://github.com/openharmony/drivers_peripheral/blob/448a669f3555f90d042e3f7dd02972a9478381da/location/gnss/hdi_service/location_vendor_lib.h) 和 [HDI 类型](https://github.com/openharmony/drivers_interface/blob/master/location/gnss/v2_0/GnssTypes.idl)。适配库放在 `vendor/lib64/` 下，保留固件 `vendor/lib64/hw/` 下的设备库。
-- 运动开关提供加速度、陀螺仪、重力、线性加速度和游戏旋转矢量。环境开关提供光照、磁场、气压和距离感应。两个开关都打开时还会提供包含地磁参考的旋转矢量。只列出 Android 实际具备的传感器。传感器读数只在已订阅、鸿蒙窗口可交互、屏幕亮起且 Android 已解锁时转发。失去焦点后暂停，恢复前台后按当前订阅继续。连续采样上限为 100 Hz，按状态变化上报的传感器保留最后一次变化。桥接程序不将传感器读数写入文件。
-- 传感器格式按 [SensorTypes.idl](https://github.com/openharmony/drivers_interface/blob/master/sensor/v3_0/SensorTypes.idl)、[Sensor Agent](https://github.com/openharmony/sensors_sensor/blob/8ebc4cb9b1316697776711513713e8dd1963a32f/interfaces/inner_api/sensor_agent_type.h) 和 [Android SensorEvent](https://developer.android.com/reference/android/hardware/SensorEvent) 转换。气压单位为 hPa，磁场为 μT，照度为 lx。没有色温和红外亮度读数时相应字段固定为零。距离感应使用近和远两种状态。四元数按 x、y、z、w 排列。鸿蒙应用仍需有相应权限。
-- 触感只映射短按、长按等有限的界面反馈，使用 Android 的系统触感设置。未实现自定义波形、强度调制、长时间振动或闹钟唤醒。
-- 接口参考 OpenHarmony 的 [传感器 VDI](https://github.com/openharmony/drivers_peripheral/blob/448a669f3555f90d042e3f7dd02972a9478381da/sensor/interfaces/v1_0/isensor_interface_vdi.h)、[回调](https://github.com/openharmony/drivers_peripheral/blob/448a669f3555f90d042e3f7dd02972a9478381da/sensor/interfaces/v1_0/isensor_callback_vdi.h)、[振动 VDI](https://github.com/openharmony/drivers_peripheral/blob/448a669f3555f90d042e3f7dd02972a9478381da/vibrator/interfaces/v1_1/ivibrator_interface_vdi.h) 和 [驱动模块结构](https://github.com/openharmony/drivers_hdf_core/blob/master/interfaces/inner_api/host/uhdf/hdf_load_vdi.h)。Android 侧使用 [运动传感器](https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion) 和 [View 触感反馈](https://developer.android.com/develop/ui/views/haptics/haptic-feedback)。
+- 标准版使用上游的多屏合成、图形驱动和运行时。Pixel 构建的单屏合成器使用独立的确认消息。Wi-Fi 和 GPS 保留 17 和 18，显示失败、Vulkan 和等待释放使用 19 到 21。
+- 仅 Tensor G4 的 Android 图形后端临时调整启动阶段编解码、媒体和合成服务的 CPU 范围。启动后由 Binder 返回时机触发恢复，空闲线程可能晚于第 21 秒恢复。
+- 仅对识别出的 Godot 和 SDL/Zink 游戏队列，在进入后台 300 毫秒后限制图像释放调用。收到前台通知后唤醒。其他固件可能使用不同的生命周期消息，未知状态保持原行为。模拟进度绑定渲染的游戏在后台可能变慢。
+- 性能浮窗统计最近一秒内 Android 锁存的不同帧及最长间隔。它不能衡量视频内容变化、起播等待或实际屏幕亮度。
 
 ## 从源码构建
 
-在 Linux 上按[上游构建步骤](building.zh.md)先准备 sysroot、Turnip、GLES 和 chip。建议使用 JDK 21、Android SDK 37.1、Android NDK r29 和 bsdtar。Pixel 构建还需要以下输入。
+在 Linux 上按[上游构建步骤](building.zh.md)先准备 sysroot、Turnip 和 chip。标准版 GLES 与 Pixel GLES 分别输出到 `build/gles` 和 `build/gles.pixel`。仅 Pixel 构建叠加 `drivers/mesa/pixel.patch`，使用不同的 Mesa 构建目录。建议使用 JDK 21、Android SDK 37.1、Android NDK r29 和 bsdtar。Pixel 构建还需要以下输入。
 
 1. 让 `$SYSROOT/vulkan/vulkan/` 下的头文件和 `VK_XML` 指向的 Vulkan 注册表来自同一版本。测试版本为 1.4.341。实测 `vk.xml` 的 SHA-256 为 `006807a47518e9ab23ecf7f4c95d936aab477a20d27a9a7ac23cedefb7210178`。生成器会从注册表生成两端共用的编解码代码。
 2. 为 CPU 兼容模式准备包含提交 `3d8cf514edb55209111fbda3dbc6d6cb48717af0` 的 Mesa Git 仓库、libdrm 2.4.134 源码、Meson、Ninja、Clang 和 LLVM 21.1.8。构建机上需要可执行的 `llvm-config`，配置时可通过 `LLVM_CONFIG` 指定。
@@ -49,6 +48,8 @@
 export LVP_MESA=/path/to/mesa LVP_DRM=/path/to/libdrm
 export LVP_LIBS=/path/to/aarch64-musl/usr/lib
 export VK_XML=/path/to/vulkan/registry/vk.xml
+export MESA=/path/to/mesa-with-2f8478ce
+PIXEL=1 sh drivers/mesa/mesa.sh gles
 sh drivers/mesa/lavapipe.sh
 PIXEL=1 sh build.sh all
 sh tests/pixel/check.sh --payload
@@ -59,16 +60,15 @@ sh tests/pixel/build.sh
 
 ## 验证显示
 
-`tests/pixel/check.sh` 在构建机检查刷新节奏、重复提交、跨进程句柄传递、独立元数据、后台重试、外设订阅和资源回收。增加 `--payload` 会解开实际资源包，验证面板、触控、进程检查和驱动校验清单。`tests/pixel/build.sh` 编译额外的组件测试，不会连接手机。独立图形测试需要由测试者依法提供匹配的运行库和字体，测试目录不含系统启动程序，不能用正式容器替代。
+`tests/pixel/check.sh` 在构建机检查刷新节奏、重复提交、跨进程句柄传递、独立元数据、后台重试、启动调度、游戏前后台切换和资源回收。增加 `--payload` 会解开实际资源包，验证面板、触控、进程检查和驱动校验清单。`tests/pixel/build.sh` 编译额外的组件测试，不会连接手机。独立图形测试需要由测试者依法提供匹配的运行库和字体，测试目录不含系统启动程序，不能用正式容器替代。
 
-独立测试应用需要编译 `tests/pixel/Main.java`、`tests/pixel/TouchInputCheck.java` 和应用的 `PixelGraphics`、`PixelDevices`、`PixelLocation`、`PixelPanel`、`PixelTouch`、`PixelTouchInput`。它用模拟的双指手势和独立管道检查缩放、换指、失焦和抬起重试。做外设测试时，需要在测试应用私有的 `files/root/vendor/lib64/` 中提供匹配的 `libsensor_interface_service_3.1.z.so` 和 `libvibrator_interface_service_2.0.z.so`。测试只核对这两个文件的摘要，振动回调由测试窗口接收。可选的 `motion-client` 和 `touch-client` 供匹配的鸿蒙容器前台测试使用，分别统计重力事件和[查询触感能力](https://github.com/openharmony/sensors_miscdevice/blob/master/interfaces/inner_api/vibrator/vibrator_agent.h)，均不随正式 APK 安装。
+独立测试应用需要 `tests/pixel/Main.java`、`tests/pixel/TouchInputCheck.java` 以及应用的 `PixelGraphics`、`PixelPanel`、`PixelTouch`、`PixelTouchInput`。编译时包含 `:shared:jvmJar` 生成的 `droidmony.Panel` 和 Kotlin 标准库。测试入口传入 `--ez touch true` 后使用合成手势检查旋转、缩放、换指和抬起重试，完成时输出 `TOUCH COMPLETE`。
 
-### 同步文件、绘图命令和外设检查
+### 同步文件和绘图命令检查
 
 - 在隔离测试目录运行 `timeline stress` 可使用系统 Vulkan 驱动连续导出并按序释放 48,000 个同步文件。主机端的 `tests/fence_copies_test.cc` 把自身描述符上限设为 256，检查 10 万帧、同号复用和交付给其他进程的副本。
 - 在生成 Vulkan 桥接代码后编译 `tests/command_record_test.cc`。它用内存中的接收端检查跨线程录制、批次溢出和超大命令。独立程序 `record` 接受 `bench` 或 `bench ui` 两种微基准参数。结果以微秒计，不能用来推算系统帧率。
 - `decode` 在独立线程中核对 Android 端解码后的句柄、嵌套输出和数组。它使用测试用的本地回调，不需要访问图形设备。可加参数 `bench` 测试 60 万次调用的耗时。
-- `tests/pixel/Main.java` 的 `devices` 模式使用没有定位权限的独立测试应用。除上述运行库外，需在隔离目录提供对应的传感器、振动和 GNSS 服务库及本项目三个外设驱动。程序将触感事件送给测试视图，将模拟位置交给独立 GNSS 测试进程，不给正式容器注入任何位置。测试应用不应申请定位权限。
 
 ### 独立的字形与图形检查
 
@@ -118,10 +118,6 @@ adb shell am start -W -n moe.n4tsu.ash.pixel.displaytest/moe.n4tsu.ash.Main \
 ### 静音播放
 
 在独立测试应用的 `files/root/system/bin/` 放入 `pcm-check`，包含 `libaudio_primary_impl.z.so` 和图形测试所用的运行库。启动参数为 `--ez native true --ez pcm true`。测试向播放设备提交全零的 44.1 kHz 单声道、48 kHz 双声道 16 位 PCM 和 48 kHz 双声道浮点 PCM，检查位置推进、暂停、恢复和播完。以三组 `resume and drain OK` 和最后的 `PCM COMPLETE` 为成功标志。不会请求录音或调节系统音量。这个测试不评价音质、延迟和蓝牙输出。
-
-### 相机图像转换
-
-`camera-check` 是独立的 Android 命令行程序，无需申请相机权限。它把合成的 YUV 数据交给相机预览和拍照共用的转换代码。检查三平面、NV12、NV21、末行没有填充、180° 旋转、色度偏移、RGBA 转换和工作线程启动失败。尺寸从 2 × 2 到 4096 × 3072。测试还会验证各平面长度，避免把截断的图像作为完整画面处理。行距和像素间距来自 [Android NDK 图像接口](https://developer.android.com/ndk/reference/group/media#aimage_getplanedata)。测试不涉及相机设备和真实照片。
 
 ### 测量真实呈现间隔
 

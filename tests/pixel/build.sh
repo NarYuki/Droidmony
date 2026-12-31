@@ -21,7 +21,7 @@ program() {
         *.c) set -- clang "$@" ;;
     esac
     "$@" -target aarch64-linux-musl -nostdinc -isystem "$S/cl" -isystem "$S/include" \
-        -I"$S/vulkan" -Idrivers -Iprotocol -I"$P" -I"$T" -march=armv8.2-a -mno-outline-atomics \
+        -DPIXEL_GRAPHICS=1 -I"$S/vulkan" -Idrivers -Iprotocol -I"$P" -I"$T" -march=armv8.2-a -mno-outline-atomics \
         -O2 -fPIC -fno-stack-protector -fvisibility=hidden -c "$file" -o "$P/$name.o"
     $LINK -pie -dynamic-linker /lib/ld-musl-aarch64.so.1 \
         "$T/start.o" "$P/$name.o" "$T/libhilog.so" "$S/lib/libc.so" -o "$P/bin/$name"
@@ -32,13 +32,9 @@ program tests/gles.c gles-test
 program tests/gralloc_guest.cc gralloc-guest
 program tests/pixel/arrow.c rsarrow
 program tests/pixel/text.c text-check
-program tests/pixel/device_check.cc device-check
-program tests/pixel/gnss_check.cc gnss-check
 glslangValidator -V tests/pixel/yuv.comp -o "$P/yuv.inc" --vn yuv_shader
 program tests/pixel/media_check.cc media-check
 program tests/pixel/pcm_check.cc pcm-check
-program tests/pixel/motion_client.c motion-client
-program tests/pixel/touch_client.c touch-client
 # Standalone Android helpers have no access to the container or its data.
 glslangValidator -V tests/pixel/cache.comp -o "$P/cache.inc" --vn code
 for test in host_shared timeline vulkan_probe cache transport; do
@@ -56,11 +52,6 @@ if [ -f build/bridge/args.inc ]; then
         -Ibuild/bridge -I"$S/vulkan" -Idrivers/vkbridge -Idrivers -Iprotocol \
         -Wno-unused -Wno-missing-field-initializers -Wno-parentheses \
         tests/command_record_test.cc -o "$P/record"
-fi
-if [ -f native/camera_yuv.h ] && [ -f tests/pixel/camera_check.cc ]; then
-    "$NDKBIN/aarch64-linux-android31-clang++" -std=c++20 -pthread -O2 -Iprotocol \
-        -fno-exceptions -fno-rtti -nostdlib++ -fsanitize=undefined -fsanitize-trap=undefined \
-        tests/pixel/camera_check.cc -o "$P/camera-check"
 fi
 for pair in pixel_allocator:pixel-allocator pixel_buffers:pixel-buffers pixel_render:pixel-render pixel/frameclock:frame-clock pixel/spots:spots pixel/workload:workload; do
     "$NDKBIN/aarch64-linux-android31-clang++" -O2 -std=c++17 -fno-exceptions -fno-rtti -nostdlib++ \
