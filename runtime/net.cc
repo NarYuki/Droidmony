@@ -13,6 +13,24 @@ static Cfg cfg(){ Cfg c={}; char b[400]; memcpy(b,root,rootlen); memcpy(b+rootle
 static bool has(u32&m,int i){ return __atomic_load_n(&m,__ATOMIC_ACQUIRE)>>i&1; } static bool turn(u32&m,int i,bool on){ u32 b=1u<<i,o=on?__atomic_fetch_or(&m,b,__ATOMIC_ACQ_REL):__atomic_fetch_and(&m,~b,__ATOMIC_ACQ_REL); return !!(o&b)!=on; }
 /// Is there a connection behind it: a cable while Android has something else than Wi-Fi, the radio once HarmonyOS has logged in (drivers/wifi/wpa.cc says so).
 static bool carrier(int i,const Cfg&c){ return i==LO||(i==ETH?c.kind==1:i==RMNET?c.kind!=0:has(A->net.link,i)); }
+// An AP has the subnet chosen by the guest. Android owns the real DHCP server.
+static bool ap(int i){ return i==WLAN&&__atomic_load_n(&A->net.ap,__ATOMIC_ACQUIRE); }
+static Cfg local(int i,Cfg c){
+  if(ap(i)){ c.ip=__atomic_load_n(&A->net.apIp,__ATOMIC_ACQUIRE); c.prefix=__atomic_load_n(&A->net.apPrefix,__ATOMIC_ACQUIRE); }
+  return c;
+}
+static void ap_address(u32 ip,u32 prefix){
+  __atomic_store_n(&A->net.apPrefix,prefix,__ATOMIC_RELEASE);
+  __atomic_store_n(&A->net.apIp,ip,__ATOMIC_RELEASE);
+}
+static void ap_netlink(const u8*b,u32 n){
+  for(u32 pos=24;pos+4<=n;){
+    u16 size,type; memcpy(&size,b+pos,2); memcpy(&type,b+pos+2,2);
+    if(size<4||size>n-pos)return;
+    if((type==1||type==2)&&size>=8){ u32 ip; memcpy(&ip,b+pos+4,4); ap_address(ip,b[17]); return; }
+    pos+=(size+3)&~3u;
+  }
+}
 static u32 mask(u32 p){ return p?__builtin_bswap32(~0u<<(32-(p>32?32:p))):0; }
 // ---- sockets ---- a datagram socket that sends to itself: its queue holds the answers. Its name says what it is: 0 "mshnl" protocol instance number
 enum{ IP=20,ARP=21 };                                                        // beside the netlink protocols: packet sockets, for DHCP and "who has this address"
@@ -27,7 +45,7 @@ static void tell_all(int proto,const void*b,u32 n){ static int s=-1; if(s<0)s=(i
 // ---- messages ----
 struct Msg{ alignas(8) u8 b[3000]; u32 n=0,at=0; void begin(u16 type,u16 fl,const Nlh&q){ at=n; Nlh h={0,type,fl,q.seq,q.pid}; memcpy(b+n,&h,16); n+=16; } void raw(const void*p,u32 l){ memcpy(b+n,p,l); n+=l; while(n&3)b[n++]=0; } void attr(u16 t,const void*p,u32 l){ u16 h[2]={(u16)(l+4),t}; memcpy(b+n,h,4); n+=4; raw(p,l); } void a32(u16 t,u32 v){ attr(t,&v,4); } void end(){ u32 l=n-at; memcpy(b+at,&l,4); } };
 static void link(Msg&m,const Nlh&q,u16 fl,int i,const Cfg&c){ bool lo=i==LO,up=lo||has(A->net.up,i),on=up&&carrier(i,c); struct{ u8 f,p; u16 type; int i; u32 flags,change; } h={0,0,(u16)(lo?772:1),i,lo?0x10049u:!up?0x1002u:on?0x11043u:0x1003u,~0u}; Mac a=mac(i); u8 o=lo?0:on?6:2,k=on; m.begin(16,fl,q); m.raw(&h,16); m.attr(3,IF[i],strlen(IF[i])+1); m.a32(4,lo?65536:1500); m.attr(1,a.b,6); m.attr(16,&o,1); m.attr(33,&k,1); m.end(); }
-static void addr(Msg&m,const Nlh&q,u16 type,u16 fl,int i,const Cfg&c){ bool lo=i==LO; u8 h[8]={2,(u8)(lo?8:c.prefix),0x80,(u8)(lo?254:0),(u8)i,0,0,0}; m.begin(type,fl,q); m.raw(h,8); u32 a=lo?0x0100007f:c.ip; m.a32(1,a); m.a32(2,a); if(!lo)m.a32(4,a|~mask(c.prefix)); m.attr(3,IF[i],strlen(IF[i])+1); m.end(); }
+static void addr(Msg&m,const Nlh&q,u16 type,u16 fl,int i,const Cfg&base){ Cfg c=local(i,base); bool lo=i==LO; u8 h[8]={2,(u8)(lo?8:c.prefix),0x80,(u8)(lo?254:0),(u8)i,0,0,0}; m.begin(type,fl,q); m.raw(h,8); u32 a=lo?0x0100007f:c.ip; m.a32(1,a); m.a32(2,a); if(!lo)m.a32(4,a|~mask(c.prefix)); m.attr(3,IF[i],strlen(IF[i])+1); m.end(); }
 static void route(Msg&m,const Nlh&q,u16 fl,int i,const Cfg&c){ u8 h[12]={2,0,0,0,254,3,0,1}; m.begin(24,fl,q); m.raw(h,12); m.a32(15,254); m.a32(5,c.gw); m.a32(4,i); m.a32(7,c.ip); m.end(); }
 static void err(Msg&m,const Nlh&q,int e){ m.begin(2,0,q); m.raw(&e,4); m.raw(&q,16); m.end(); }
 static void tell_link(int i){ Msg m; Nlh q={}; link(m,q,0,i,cfg()); tell_all(0,m.b,m.n); }
@@ -47,9 +65,9 @@ i64 net_bpf(int cmd,u32*a,u64 size){ static u64 ino; if(!a||size<32)return -EINV
 static int asks(const Nlh*h,u32 l){ const u8*p=(const u8*)h; int i=0; if(l>=32)memcpy(&i,p+20,4); if(i)return i>=1&&i<=LAST?i:-1; for(u32 o=32;o+4<=l;){ u16 a[2]; memcpy(a,p+o,4); if(a[0]<4)break; if(a[1]==3&&o+a[0]<=l){ int k=byname((const char*)p+o+4); return k?k:-1; } o+=(a[0]+3)&~3u; } return ETH; }
 static void answer(int proto,const Nlh*h,u32 l,Msg&m){ Nlh q=*h; if(!q.pid)q.pid=mypid(); if(proto==16){ err(m,q,-2); return; } if(proto)return; bool dump=(h->flags&0x300)==0x300; u16 fl=dump?2:0; int t=h->type; Cfg c=cfg();
   if(t==18){ if(dump)for(int i=1;i<=LAST;i++)link(m,q,fl,i,c); else { int i=asks(h,l); if(i<0){ err(m,q,-19); return; } link(m,q,fl,i,c); } }
-  else if(t==22){ if(((const u8*)h)[16]!=10){ addr(m,q,20,fl,LO,c); for(int i=2;i<=LAST;i++)if(has(A->net.addr,i)&&c.ip)addr(m,q,20,fl,i,c); } }
+  else if(t==22){ if(((const u8*)h)[16]!=10){ addr(m,q,20,fl,LO,c); for(int i=2;i<=LAST;i++)if(has(A->net.addr,i)&&local(i,c).ip)addr(m,q,20,fl,i,c); } }
   else if(t==26){ int i=c.kind==2?WLAN:c.kind==3?RMNET:ETH; if(((const u8*)h)[16]!=10&&c.ip&&has(A->net.addr,i))route(m,q,fl,i,c); else if(!dump){ err(m,q,-101); return; } }
-  else if(!dump){ if(t==20||t==21){ int i=0; if(l>=24)memcpy(&i,(const u8*)h+20,4); if(i>=2&&i<=LAST&&((const u8*)h)[16]==2)addr_set(i,t==20); } if(h->flags&4)err(m,q,0); return; }
+  else if(!dump){ if(t==20||t==21){ int i=0; if(l>=24)memcpy(&i,(const u8*)h+20,4); if(i>=2&&i<=LAST&&((const u8*)h)[16]==2){ if(ap(i)&&t==20)ap_netlink((const u8*)h,l); addr_set(i,t==20); } } if(h->flags&4)err(m,q,0); return; }
   if(dump){ int z=0; m.begin(3,2,q); m.raw(&z,4); m.end(); } else if(h->flags&4)err(m,q,0); }
 // ---- packets ---- the router's side of DHCP: whoever asks gets the address the phone already has; and the router's answer to "who are you" (ARP)
 static u16 sum(const u8*p,int n){ u32 s=0; for(int i=0;i<n;i+=2)s+=p[i]|(u32)p[i+1]<<8; while(s>>16)s=(s&0xffff)+(s>>16); return (u16)~s; }
@@ -61,12 +79,13 @@ static void packet(int proto,const u8*b,u64 n){ Cfg c=cfg(); if(proto==ARP){ if(
 static i64 asked(u64 fd,int proto,const u8*b,u64 n){ if(proto>=IP){ packet(proto,b,n); return (i64)n; } for(u64 o=0;o+16<=n;){ const Nlh*h=(const Nlh*)(b+o); if(h->len<16||o+h->len>n)break; Msg m; answer(proto,h,h->len,m); if(m.n){ Un u; u32 l=sizeof u; if(!sc(204,fd,(u64)&u,(u64)&l))sc(206,fd,(u64)m.b,m.n,0x40,(u64)&u,l); } o+=(h->len+3)&~3u; } return (i64)n; }
 bool net_send(u64*x,i64&r){ int p=which(x[0]); if(p<0)return false; r=asked(x[0],p,(const u8*)x[1],x[2]); return true; }
 bool net_sendmsg(u64*x,i64&r){ int p=which(x[0]); if(p<0)return false; u64*h=(u64*)x[1]; u64(*v)[2]=(u64(*)[2])h[2]; alignas(8) u8 b[4096]; u64 n=0; for(u64 i=0;i<h[3];i++){ if(n+v[i][1]>sizeof b){ r=-90; return true; } memcpy(b+n,(void*)v[i][0],v[i][1]); n+=v[i][1]; } r=asked(x[0],p,b,n); return true; }
-bool net_bind(u64*x,bool conn,i64&r){ u32 id; if(!x[1])return false; u16 fam=*(u16*)x[1]; if(fam==2&&*(u16*)(x[1]+2)==(conn?0x4300:0x4400)){ r=conn?-101:0; return true; } if(fam!=16&&fam!=17)return false; int p=which(x[0],&id); if(p<0)return false; if(p>=IP){ if(p<=ARP)listen_on(p,id); r=0; return true; } if(!conn&&x[2]>=12&&((u32*)x[1])[2])listen_on(p,id); r=0; return true; }
+bool net_bind(u64*x,bool conn,i64&r){ u32 id; if(!x[1])return false; u16 fam=*(u16*)x[1]; if(fam==2&&!conn&&*(u16*)(x[1]+2)==0x4300&&arena_have()&&ap(WLAN)){ r=0;return true; } if(fam==2&&*(u16*)(x[1]+2)==(conn?0x4300:0x4400)){ r=conn?-101:0; return true; } if(fam!=16&&fam!=17)return false; int p=which(x[0],&id); if(p<0)return false; if(p>=IP){ if(p<=ARP)listen_on(p,id); r=0; return true; } if(!conn&&x[2]>=12&&((u32*)x[1])[2])listen_on(p,id); r=0; return true; }
 bool net_opt(u64*x,i64&r){ if(x[1]==1&&(x[2]==36||x[2]==25)){ r=0; return true; } if(x[1]==1&&x[2]==26&&which(x[0])>=IP){ r=0; return true; } if(x[1]!=270)return false; u32 id; int p=which(x[0],&id); if(p<0)return false; if(x[2]==1)listen_on(p,id); r=0; return true; } // marks and "use this cable" are how HarmonyOS picks a network: there is one
 void net_name(u64 a,u32*l,bool self){ if(!used||!a||!l)return; int p=ours((void*)a,*l); if(p<0||p>=IP)return; u32 o[3]={16,self?mypid():0,0}; memcpy((void*)a,o,12); *l=12; } // the sender is the kernel
 // ---- ioctls ----
-bool net_ioctl(u32 cmd,u64 arg,i64&r){ if(((cmd<0x8910||cmd>0x8946)&&cmd!=0x89f0)||!arg||!arena_have())return false; char*n=(char*)arg; u32*v=(u32*)(arg+16); if(cmd==0x8910&&*v>=2&&*v<=LAST){ const char*k=IF[*v]; memcpy(n,k,strlen(k)+1); r=0; return true; } if(cmd==0x8912)return false; int i=byname(n); if(i<ETH)return false; Cfg c=cfg(); r=0; Mac a=mac(i);
+bool net_ioctl(u32 cmd,u64 arg,i64&r){ if(((cmd<0x8910||cmd>0x8946)&&cmd!=0x89f0&&cmd!=0x89f1)||!arg||!arena_have())return false; char*n=(char*)arg; u32*v=(u32*)(arg+16); if(cmd==0x8910&&*v>=2&&*v<=LAST){ const char*k=IF[*v]; memcpy(n,k,strlen(k)+1); r=0; return true; } if(cmd==0x8912)return false; int i=byname(n); if(i<ETH)return false; Cfg c=local(i,cfg()); r=0; Mac a=mac(i);
   auto in=[&](u32 a){ if(!has(A->net.addr,i)){ r=-99; return; } v[0]=2; v[1]=a; v[2]=v[3]=0; };
-  switch(cmd){ case 0x8913: *(u16*)v=!has(A->net.up,i)?0x1002:carrier(i,c)?0x1043:0x1003; break; case 0x8914: link_up(i,*(u16*)v&1); break; case 0x8915: in(c.ip); break; case 0x8916: addr_set(i,v[1]!=0); break; case 0x8919: in(c.ip|~mask(c.prefix)); break; case 0x891b: in(mask(c.prefix)); break; case 0x8921: *v=1500; break; case 0x8927: *(u16*)v=1; memcpy((u8*)v+2,a.b,6); break; case 0x8933: *v=i; break;
+  switch(cmd){ case 0x8913: *(u16*)v=!has(A->net.up,i)?0x1002:carrier(i,c)?0x1043:0x1003; break; case 0x8914: link_up(i,*(u16*)v&1); break; case 0x8915: in(c.ip); break; case 0x8916: if(ap(i))ap_address(v[1],24); addr_set(i,v[1]!=0); break; case 0x8919: in(c.ip|~mask(c.prefix)); break; case 0x891b: in(mask(c.prefix)); break; case 0x8921: *v=1500; break; case 0x8927: *(u16*)v=1; memcpy((u8*)v+2,a.b,6); break; case 0x8933: *v=i; break;
+    case 0x89f1: if(i!=WLAN||v[1]!=0x4d534841)return false; __atomic_store_n(&A->net.ap,*v!=0,__ATOMIC_RELEASE); ap_address(0,24); break;
     case 0x89f0: if(i==ETH)return false; if(turn(A->net.link,i,*v!=0))tell_link(i); break; // our own: the login part has or lost the network
     case 0x8946:{ u32*e=*(u32**)v; if(e&&*e==10)e[1]=carrier(i,c); else r=-95; break; } case 0x891a: case 0x891c: case 0x8922: case 0x8924: break; default: return false; } return true; }

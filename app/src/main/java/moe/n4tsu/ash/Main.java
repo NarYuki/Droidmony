@@ -99,7 +99,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   /** Switches HarmonyOS off as its own power menu does, so that nothing is lost; after ten seconds without it. */
   void off() { if (asleep() == 0) keep(false); if (monitor != null) monitor.setPhase(droidmony.Stage.STOPPING); new Thread(() -> { orderly(); h.post(this::finishAndRemoveTask); }).start(); }
   volatile boolean logged; // HarmonyOS' log goes to a file
-  void orderly() { java.lang.Process p = init; try { if (p != null && p.isAlive() && frames() > 0) { if (!logged) { java.lang.Process l = run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog", "-x"); if (!l.waitFor(4, java.util.concurrent.TimeUnit.SECONDS)) l.destroyForcibly(); } run(new File(base, "run/off.log"), rt, root.getPath(), "/system/bin/reboot", "reboot", "shutdown"); p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS); } } catch (Exception e) { } }
+  void orderly() { if (net != null) net.stopHotspotSync(); java.lang.Process p = init; try { if (p != null && p.isAlive() && frames() > 0) { if (!logged) { java.lang.Process l = run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog", "-x"); if (!l.waitFor(4, java.util.concurrent.TimeUnit.SECONDS)) l.destroyForcibly(); } run(new File(base, "run/off.log"), rt, root.getPath(), "/system/bin/reboot", "reboot", "shutdown"); p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS); } } catch (Exception e) { } }
   public void onCreate(Bundle b) { super.onCreate(b); appCtx = getApplicationContext(); Journal.notePackage(this); id = getIntent().getStringExtra("device"); if (id == null || !droidmony.Fleet.INSTANCE.valid(id)) id = Store.last(this); confAt = Store.confFile(this, id).lastModified(); conf = Store.conf(this, id); if (getIntent().getBooleanExtra("stop", false)) { left(true); finishAndRemoveTask(); return; } menu = getIntent().getBooleanExtra("menu", false);
     // Android's way back would end the app and HarmonyOS with it: it goes to HarmonyOS
     if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (refused) finishAndRemoveTask(); else if (report.back()) { } else if (rec == null || !rec.back()) key(158); });
@@ -794,7 +794,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
         java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(buf).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         int id = bb.getInt(0), op = bb.getInt(4), sec = bb.getInt(8);
         String ssid = cstr(buf, 12, 33), bssid = cstr(buf, 45, 18), psk = cstr(buf, 63, 65);
-        java.util.concurrent.ExecutorService exec = op == 1 ? scanExec : op == 2 ? connExec : null;
+        java.util.concurrent.ExecutorService exec = op == 1 ? scanExec : (op == 2 || op == 3 || op == 4) ? connExec : null;
         if (exec == null) { wifiDone(id, -1); continue; }
         exec.execute(() -> {
           int res = -1;

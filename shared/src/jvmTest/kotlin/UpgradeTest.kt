@@ -168,6 +168,53 @@ class UpgradeTest {
         val keptSensor = Firmware.hosts(list(42, ",{\"name\":\"sensor_host\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"28\"]}"), list(0, ",{\"name\":\"sensor_host\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"12\"]}"))
         assertTrue("sensor_host" in keptSensor && "\"28\"" in keptSensor && "\"12\"" !in keptSensor, keptSensor) }
 
+    @Test fun hotspotUsesTheCurrentFirmwareHost() {
+        val target = "vendor/etc/init.msh.cfg"
+        val dir = "chip_prod/etc/init"
+        fun host(name: String, number: Int) = """{"name":"$name","path":["/vendor/bin/hdf_devhost","-i","$number","-n","$name","-p","-8"],"uid":"wifi_host"}"""
+        fun list(vararg hosts: String) = """{"services":[${hosts.joinToString(",")}]}"""
+        val wifi = host("wifi_host", 12)
+        val ours = list(wifi)
+        val files = arrayOf("root/$target" to ours, "pc/$dir/hdf_devhost.cfg" to "{}")
+        val a = archive("hotspot-a", files = files)
+        val b = archive("hotspot-b", files = files)
+        for ((i, kind) in listOf("phone", "tablet", "pc").withIndex()) {
+            val box = firmware("hotspot-$kind")
+            val ap = host("hostapd_host", 34 + i)
+            val hosts = list(wifi, host("other_host", 16), ap)
+            if (kind == "phone") box.put("root/$dir/hdf_devhost.cfg", hosts) else {
+                box.put("root/$dir/hdf_devhost.cfg", """{"import":["/$dir/split.cfg"]}""")
+                box.put("root/$dir/split.cfg", hosts)
+            }
+            Firmware.adjust(box, kind, a)
+            born(box, "first")
+            repeat(2) { cycle ->
+                if (cycle == 1) Upgrade.run(Upgrade.Box(box, kind, conf(kind)), null, "1.1", "second", 1, mine = b)
+                val root = File(box, "root")
+                assertTrue(Firmware.hasHotspotHost(root), kind)
+                val services = (Json.parse(box.text("root/$target")!!) as Map<*, *>)["services"] as List<*>
+                val service = services.filterIsInstance<Map<*, *>>().single { it["name"] == "hostapd_host" }
+                assertEquals(listOf("/vendor/bin/hdf_devhost", "-i", (34 + i).toString(), "-n", "hostapd_host"), service["path"])
+                assertEquals("wifi_host", service["uid"])
+                assertEquals(true, service["ondemand"])
+            }
+        }
+    }
+
+    @Test fun hotspotSkipsMissingAndInvalidDriverHosts() {
+        val ours = """{"services":[{"name":"wifi_host","path":["/vendor/bin/hdf_devhost","-i","13","-n","wifi_host"]}]}"""
+        val file = "vendor/etc/init.msh.cfg"
+        val box = firmware("no-hotspot")
+        val root = File(box, "root")
+        assertFalse(Firmware.hasHotspotHost(root))
+        for (config in listOf("{}", "broken", ours, ours.replace("wifi_host", "hostapd_host").replace("13", "bad"))) {
+            val service = Firmware.drivers(config) { error("unexpected import") }
+            val result = if (service != null) Firmware.hosts(service, ours) else ours
+            root.put(file, result)
+            assertFalse(Firmware.hasHotspotHost(root))
+        }
+    }
+
     /** A phone's numbers come from the firmware too, from one list or from a file for each host; a host it does not have is not started. */
     @Test fun phone() { fun host(n: String, i: Int, more: String = "") = "{\"name\":\"$n\",\"path\":[\"/vendor/bin/hdf_devhost\",\"-i\",\"$i\",\"-n\",\"$n\"$more],\"uid\":\"$n\"}"
         fun list(vararg h: String) = "{\"services\":[${h.joinToString(",")}]}"

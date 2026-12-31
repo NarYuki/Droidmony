@@ -430,13 +430,33 @@ object Firmware {
     @Suppress("UNCHECKED_CAST") fun drivers(list: String, file: (String) -> File): String? = try { val d = Json.parse(list) as Map<String, Any?>; fun of(x: Map<String, Any?>) = x["services"] as? List<Any?> ?: emptyList()
         Json.write(mapOf("services" to of(d) + (d["import"] as? List<String> ?: emptyList()).flatMap { p -> file(p).takeIf { ".." !in p && it.isFile }?.let { of(Json.parse(it.readText()) as Map<String, Any?>) } ?: emptyList() })) } catch (e: IllegalArgumentException) { null }
 
+    // Only a firmware that supplies a hostapd driver may expose the hotspot.
+    // Its number can belong to a completely different service on another model.
+    private const val AP_HOST = "hostapd_host"
+    private fun apPath(service: Map<*, *>?): List<*>? {
+        val path = service?.get("path") as? List<*> ?: return null
+        if (path.size < 5 || path[0] != "/vendor/bin/hdf_devhost" || path[1] != "-i" ||
+            (path[2] as? String)?.toUIntOrNull() == null || path[3] != "-n" || path[4] != AP_HOST) return null
+        return path.take(5)
+    }
+
+    fun hasHotspotHost(root: File): Boolean = try {
+        val init = Json.parse(File(root, "vendor/etc/init.msh.cfg").readText()) as? Map<*, *>
+        (init?.get("services") as? List<*>)?.any { it is Map<*, *> && it["name"] == AP_HOST && apPath(it) != null } == true
+    } catch (_: IOException) { false } catch (_: IllegalArgumentException) { false }
+
     /**
      * The driver hosts have other numbers in every firmware. One the firmware does not have is left out: its number is another host's there, and it would pass for that one.
      * Only program, number and name are taken over; behind them there can be a priority, which an app's process must not set. `usb`: the firmware's USB host is needed too.
      */
     @Suppress("UNCHECKED_CAST") fun hosts(theirs: String, ours: String, usb: Boolean = true): String { val fw = ((Json.parse(theirs) as Map<String, Any?>)["services"] as List<Map<String, Any?>>).associateBy { it["name"] as String }; if (fw.isEmpty()) return ours; val d = LinkedHashMap(Json.parse(ours) as Map<String, Any?>); val was = d["services"] as List<Map<String, Any?>>
         val now = was.mapNotNull { s -> if (!(s["path"] as List<String>)[0].endsWith("/hdf_devhost")) s else fw[s["name"]]?.let { f -> LinkedHashMap(s).also { it["path"] = (f["path"] as List<String>).take(5) } } } + listOfNotNull(if (usb) fw["usb_host"] else null)
-        if (now == was) return ours; d["services"] = now; return Json.write(d) }
+        val ap = apPath(fw[AP_HOST])?.let { path ->
+            was.firstOrNull { it["name"] == "wifi_host" }?.plus(mapOf("name" to AP_HOST, "path" to path, "ondemand" to true))
+        }
+        if (now == was && ap == null) return ours
+        d["services"] = if (ap == null || now.any { it["name"] == AP_HOST }) now else now + listOf(ap)
+        return Json.write(d) }
 
     /**
      * Droidmony 0.1 and 0.2 changed one instruction in the computer's keyboard app, which should show a keyboard on the screen. HarmonyOS then refused the app for its signature and did not install it.

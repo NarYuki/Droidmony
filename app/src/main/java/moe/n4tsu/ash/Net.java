@@ -17,6 +17,7 @@ class Net {
 
   Net(Context c, File run, File out, boolean pc, droidmony.Settings conf) {
     this.pc = pc; this.conf = conf; this.c = c; this.run = run; this.out = out; out.mkdirs();
+    new File(out, "hotspot").delete();
     cm = c.getSystemService(ConnectivityManager.class);
     wm = c.getSystemService(WifiManager.class);
     try { android.net.Network n = cm.getActiveNetwork(); lp = cm.getLinkProperties(n); nc = cm.getNetworkCapabilities(n); save(); } catch (Exception e) { android.util.Log.w("msh", "network", e); }
@@ -52,7 +53,31 @@ class Net {
     try { first.await(1500, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { }
   } // only the callback is told the network's name
 
+  private volatile HotspotSync hotspot;
+  private volatile boolean stopping;
+  private Boolean hotspotHost;
+  boolean syncEnabled() {
+    return !stopping && !closed && droidmony.Hotspot.Companion.requested(conf, android.os.Build.VERSION.SDK_INT)
+        && ShizukuBridge.isReady();
+  }
+  private void syncHotspot() {
+    if (syncEnabled()) {
+      if (hotspot == null) {
+        // A firmware without an AP host must never be asked to disable its WLAN for sharing.
+        if (hotspotHost == null) hotspotHost = droidmony.Firmware.INSTANCE.hasHotspotHost(out.getParentFile().getParentFile());
+        if (!hotspotHost) return;
+        try { hotspot = new HotspotSync(this); }
+        catch (IOException | RuntimeException | LinkageError e) { android.util.Log.w("msh.ap", "No tethering callback", e); }
+      }
+    } else if (hotspot != null) {
+      hotspot.close();
+      hotspot = null;
+    }
+  }
+  synchronized void stopHotspotSync() { stopping = true; syncHotspot(); }
+
   void close() {
+    stopHotspotSync();
     closed = true;
     CountDownLatch l = activeScan;
     if (l != null) l.countDown();
@@ -121,6 +146,7 @@ class Net {
 
   /** Called now and then: strength changes without a call. */
   synchronized void radio() {
+    syncHotspot();
     StringBuilder w = new StringBuilder();
     NetworkCapabilities wnc = wifiCapabilities();
     WifiInfo i = wnc != null && wnc.getTransportInfo() instanceof WifiInfo x ? x : null;
@@ -260,6 +286,10 @@ class Net {
 
   /** Handles synchronous D_WIFI commands from drivers/wifi via Main.wifiNext/wifiDone. */
   int handleWifiCmd(int op, int sec, String targetSsid, String targetBssid, String psk) {
+    if (op == 3 || op == 4) {
+      HotspotSync sync = hotspot;
+      return sync == null ? -2 : sync.change(op == 3);
+    }
     if (op == 1) { // WIFI_OP_SCAN
       if (!isHostWifiEnabled()) { hasScanData = false; write(out, "wifi_scan", ""); return 0; }
       boolean shizuku = ShizukuBridge.isReady();

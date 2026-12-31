@@ -40,6 +40,14 @@ public class PrivilegedService extends IPrivilegedService.Stub {
   @Override public void exit() { System.exit(0); }
   @Override public int uid() { return Os.getuid(); }
 
+  @Override public int setWifiHotspot(boolean enabled) {
+    if (android.os.Build.VERSION.SDK_INT < droidmony.Hotspot.MIN_SDK || !isShell() || context == null) return -2;
+    if (android.os.Binder.getCallingUid() != context.getApplicationInfo().uid) return -2;
+    long token = android.os.Binder.clearCallingIdentity();
+    try { return HotspotControl.set(context, enabled); }
+    finally { android.os.Binder.restoreCallingIdentity(token); }
+  }
+
   private boolean isShell() { return Os.getuid() == 2000; }
 
   private Context opContext() {

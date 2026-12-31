@@ -51,6 +51,8 @@ class Settings(text: String = "") {
         const val KEEP_SIG = "hap.keep_sig"
         /** Preinstalled apps chosen when the container was made and not installed yet, with commas between them. */
         const val APPS = "apps.first"
+        /** Per container. A copy must opt in separately to controlling the host hotspot. */
+        const val HOTSPOT = "hotspot.sync"
         const val NET = "net.mode"; const val WIFI = "net.wifi"
         // of the app itself
         const val LAST = "last"; const val AUTOSTART = "start.auto"; const val SETUP = "setup"; const val PIP = "pip"

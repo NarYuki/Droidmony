@@ -1,0 +1,94 @@
+package moe.n4tsu.ash;
+
+import android.app.AppOpsManager;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.net.TetheringInterface;
+import android.net.TetheringManager;
+import android.os.Process;
+import android.os.SystemClock;
+import java.lang.reflect.Method;
+import java.util.Set;
+
+/** Only called in the Shizuku UserService on API 36+. A plain Wi-Fi tethering
+ * request leaves Android's saved Soft AP configuration in charge. */
+final class HotspotControl {
+    private static final int WIFI = TetheringManager.TETHERING_WIFI;
+    private static final int ERROR = -1, UNAVAILABLE = -2, PENDING = -3;
+
+    // createPackageContext can retain the parent process's op package.
+    // TetheringService validates the attribution against the actual calling uid.
+    private static Context shell(Context base) throws ReflectiveOperationException {
+        String name = "com.android.shell";
+        if (base == null || Process.myUid() != 2000) return null;
+        Class<?> at = Class.forName("android.app.ActivityThread");
+        Object thread = at.getMethod("currentActivityThread").invoke(null);
+        Class<?> compat = Class.forName("android.content.res.CompatibilityInfo");
+        Object info = at.getMethod("getPackageInfo", String.class, compat, int.class)
+                .invoke(thread, name, compat.getField("DEFAULT_COMPATIBILITY_INFO").get(null), 0);
+        Method create = Class.forName("android.app.ContextImpl")
+                .getDeclaredMethod("createAppContext", at, Class.forName("android.app.LoadedApk"));
+        create.setAccessible(true);
+        Context context = (Context)create.invoke(null, thread, info);
+        if (!name.equals(context.getOpPackageName())) return null;
+        context.getSystemService(AppOpsManager.class).checkPackage(Process.myUid(), name);
+        return context.checkSelfPermission("android.permission.TETHER_PRIVILEGED") ==
+                PackageManager.PERMISSION_GRANTED ? context : null;
+    }
+
+    private static final class State implements TetheringManager.TetheringEventCallback {
+        int result = PENDING;
+        volatile Boolean active;
+        @Override public synchronized void onTetheredInterfacesChanged(Set<TetheringInterface> interfaces) {
+            boolean wifi = false;
+            for (TetheringInterface iface : interfaces) if (iface.getType() == WIFI) wifi = true;
+            active = wifi;
+            notifyAll();
+        }
+        synchronized void result(int code) { result = code; notifyAll(); }
+        synchronized boolean await(Boolean wanted, long millis) throws InterruptedException {
+            long end = SystemClock.elapsedRealtime() + millis;
+            for (;;) {
+                if (active != null && (wanted == null || active.equals(wanted))) return true;
+                long left = end - SystemClock.elapsedRealtime();
+                if (left <= 0 || (result != PENDING && result != 0)) return false;
+                wait(left);
+            }
+        }
+    }
+
+    static synchronized int set(Context base, boolean enable) {
+        try {
+            Context c = shell(base);
+            if (c == null) return UNAVAILABLE;
+            TetheringManager tm = c.getSystemService(TetheringManager.class);
+            State state = new State();
+            tm.registerTetheringEventCallback(Runnable::run, state);
+            try {
+                if (!state.await(null, 1300)) return ERROR;
+                if (state.active == enable) return 0;
+                TetheringManager.TetheringRequest request = new TetheringManager.TetheringRequest.Builder(WIFI).build();
+                if (enable) {
+                    tm.startTethering(request, Runnable::run, new TetheringManager.StartTetheringCallback() {
+                        public void onTetheringStarted() { state.result(0); }
+                        public void onTetheringFailed(int error) { state.result(error); }
+                    });
+                } else {
+                    tm.stopTethering(request, Runnable::run, new TetheringManager.StopTetheringCallback() {
+                        public void onStopTetheringSucceeded() { state.result(0); }
+                        public void onStopTetheringFailed(int error) { state.result(error); }
+                    });
+                }
+                boolean success = state.await(enable, 7600);
+                android.util.Log.i("msh.ap", "Wi-Fi sharing requested=" + enable + " confirmed=" + success);
+                return success ? 0 : ERROR;
+            } finally { tm.unregisterTetheringEventCallback(state); }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return ERROR;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            android.util.Log.w("msh.ap", "Tethering unavailable: " + e.getClass().getSimpleName());
+            return UNAVAILABLE;
+        }
+    }
+}
