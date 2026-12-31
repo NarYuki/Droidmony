@@ -216,4 +216,44 @@ class UpgradeTest {
             assertEquals("two", c.text("root/vendor/etc/fstab"))
         }
     }
+
+    /** Backfill only missing chips, including a retry after publishing the chip but before saving the new level. */
+    @Test fun securityChip() {
+        fun prepare(id: String): File = firmware(id).also { c ->
+            Firmware.adjust(c, "phone", old); born(c, "old")
+            Record.write(c, Record.read(c).also { it[Record.LEVEL] = "2" })
+        }
+        fun upgrade(c: File) = Upgrade.run(Upgrade.Box(c, "phone", conf(c.name)), null, "0.3.0", "old", 1, mine = old)
+        for (missing in listOf("dev", "dev/msh_tee")) {
+            val c = prepare("tee-" + missing.substringAfterLast('/'))
+            assertTrue(File(c, "root/$missing").deleteRecursively())
+            assertTrue(upgrade(c))
+            assertEquals(3, Record.level(Record.read(c)))
+            val rootKey = File(c, "root/dev/msh_tee/huks/root").readBytes()
+            assertEquals(32, rootKey.size)
+            Record.write(c, Record.read(c).also { it[Record.LEVEL] = "2" })
+            assertTrue(upgrade(c))
+            assertContentEquals(rootKey, File(c, "root/dev/msh_tee/huks/root").readBytes())
+            assertFalse(upgrade(c))
+        }
+        val keep = prepare("tee-keep")
+        assertTrue(upgrade(keep))
+        assertEquals("secret", keep.text("root/dev/msh_tee/key"))
+
+        val outside = File(d, "outside").apply { mkdirs() }
+        val broken = prepare("tee-broken"); val chip = File(broken, "root/dev/msh_tee")
+        fun reject() {
+            assertFailsWith<IOException> { upgrade(broken) }
+            assertEquals(2, Record.level(Record.read(broken)))
+        }
+        assertTrue(chip.deleteRecursively())
+        chip.writeText("bad"); reject(); assertEquals("bad", chip.readText()); assertTrue(chip.delete())
+        assertTrue(chip.mkdir()); reject(); assertTrue(chip.delete())
+        assertTrue(chip.parentFile.delete())
+        for (node in listOf(chip.parentFile, chip)) {
+            Files.createSymbolicLink(node.toPath(), outside.toPath())
+            try { reject(); assertTrue(outside.list()!!.isEmpty()) } finally { Files.delete(node.toPath()) }
+            assertTrue(node.mkdir())
+        }
+    }
 }
