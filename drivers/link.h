@@ -107,7 +107,38 @@ static void seq_done(u64 seq){
 }
 // ---- buffers ----
 struct HeapAlloc { u64 len; u32 fd,fd_flags; u64 heap_flags; };
-static int heap_alloc(u64 n){ static int h=-1; if(h<0)h=open("/dev/dma_heap/system",O_RDONLY|O_CLOEXEC); HeapAlloc a={(n+4095)&~4095ull,0,O_RDWR|O_CLOEXEC,0}; if(h<0||ioctl(h,_IOWR('H',0,HeapAlloc),&a))return -1; return (int)a.fd; }
+// Older Android kernels expose the system heap through ION. Heap IDs vary by device.
+struct IonHeap { char name[32]; u32 type,id,reserved[3]; };
+struct IonQuery { u32 count,pad; u64 heaps; u32 reserved[2]; };
+struct IonAlloc { u64 len; u32 mask,flags,fd,pad; };
+static int open_heap(u32&mask){
+  int h=open("/dev/dma_heap/system",O_RDONLY|O_CLOEXEC);
+  if(h>=0||errno!=ENOENT)return h;
+  h=open("/dev/ion",O_RDONLY|O_CLOEXEC);
+  if(h<0)return -1;
+  IonHeap heaps[32]={}; IonQuery q={32,0,(u64)heaps,{}};
+  if(!ioctl(h,_IOWR('I',8,IonQuery),&q)){
+    for(u32 i=0;i<q.count&&i<32;i++){
+      if(heaps[i].id<32&&!strncmp(heaps[i].name,"system",32)){
+        mask=1u<<heaps[i].id; return h;
+      }
+    }
+    errno=ENODEV;
+  }
+  int e=errno; close(h); errno=e; return -1;
+}
+static int heap_alloc(u64 n){
+  static int h=-1; static u32 mask=0; static Lock lock;
+  lock.lock(); if(h<0)h=open_heap(mask); int fd=h; lock.unlock();
+  if(fd<0)return -1;
+  n=(n+4095)&~4095ull;
+  if(mask){
+    IonAlloc a={n,mask,1,0,0}; // ION_FLAG_CACHED, paired with cpu_sync
+    return ioctl(fd,_IOWR('I',0,IonAlloc),&a)?-1:(int)a.fd;
+  }
+  HeapAlloc a={n,0,O_RDWR|O_CLOEXEC,0};
+  return ioctl(fd,_IOWR('H',0,HeapAlloc),&a)?-1:(int)a.fd;
+}
 static int ask_alloc(DMsg&m){ if(!up())return -1; int fd=-1; static Lock l; l.lock(); bool ok=d_send(X.s,m,D_HEAD,nullptr,0)&&d_recv(X.s,m,&fd)&&fd>=0; l.unlock(); return ok?fd:-1; }
 static int plain_alloc(u64 n){ int fd=heap_alloc(n); if(fd>=0)return fd; DMsg m; memset(&m,0,D_HEAD); m.type=D_PLAIN; m.size=(n+4095)&~4095ull; return ask_alloc(m); }
 static int screen_alloc(u32 w,u32 h,u32 fmt,u64 usage,u32 stride,u64 size){ if(!d_screen(fmt,usage))return -1; DMsg m; memset(&m,0,D_HEAD); m.type=D_ALLOC; m.w=(int)w; m.h=(int)h; m.fmt=fmt; m.usage=usage; m.stride=stride; m.size=size; return ask_alloc(m); }

@@ -20,7 +20,7 @@ import moe.n4tsu.ash.R
 import droidmony.*
 import kotlinx.coroutines.*
 
-@Composable fun AppsPage(d: Device, back: () -> Unit) { val l = LocalLive.current; val c = LocalContext.current; val scope = rememberCoroutineScope(); val up = l.answers(d.id); var apps by remember { mutableStateOf<List<Installer.App>?>(null) }; var wrong by remember { mutableStateOf("") }; var again by remember { mutableIntStateOf(0) }; var find by remember { mutableStateOf("") }; var all by remember { mutableStateOf(false) }
+@Composable fun AppsPage(d: Device, back: () -> Unit, more: () -> Unit) { val l = LocalLive.current; val c = LocalContext.current; val scope = rememberCoroutineScope(); val up = l.answers(d.id); var apps by remember { mutableStateOf<List<Installer.App>?>(null) }; var wrong by remember { mutableStateOf("") }; var again by remember { mutableIntStateOf(0) }; var find by remember { mutableStateOf("") }; var all by remember { mutableStateOf(false) }
     val done = Installer.jobs.count { it.device == d.id && it.done }; var say by remember { mutableStateOf<String?>(null) }; var gone by remember { mutableStateOf<String?>(null) }; val bar = remember { SnackbarHostState() }
     var inspecting by remember { mutableStateOf(false) }; var pendingUris by remember { mutableStateOf<Pair<List<Uri>, List<Installer.CheckedPkg>>?>(null) }
     var lanOpen by remember { mutableStateOf(false) }; var pendingFiles by remember { mutableStateOf<Pair<List<File>, List<Installer.CheckedPkg>>?>(null) }
@@ -56,6 +56,7 @@ import kotlinx.coroutines.*
         fab = { if (up) ExtendedFloatingActionButton({ Text(t(R.string.install_hap_apps)) }, { Sign(R.drawable.ic_upload_file, t(R.string.install_hap_apps)) }, { pick.launch(arrayOf("*/*")) }) }) { p -> Column(p) {
         for (j in Installer.jobs.filter { it.device == d.id }) key(System.identityHashCode(j)) { JobCard(j) }
         Group {
+            tap(R.drawable.ic_download, t(R.string.preload_apps), d.conf[Settings.APPS].let { if (it.isEmpty()) t(R.string.preload_apps_note) else t(R.string.preload_waiting, "${it.split(',').size}") }, onClick = more)
             if (up) tap(R.drawable.ic_lan, t(R.string.send_from_browser), t(R.string.send_from_browser_note)) { lanOpen = true }
             switch(R.drawable.ic_key, t(R.string.keep_original_signature), t(R.string.keep_original_signature_note), d.conf.on(Settings.KEEP_SIG)) { l.set(d.id, Settings.KEEP_SIG, if (it) "1" else "0") }
             tap(R.drawable.ic_lock, t(R.string.import_trusted_ca), t(R.string.import_trusted_ca_note)) { pickCa.launch(arrayOf("*/*")) }
