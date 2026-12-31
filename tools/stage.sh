@@ -11,7 +11,7 @@ mkdir -p $X/root/system/etc/drm; printf '{"plugin_services":{"lazy_load_service"
 # without the service that asks HUAWEI whether the device is locked as lost: from 7.0.0.130 on it never answers here, and nothing could be installed
 mkdir -p $X/root/system/profile; printf '{"process":"activation_lock","systemability":[]}\n' > $X/root/system/profile/activation_lock.json
 # the drivers (drivers/build.sh); Turnip and OpenGL ES (drivers/mesa/mesa.sh), PanVK (drivers/mali/mali.sh and drivers/mali/kirin.sh)
-mkdir -p $V/bin $V/lib64/passthrough/indirect $V/lib64/chipsetsdk $V/etc/vulkan/icd.d; cp $O/hdfload $O/msh_zone $O/msh_follow $V/bin/; cp -R $O/vendor/lib64/* $V/lib64/; cp $O/vulkan.tu.so $O/vulkan.mali.so $O/vulkan.mali.jm.so $V/lib64/passthrough/
+mkdir -p $V/bin $V/lib64/passthrough/indirect $V/lib64/chipsetsdk $V/etc/vulkan/icd.d; cp $O/hdfload $O/msh_zone $O/msh_follow $O/msh_notes $V/bin/; cp -R $O/vendor/lib64/* $V/lib64/; cp $O/vulkan.tu.so $O/vulkan.mali.so $O/vulkan.mali.jm.so $V/lib64/passthrough/
 for f in $O/gles/*_impl.so $O/gles/libgallium*.so; do cp $f $V/lib64/passthrough/; ln -sf ../passthrough/${f##*/} $V/lib64/chipsetsdk/; done
 printf '{"file_format_version":"1.0","ICD":{"library_path":"/vendor/lib64/passthrough/vulkan.msh.so","api_version":"1.3.231"}}\n' > $V/etc/vulkan/icd.d/vulkan_driver_v2$([ $2 = phone ] && echo 00 || echo 10).json
 # the security chip as software (chip/)
