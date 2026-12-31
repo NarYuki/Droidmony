@@ -139,7 +139,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
   /** The last picture, small, for the list of containers: made when HarmonyOS' screen is left, goes to sleep or is switched off, never in between. */
   SurfaceView view; protected void onResume() { super.onResume(); pip(); }
-  protected void onPause() { super.onPause(); keep(false); }
+  protected void onPause() { super.onPause(); Flip.stop(); keep(false); }
   void keep(boolean asleep) { if (width == 0 || frames() == 0 || rec != null && rec.official) return; long q = hold(asleep); if (q == 0) return; int ww = panelW, hh = panelH, turn = mount(); double k = Math.min(1, 720.0 / Math.max(ww, hh)); int w = (int) (ww * k), n = (int) (hh * k);
     new Thread(() -> { int[] p = new int[w * n]; shot(q, p, w, n); long sum = 0; for (int i = 0; i < p.length; i += 7) sum += (p[i] >> 16 & 255) + (p[i] >> 8 & 255) + (p[i] & 255); if (sum / (p.length / 7 + 1) < 6) return; /* black: the one before says more */
       if (asleep) { /* HarmonyOS darkens its screen before it goes off: made as light again as it was */ int[] c = new int[256]; for (int v : p) c[Math.max(v >> 16 & 255, Math.max(v >> 8 & 255, v & 255))]++; int top = 255, many = 0; while (top > 24 && (many += c[top]) < p.length / 100) top--; if (top < 200) for (int i = 0; i < p.length; i++) { int v = p[i]; p[i] = 0xff000000 | Math.min(255, (v >> 16 & 255) * 235 / top) << 16 | Math.min(255, (v >> 8 & 255) * 235 / top) << 8 | Math.min(255, (v & 255) * 235 / top); } }
@@ -189,13 +189,14 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void seen(android.content.SharedPreferences p) { folding = big || getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle"); if (!folding) return; android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(); String o = big ? "inner" : "outer"; p.edit().putInt(o + "W", Math.min(b.width(), b.height())).putInt(o + "H", Math.max(b.width(), b.height())).apply(); }
   /** Android's phone was folded or unfolded: HarmonyOS follows. */
   void follows() { if (fold == null || large() == big) return; big = !big; seen(getSharedPreferences("fold", 0)); Display.Mode m = getDisplay().getMode(); natural = m.getPhysicalWidth() > m.getPhysicalHeight() ? 1 : 0; unfold(big); }
-  void unfold(boolean in) { if (fold == null || in == inner) return; android.util.Log.i("msh", in ? "unfolded" : "folded"); forgetFingers(); synchronized (turnOf) { face(in); }
-    setRequestedOrientation(lying() ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); posture(pose()); hinge(); pip(); }
+  void unfold(boolean in) { if (fold == null || in == inner) return; android.util.Log.i("msh", in ? "unfolded" : "folded"); forgetFingers(); synchronized (turnOf) { face(in); } if (!Flip.plays()) turns(); posture(pose()); hinge(); pip(); }
+  void turns() { setRequestedOrientation(lying() ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); }
+  void unfolds(boolean in) { unfold(in); if (now == Main.this && seen && whose == 1 && view.getHolder().getSurface().isValid()) surfaceChanged(view.getHolder(), 0, width, height); }
   final android.hardware.SensorEventListener shaken = new android.hardware.SensorEventListener() {
     public void onSensorChanged(android.hardware.SensorEvent e) { if (shake.see(e.timestamp / 1000000, e.values[0], e.values[1], e.values[2])) shaken(); }
     public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
   };
-  void shaken() { if (inPip || big || frames() == 0 || asleep() != 0 || rec != null && rec.official) return; getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); unfold(!inner); if (now == Main.this && seen && whose == 1 && view.getHolder().getSurface().isValid()) surfaceChanged(view.getHolder(), 0, width, height); }
+  void shaken() { if (fold == null || inPip || big || frames() == 0 || asleep() != 0 || rec != null && rec.official) return; getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); if (!Flip.play(this, !inner)) unfolds(!inner); }
   void shaking(boolean on) { android.hardware.SensorManager m = getSystemService(android.hardware.SensorManager.class); if (m == null || fold == null) return; android.hardware.Sensor s = m.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER); if (on && s != null) m.registerListener(shaken, s, android.hardware.SensorManager.SENSOR_DELAY_GAME, h); else m.unregisterListener(shaken); }
   // What HarmonyOS reads of the hinge: a magnet that says open or shut (type 17), and the angle (267). It asks more than once while it starts and hears only what comes after, so each time is answered for a while.
   static boolean magnet, angles; static float angle; static int more;
