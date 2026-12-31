@@ -22,6 +22,10 @@ Then:
 
 **The key.** The first build makes `build/debug.jks`. Another one is named by `DROIDMONY_KEY`, `DROIDMONY_KEY_ALIAS` and `DROIDMONY_KEY_PASS_FILE`, a file with nothing but the passphrase; `VARIANT=debug` never uses it. Android accepts an update only with the same key; with another one the app has to be removed first, and every container goes with it. How a release is made: [releasing.md](releasing.md).
 
+**Droidmony Tools**, the app for HarmonyOS in `harmony/`, is compiled by DevEco Studio, which GitHub does not have. So what it compiles lies in the repository, as `tools/inside.zip`, and `build.sh` makes the package from it, with the version name and code of Droidmony itself. After a change in `harmony/` run `sh harmony/build.sh` and commit `tools/inside.zip` with it. Until then GitHub builds the app without Droidmony Tools and says so; a release stops.
+
+The same sources give the same file with the same DevEco Studio, so everybody can check it. In a pull request of somebody else the file is not taken over but compiled anew.
+
 ## Tests
 * `sh tests/display.sh` uses the NDK and adb to test display registration, buffer allocation and frame fences on an Android phone. It needs no firmware or installed app. The Android handler acknowledges the frame without a visible surface, so this checks the display protocol only.
 * `./gradlew :shared:jvmTest` (part of `build.sh`). `DROIDMONY_SIGNER=hap-sign-tool.jar` also checks signed HAPs with OpenHarmony's own tool, `DROIDMONY_HAP=FILE` with a real package.
@@ -40,5 +44,5 @@ Then:
 | `drivers/` | HarmonyOS' side of the hardware, and the patch for Mesa |
 | `protocol/` | what `native/` and `drivers/` say to each other |
 | `chip/` | the security chip as software |
-| `harmony/` | Droidmony Tools, the app for HarmonyOS; built only where DevEco Studio is, the rest works without it |
+| `harmony/` | Droidmony Tools, the app for HarmonyOS |
 | `overlay/` | files laid over a firmware's |
