@@ -39,7 +39,7 @@ These are the next things to work on, in no fixed order. Help is welcome.
 - **Downloads from AppGallery, Petal Maps, and DroiTong.** AppGallery and Petal Maps' online tiles/search ask for a hardware attestation certificate that only HUAWEI's own devices carry ([why](docs/appgallery.md)). Signing in with a HUAWEI ID works, `.hap` files can be installed from Droidmony, and web or third-party map apps can be used instead. **DroiTong** hits the same attestation check and also relies on Huawei's kernel-level Android compatibility container (`anco_hmos`), so nesting Android inside a rootless HarmonyOS-on-Android container is not supported (Droidmony has already tried its best to optimize the experience — please install APKs directly on your Android host).
 - **Calls and SMS.** The SIM's status is shown, but HarmonyOS cannot use it to call or text.
 - **Bluetooth keyboards, mice and calls.** Headphones paired with Android appear as connected in HarmonyOS and play its sound. Keyboards and mice are only listed as paired there, and their input goes through Android. The microphone of headphones and calls over them do not work.
-- **NFC.**
+- **Paying with NFC.** HarmonyOS reads and writes NFC tags while Droidmony is in front, but it cannot act as a card.
 - **Fingerprint.**
 - **USB.** HarmonyOS does not see devices on the USB port; only keyboards and mice are passed on by Android. Debugging works over Wi-Fi only, and has not been tried in full.
 - **Alarms while the phone sleeps.** HarmonyOS cannot wake Android.

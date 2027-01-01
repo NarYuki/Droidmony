@@ -40,7 +40,7 @@ class Bluetooth private constructor(private val c: Context, own: String) : Radio
         hci = Hci(this, "HarmonyOS", own, { Log.i(TAG, it) }) { b -> try { stream?.write(b) } catch (_: java.io.IOException) { } }
         c.registerReceiver(object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { heard(i) } },
             IntentFilter().apply { addAction(BluetoothDevice.ACTION_FOUND); addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED); addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED); addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED) }, null, h, Context.RECEIVER_EXPORTED)
-        Thread({ while (true) ParcelFileDescriptor.adoptFd(Main.btNext()).use { fd -> Log.i(TAG, "HarmonyOS has opened its Bluetooth"); stream = java.io.FileOutputStream(fd.fileDescriptor)
+        Thread({ while (true) ParcelFileDescriptor.adoptFd(Main.chipNext(0)).use { fd -> Log.i(TAG, "HarmonyOS has opened its Bluetooth"); stream = java.io.FileOutputStream(fd.fileDescriptor)
             try { hci.run(java.io.BufferedInputStream(java.io.FileInputStream(fd.fileDescriptor))) } catch (_: java.io.IOException) { } finally { stream = null }; Log.i(TAG, "and closed it") } }, "msh-bt-hci").apply { isDaemon = true }.start()
     }
 

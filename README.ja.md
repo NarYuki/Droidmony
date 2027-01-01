@@ -39,7 +39,7 @@ Droidmonyは、HUAWEI純正のHarmonyOS 7をAndroidスマホで起動します�
 - **AppGalleryからのダウンロード、Petal Maps、DroiTong（卓易通）。** AppGalleryやPetal Mapsのオンライン地図タイル・検索はHUAWEIの実機だけが持つハードウェア証明書を求められるため使えません（[理由](docs/appgallery.ja.md)）。HUAWEI IDのログインはでき、未暗号化の `.hap` ファイルはDroidmonyからインストール可能で、地図はWeb版やサードパーティ製アプリを利用できます。**DroiTong（卓易通）** は同じ検証に加えてHUAWEIカーネル級のAndroid互換コンテナ（`anco_hmos`）に依存しており、Android上のコンテナ内でさらにAndroidを入れ子起動することは非対応です（Droidmonyも体験の最適化に全力を尽くしましたが、APKはホスト側のAndroidに直接インストールしてください）。
 - **通話とSMS。** SIMの状態は表示されますが、HarmonyOSから電話やSMSは使えません。
 - **Bluetoothのキーボード、マウス、通話。** Androidにつないだイヤホンは、HarmonyOSでも接続済みと表示され、HarmonyOSの音が出ます。キーボードとマウスはペアリング済みと表示されるだけで、入力はAndroidを通ります。イヤホンのマイクと通話は使えません。
-- **NFC。**
+- **NFCでの支払い。** Droidmonyを表示している間はHarmonyOSでNFCタグを読み書きできますが、カードの代わりにはなりません。
 - **指紋認証。**
 - **USB。** USB端子につないだ機器は、HarmonyOSからは見えません。キーボードとマウスだけは、Android経由で使えます。デバッグはWi-Fi経由だけで、まだ十分に試していません。
 - **スリープ中のアラーム。** HarmonyOSからAndroidのスリープを解除できません。

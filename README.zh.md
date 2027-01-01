@@ -39,7 +39,7 @@ Droidmony 可以在 Android 手机上启动 HUAWEI 原版的 HarmonyOS 7。程�
 - **从 AppGallery 下载应用，以及花瓣地图与卓易通。** AppGallery 和花瓣地图的在线底图／搜索都要求提供只有 HUAWEI 真机才有的硬件证明证书，因此无法使用（[原因说明](docs/appgallery.zh.md)）。HUAWEI ID 可以登录，应用可以通过 Droidmony 安装未加密 `.hap` 文件，地图可使用网页版或第三方地图 `.hap`。**卓易通**除了同样的云端校验外，底层还依赖华为内核级 `anco_hmos` Android 兼容容器，无法在 Android 里的无 root 容器中继续套娃运行 Android（卓易蒙已经尽力去优化体验了，请直接在宿主机 Android 上安装 APK）。
 - **通话和短信。** 可以显示 SIM 卡状态，但无法在 HarmonyOS 中打电话或收发短信。
 - **蓝牙键盘、鼠标和通话。** 连接到 Android 的耳机在 HarmonyOS 中也显示为已连接，并播放 HarmonyOS 的声音。键盘和鼠标只显示为已配对，输入经过 Android。耳机的麦克风和通话不可用。
-- **NFC。**
+- **NFC 支付。** 显示 Droidmony 时，HarmonyOS 可以读写 NFC 标签，但不能模拟卡片。
 - **指纹识别。**
 - **USB。** HarmonyOS 无法识别连接到 USB 接口的设备，只有键盘和鼠标可以通过 Android 使用。调试只能通过 Wi-Fi 进行，且尚未充分测试。
 - **休眠时的闹钟。** HarmonyOS 无法唤醒休眠中的 Android。
