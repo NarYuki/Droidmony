@@ -807,5 +807,5 @@
     <string name="this_name_is_reserved">%1$s is the name of Droidmony\'s own app</string>
     <string name="there_is_already_one">There is already something with this name</string>
     <string name="sync_hotspot">Sync personal hotspot (Shizuku)</string>
-    <string name="sync_hotspot_note">Allow this container to turn the Android hotspot on and off. Its name, password and other settings come from Android. Devices connected to it may lose their connection.</string>
+    <string name="sync_hotspot_note">Allow this container to control the Android hotspot and see connected devices’ names, IP addresses and MAC addresses when available. Android keeps its hotspot settings. Turning it off disconnects clients.</string>
 </resources>

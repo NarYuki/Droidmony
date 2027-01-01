@@ -1,5 +1,4 @@
-// hostapd's guest control socket. Only the switch goes to Android. The guest
-// receives a count, never the identities or addresses of Android's clients.
+// hostapd's guest control socket. Only the switch goes to Android.
 #include <dlfcn.h>
 #include <sys/stat.h>
 
@@ -20,39 +19,58 @@ static void ap_event(ApReport report,const char*iface,bool on){
   report(iface,1,&event);
 }
 
-// HarmonyOS tracks associated stations by address, including after a refresh.
-// These are anonymous, locally administered slots, not device identifiers.
-static void ap_slot(char*out,int slot){
-  snprintf(out,18,"02:6d:73:68:01:%02x",slot);
-}
-static int ap_count(){
-  int fd=open("/dev/msh/hotspot_clients",O_RDONLY|O_CLOEXEC);
-  if(fd<0)return 0;
-  char b[5]; ssize_t n=read(fd,b,sizeof b); close(fd);
-  if(n<2||n>4||b[n-1]!='\n')return 0;
-  int count=0;
-  for(int i=0;i<n-1;i++){
-    if(b[i]<'0'||b[i]>'9')return 0;
-    count=count*10+b[i]-'0';
+// The same snapshot supplies the DHCP service with names. Only the first
+// field belongs to hostapd. Never forward hostnames in control messages.
+struct Stations{
+  char mac[255][18];
+  int count;
+  int find(const char*addr)const{
+    for(int i=0;i<count;i++)if(!strcmp(mac[i],addr))return i;
+    return -1;
   }
-  return count<=255?count:0;
-}
-static void ap_clients(ApReport report,const char*iface,int&count,int wanted){
-  while(count!=wanted){
-    bool join=count<wanted;
-    char mac[18]; ap_slot(mac,join?++count:count--);
+  const char*next(const char*after)const{
+    int i=0;
+    if(after){
+      int previous=find(after);
+      if(previous<0)return "FAIL\n";
+      i=previous+1;
+    }
+    return i<count?mac[i]:"FAIL\n";
+  }
+  void readClients(){
+    count=0;
+    FILE*f=fopen("/dev/msh/hotspot_clients","re");
+    if(!f)return;
+    char row[192];
+    while(count<255&&fgets(row,sizeof row,f)){
+      if(!strchr(row,'\n'))break;
+      if(strlen(row)<19||row[17]!=' ')continue;
+      row[17]=0;
+      bool valid=true;
+      for(int i=0;i<17;i++){
+        if(i%3==2?row[i]!=':':!is_hex(row[i])){valid=false;break;}
+      }
+      if(valid&&find(row)<0)memcpy(mac[count++],row,18);
+    }
+    fclose(f);
+  }
+};
+static void ap_changes(ApReport report,const char*iface,const Stations&from,const Stations&to,bool join){
+  for(int i=0;i<from.count;i++){
+    if(to.find(from.mac[i])>=0)continue;
     ApEvent event={};
-    snprintf(event.text,sizeof event.text,"AP-STA-%s %s",join?"CONNECTED":"DISCONNECTED",mac);
+    snprintf(event.text,sizeof event.text,"AP-STA-%s %s",join?"CONNECTED":"DISCONNECTED",from.mac[i]);
     report(iface,0,&event);
   }
 }
-static const char*ap_station(char*out,const char*after,int count){
-  for(int i=1;i<=count;i++){
-    ap_slot(out,i);
-    if(!after)return out;
-    if(!strcmp(out,after))after=nullptr;
-  }
-  return "FAIL\n";
+static void ap_clients(ApReport report,const char*iface,Stations&current,bool on){
+  Stations next;
+  next.count=0;
+  if(on)next.readClients();
+  ap_changes(report,iface,current,next,false);
+  ap_changes(report,iface,next,current,true);
+  current.count=next.count;
+  memcpy(current.mac,next.mac,next.count*sizeof next.mac[0]);
 }
 
 PUB int ap_main(int,char**){
@@ -72,7 +90,7 @@ PUB int ap_main(int,char**){
     if(errno!=EADDRINUSE||unlink(path)||bind(fd,(sockaddr*)&addr,sizeof addr)){close(fd);dlclose(lib);return -1;}
   }
   bool on=false;
-  int clients=0;
+  Stations clients={};
   const char*iface="wlan0";
   for(;;){
     if(on){
@@ -81,7 +99,7 @@ PUB int ap_main(int,char**){
       if(ready<0&&errno==EINTR)continue;
       if(ready<0)break;
       // A stream of control requests must not starve join/leave notifications.
-      ap_clients(report,iface,clients,ap_count());
+      ap_clients(report,iface,clients,true);
       if(!ready)continue;
     }
     sockaddr_un from={};socklen_t len=sizeof from;
@@ -102,9 +120,9 @@ PUB int ap_main(int,char**){
     const char*answer="OK\n";
     if(!strcmp(c,"PING"))answer="PONG\n";
     else if(!strcmp(c,"STATUS")){
-      snprintf(reply,sizeof reply,"state=%s\nnum_sta=%d\n",on?"ENABLED":"DISABLED",clients);
+      snprintf(reply,sizeof reply,"state=%s\nnum_sta=%d\n",on?"ENABLED":"DISABLED",clients.count);
       answer=reply;
-    }else if(!strcmp(c,"STA-FIRST")||after)answer=ap_station(reply,after,clients);
+    }else if(!strcmp(c,"STA-FIRST")||after)answer=clients.next(after);
     else if(!start&&!end&&strcmp(c,"ATTACH")&&strcmp(c,"DETACH")&&strcmp(c,"ADD")&&
             strcmp(c,"SET_WPA_PASS")&&strcmp(c,"TERMINATE"))answer="FAIL\n";
     // Acknowledge the command promptly. The event below is what commits the state.
@@ -114,7 +132,7 @@ PUB int ap_main(int,char**){
       if(on)ap_mode(iface,true);
       ap_event(report,iface,on);
     }else if(end&&on){
-      ap_clients(report,iface,clients,0);
+      ap_clients(report,iface,clients,false);
       on=false;ap_mode(iface,false);
       wifi_cmd(WIFI_OP_AP_OFF,0,nullptr,nullptr,nullptr,8000);
       ap_event(report,iface,false);

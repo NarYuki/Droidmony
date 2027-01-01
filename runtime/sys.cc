@@ -74,6 +74,7 @@ static u64 inst(){ return arena_have()?A->magic:0; }
 static i64 sun(u64 ad,u64&len,Sun&o,char*path){ path[0]=0; const Sun*s=(const Sun*)ad; if(!ad||len<3||s->fam!=1||s->p[0]!='/')return ad; int n=0; while(n<(int)len-2&&n<108&&s->p[n]){ path[n]=s->p[n]; n++; } path[n]=0; o.fam=1; char*w=o.p; *w++=0; *w++='m'; u64 m=inst(); for(int i=0;i<8;i++)*w++="0123456789abcdef"[m>>(60-4*i)&15]; int k=n; if(k>96){ u64 h=14695981039346656037ul; for(int i=0;i<n;i++)h=(h^(u8)path[i])*1099511628211ul; k=80; memcpy(w+80,"#",1); for(int i=0;i<15;i++)w[81+i]="0123456789abcdef"[h>>(60-4*i)&15]; memcpy(w,path,80); w+=96; } else { memcpy(w,path,k); w+=k; } len=w-(char*)&o; return (i64)&o; }
 static i64 with_sun(long nr,u64*x,int ai,int li){ Sun o; char g[110]; u64 len=x[li]; i64 a=sun(x[ai],len,o,g); u64 y[6]; for(int i=0;i<6;i++)y[i]=x[i]; y[ai]=a; y[li]=len; if(nr==200&&g[0]){ Path p; if(int e=tr(g,p))return e; i64 f=sc(N_openat,-100,(u64)p.p,0101|0200|02000000,0666); if(f==-EEXIST)return -98; if(f<0)return f; sc(N_close,f); } i64 r=sc(nr,y[0],y[1],y[2],y[3],y[4],y[5]); return r; }
 static void unsun(u64 ad,u32*l){ Sun*s=(Sun*)ad; if(!ad||*l<11||s->fam!=1||s->p[0]||s->p[1]!='m'||s->p[10]!='/')return; int n=(int)*l-12; for(int i=0;i<n;i++){ s->p[i]=s->p[i+10]; asm volatile(""); } s->p[n]=0; *l=n+3; }
+bool net_ap_iface(const char*name);
 bool net_socket(u64*x,i64&r),net_send(u64*x,i64&r),net_sendmsg(u64*x,i64&r),net_bind(u64*x,bool conn,i64&r),net_opt(u64*x,i64&r),net_ioctl(u32 cmd,u64 arg,i64&r); i64 net_bpf(int cmd,u32*a,u64 size); void net_name(u64 a,u32*l,bool self);
 void arena_exec(); i64 dev_open(const char*g,int flags); bool dev_ioctl(u64 fd,u32 cmd,u64 arg,i64&r); bool dev_yes(u64 fd);
 // ---- programs ---- a new program is this runtime again, with the HarmonyOS program as its argument
@@ -137,7 +138,25 @@ static bool shares_data(const char*dir){
   Path data; u64 a[16],b[16]; // arm64 struct stat starts with st_dev
   return !tr("/data",data)&&!sc(79,-100,(u64)dir,(u64)a,0)&&!sc(79,-100,(u64)data.p,(u64)b,0)&&a[0]==b[0];
 }
-static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r; switch(nr){
+// The guest joins hostapd stations with DHCP names by MAC. Let it read
+// Android's snapshot for the active AP only. Never redirect lease writes.
+static bool ap_leases(u64*x){
+  switch(x[8]){
+    case N_openat: if(x[2]&(3|0100|01000))return false; break;
+    case N_faccessat: case 439: if(x[2]&2)return false; break;
+    case N_readlinkat: case 79: case 291: break; // realpath, newfstatat, statx
+    default: return false;
+  }
+  const char*g=(const char*)x[1];
+  static const char prefix[]="/data/service/el1/public/dhcp/dhcpd_lease.lease.";
+  return g&&(!ns||!ns->rl)&&pre(g,prefix)&&net_ap_iface(g+sizeof(prefix)-1);
+}
+static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r;
+  if(ap_leases(x)){
+    u64 y[9]; memcpy(y,x,sizeof y); y[1]=(u64)"/dev/msh/hotspot_clients";
+    return go(y);
+  }
+  switch(nr){
   case 5: case 6: case 8: case 9: case 11: case 12: case 14: case 15:{ P(0); if(pre((const char*)x[1],"security."))return label(nr,(u64)p0.p,x);  return sc(nr,(u64)p0.p,x[1],x[2],x[3],x[4]); }
   case 7: case 10: return x[1]&&pre((const char*)x[1],"security.")?label(nr,x[0],x):sc(nr,x[0],x[1],x[2],x[3],x[4]);
   case 17:{ i64 r=sc(17,x[0],x[1]); if(r<=0)return r; r=back((char*)x[0],r-1); ((char*)x[0])[r]=0; return r+1; }

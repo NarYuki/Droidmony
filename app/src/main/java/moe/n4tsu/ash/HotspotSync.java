@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardOpenOption;
+import java.util.HashMap;
 import java.util.Set;
 
 /** Wi-Fi tethering only. Bluetooth, USB and local-only APs are not the personal hotspot. */
@@ -22,7 +23,7 @@ final class HotspotSync implements AutoCloseable, TetheringManager.TetheringEven
     private final TetheringManager manager;
     private final Hotspot state = new Hotspot();
     private boolean closed;
-    private ResultReceiver counts;
+    private ResultReceiver subscription;
     private IPrivilegedService watching;
     private long retryAfter;
 
@@ -62,7 +63,7 @@ final class HotspotSync implements AutoCloseable, TetheringManager.TetheringEven
     }
 
     private void stopClients() {
-        counts = null;
+        subscription = null;
         new File(net.out, "hotspot_clients").delete();
         if (watching == null) return;
         try { watching.watchHotspotClients(null); }
@@ -75,25 +76,37 @@ final class HotspotSync implements AutoCloseable, TetheringManager.TetheringEven
         if (closed) return;
         if (watching != null && !watching.asBinder().isBinderAlive()) stopClients();
         if (!state.getSharing()) {
-            if (counts != null) stopClients();
+            if (subscription != null) stopClients();
             retryAfter = 0;
             return;
         }
-        if (counts != null || SystemClock.elapsedRealtime() < retryAfter) return;
+        if (subscription != null || SystemClock.elapsedRealtime() < retryAfter) return;
         ResultReceiver receiver = new ResultReceiver(null) {
-            @Override protected void onReceiveResult(int n, Bundle unused) {
+            private final Hotspot.Clients clients = state.new Clients();
+            @Override protected void onReceiveResult(int n, Bundle data) {
                 synchronized (HotspotSync.this) {
-                    if (counts != this) return;
-                    String value = state.clientCount(n);
+                    if (subscription != this || !net.syncEnabled()) return;
+                    String value;
+                    if (n == HotspotControl.LEASES && data != null) {
+                        HashMap<String, Hotspot.Lease> leases = new HashMap<>();
+                        for (String mac : data.keySet()) {
+                            Bundle lease = data.getBundle(mac);
+                            if (lease != null) leases.put(mac, new Hotspot.Lease(
+                                    lease.getString("name"), lease.getByteArray("ip")));
+                        }
+                        value = clients.leases(leases);
+                    } else {
+                        value = clients.stations(n, data == null ? null : data.getStringArrayList("macs"));
+                    }
                     if (value != null) Net.write(net.out, "hotspot_clients", value);
                 }
             }
         };
-        counts = receiver;
+        subscription = receiver;
         net.scanBg.execute(() -> {
             IPrivilegedService svc = ShizukuBridge.INSTANCE.withService(service -> service);
             synchronized (this) {
-                if (counts != receiver) return;
+                if (subscription != receiver) return;
                 if (svc != null && net.syncEnabled()) {
                     try {
                         if (svc.watchHotspotClients(receiver)) {
@@ -104,7 +117,7 @@ final class HotspotSync implements AutoCloseable, TetheringManager.TetheringEven
                 }
                 // A rejected registration must not look like a live subscription.
                 // Let a later radio update retry without binding on every scan.
-                counts = null;
+                subscription = null;
                 retryAfter = SystemClock.elapsedRealtime() + 15000;
             }
         });

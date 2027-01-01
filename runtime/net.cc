@@ -27,6 +27,9 @@ static bool has(u32&m,int i){ return __atomic_load_n(&m,__ATOMIC_ACQUIRE)>>i&1; 
 static bool carrier(int i,const Cfg&c){ return i==LO||(i==ETH?c.kind==1:i==RMNET?c.kind!=0:has(A->net.link,i)); }
 // An AP has the subnet chosen by the guest. Android owns the real DHCP server.
 static bool ap(int i){ return (u32)i==__atomic_load_n(&A->net.ap,__ATOMIC_ACQUIRE); }
+bool net_ap_iface(const char*name){
+  return arena_have()&&((eq(name,IF[WLAN])&&ap(WLAN))||(eq(name,IF[SAP])&&ap(SAP)));
+}
 static Cfg local(int i,Cfg c){
   if(ap(i)){ c.ip=__atomic_load_n(&A->net.apIp,__ATOMIC_ACQUIRE); c.prefix=__atomic_load_n(&A->net.apPrefix,__ATOMIC_ACQUIRE); }
   else if(i==SAP)return {};
