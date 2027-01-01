@@ -563,6 +563,10 @@
     <string name="as_the_model">Theo mẫu máy</string>
     <string name="bright_parts_of_photos_and">Vùng sáng trong ảnh và phim hiện sáng hơn (đang thử nghiệm)</string>
     <string name="keep_the_screen_on">Giữ màn hình luôn sáng</string>
+    <string name="web_pages">Trang web</string>
+    <string name="web_pages_note">Hãy thử khi trang web trong HarmonyOS bị đen hoặc hiển thị sai. Có hiệu lực từ lần khởi động tới.</string>
+    <string name="draw_with">Vẽ bằng</string>
+    <string name="as_harmonyos_has_it">Tự động</string>
     <string name="pip_short">PiP</string>
     <string name="picture_in_picture">Hình trong hình</string>
     <string name="devices">Thiết bị</string>

@@ -542,6 +542,10 @@
     <string name="as_the_model">机型默认</string>
     <string name="bright_parts_of_photos_and">以真实亮度显示照片和视频的高光部分（试验中）</string>
     <string name="keep_the_screen_on">保持屏幕常亮</string>
+    <string name="web_pages">网页</string>
+    <string name="web_pages_note">如果HarmonyOS中的网页一直黑屏或显示异常，可以试着更改。下次启动时生效。</string>
+    <string name="draw_with">绘制方式</string>
+    <string name="as_harmonyos_has_it">自动</string>
     <string name="pip_short">画中画</string>
     <string name="picture_in_picture">画中画</string>
     <string name="devices">相机、麦克风、音量</string>

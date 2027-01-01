@@ -444,6 +444,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     // the mouse: HarmonyOS makes its steps longer on a finer and on a larger screen; with this number one step is one dot
     f = new File(root, "system/etc/multimodalinput/pointer_motion_acceleration_config.json"); if (f.exists()) put(f, Store.read(f).replaceAll("\"standard_ppi\": [0-9.]+", String.format(Locale.ROOT, "\"standard_ppi\": %.4f", droidmony.Mouse.INSTANCE.standard(touchW(), touchH(), pc ? ppi : dm.densityDpi))));
     hibernate();
+    try { new Tree(this, id).web(conf.get(droidmony.Settings.WEB)); } catch (Exception e) { android.util.Log.w("msh", "web", e); }
     // no HDR: HarmonyOS then draws everything else darker and expects the panel to shine brighter in return, which an Android app cannot order that way
     // the sound of the boot picture: without these lines it is off, or played at 0 of 15. HarmonyOS reads no parameters from vendor, so they go where it does look
     String bs = "/sys_prod/variant/region_comm/china/resource/media/audio/animationsounds/bootSound.ogg"; int hdr = conf.on("hdr") && android.os.Build.VERSION.SDK_INT >= 34 ? 1 : 0;

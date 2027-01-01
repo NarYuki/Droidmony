@@ -581,6 +581,10 @@
     <string name="as_the_model">كما في الطراز</string>
     <string name="bright_parts_of_photos_and">إبراز الأجزاء المضيئة في الصور والفيديو (تجريبي)</string>
     <string name="keep_the_screen_on">إبقاء الشاشة مضاءة</string>
+    <string name="web_pages">صفحات الويب</string>
+    <string name="web_pages_note">للتجربة إذا بقيت صفحات الويب في HarmonyOS سوداء أو ظهرت بشكل خاطئ. يسري من التشغيل التالي.</string>
+    <string name="draw_with">الرسم بواسطة</string>
+    <string name="as_harmonyos_has_it">تلقائي</string>
     <string name="devices">الأجهزة</string>
     <string name="camera">الكاميرا</string>
     <string name="colours">الألوان</string>

@@ -591,6 +591,10 @@
     <string name="as_the_model">As the model</string>
     <string name="bright_parts_of_photos_and">Bright parts of photos and films shine (on trial)</string>
     <string name="keep_the_screen_on">Keep the screen on</string>
+    <string name="web_pages">Web pages</string>
+    <string name="web_pages_note">For trying, if web pages in HarmonyOS stay black or look wrong. Counts from the next start.</string>
+    <string name="draw_with">Draw with</string>
+    <string name="as_harmonyos_has_it">Automatic</string>
     <string name="pip_short">PiP</string>
     <string name="picture_in_picture">Picture-in-picture</string>
     <string name="devices">Devices</string>

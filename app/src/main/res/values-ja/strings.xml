@@ -542,6 +542,10 @@
     <string name="as_the_model">機種の標準</string>
     <string name="bright_parts_of_photos_and">写真・動画の明るい部分を本来の輝きで表示（試験中）</string>
     <string name="keep_the_screen_on">画面を消灯しない</string>
+    <string name="web_pages">Webページ</string>
+    <string name="web_pages_note">HarmonyOSでWebページが黒いまま、または表示が乱れる場合に試してください。次回の起動から反映されます。</string>
+    <string name="draw_with">描画方法</string>
+    <string name="as_harmonyos_has_it">自動</string>
     <string name="devices">カメラ・マイク・音量</string>
     <string name="camera">カメラ</string>
     <string name="colours">色味</string>

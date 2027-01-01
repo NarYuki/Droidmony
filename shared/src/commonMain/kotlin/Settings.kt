@@ -53,6 +53,8 @@ class Settings(text: String = "") {
         const val JOURNAL = "log.all"
         /** Keep the original signature of signed HAP packages when installation fails instead of re-signing. */
         const val KEEP_SIG = "hap.keep_sig"
+        /** With what HarmonyOS draws web pages: "auto" (as it has it), "vulkan", "gles" (ArkWeb.kt). */
+        const val WEB = "web.drawing"
         /** Preinstalled apps chosen when the container was made and not installed yet, with commas between them. */
         const val APPS = "apps.first"
         /** Per container. A copy must opt in separately to controlling the host hotspot. */
@@ -73,7 +75,7 @@ class Settings(text: String = "") {
 
         val DEFAULTS = mapOf(
             KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "auto", FULL to "1", VOLUME to "1",
-            OVERLAY to "0", PIP to "0", GLASS to "0", CUTOUT to "auto", HDR to "0", NOTES to "1", JOURNAL to "0", KEEP_SIG to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1", KEEP_ZIP to "0", BG_RUN to "1", BG_AUDIO to "1",
+            OVERLAY to "0", PIP to "0", GLASS to "0", CUTOUT to "auto", HDR to "0", WEB to "auto", NOTES to "1", JOURNAL to "0", KEEP_SIG to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1", KEEP_ZIP to "0", BG_RUN to "1", BG_AUDIO to "1",
         )
     }
 }

@@ -542,6 +542,10 @@
     <string name="as_the_model">機型預設</string>
     <string name="bright_parts_of_photos_and">以真實亮度顯示相片與影片的亮部（實驗中）</string>
     <string name="keep_the_screen_on">保持螢幕開啟</string>
+    <string name="web_pages">網頁</string>
+    <string name="web_pages_note">若 HarmonyOS 中的網頁一直黑畫面或顯示異常，可以試著變更。下次啟動時生效。</string>
+    <string name="draw_with">繪製方式</string>
+    <string name="as_harmonyos_has_it">自動</string>
     <string name="devices">相機、麥克風、音量</string>
     <string name="camera">相機</string>
     <string name="colours">色彩</string>

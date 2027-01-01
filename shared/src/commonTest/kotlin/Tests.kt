@@ -213,6 +213,14 @@ class Tests {
         assertEquals(8, Meter.soldRamGb(7_500_000_000L)); assertTrue(Meter.ramSupported(7_500_000_000L))
         assertEquals(12, Meter.soldRamGb(11_500_000_000L)); assertEquals(32, Meter.soldRamGb(30_000_000_000L))
     }
+    @Test fun webConfig() {
+        val v = "<enableVulkan>true</enableVulkan>"; val firmware = "<?xml version=\"1.0\"?>\n<!-- <initConfig> -->\n<WEB>\n  <initConfig>\n    <settingConfig/>\n  </initConfig>\n</WEB>\n"
+        for (was in listOf(firmware, "<WEB><!--x--></WEB>", "<WEB><initConfig></initConfig><deleteArgsConfig><a/></deleteArgsConfig></WEB>", "", "no xml", "<WEB/>")) {
+            val a = ArkWeb.config(was, "vulkan"); val b = ArkWeb.config(a, "gles"); assertEquals(was, ArkWeb.config(was, "auto")); assertEquals(a, ArkWeb.config(a, "vulkan")); assertEquals(a, ArkWeb.config(b, "vulkan")); assertEquals(was, ArkWeb.config(a, "auto")); assertEquals(was, ArkWeb.config(b, "")) }
+        assertTrue("  <initConfig><!--droidmony--><enableVulkanConfig>$v" in ArkWeb.config(firmware, "vulkan")); assertTrue("<WEB><!--droidmony--><deleteArgsConfig><enableVulkanConfig>$v" in ArkWeb.config(firmware, "gles"))
+        val two = ArkWeb.config("<WEB><initConfig></initConfig><deleteArgsConfig><a/></deleteArgsConfig></WEB>", "gles"); assertEquals(1, Regex("<deleteArgsConfig>").findAll(two).count()); assertTrue(v in two)
+        assertTrue(ArkWeb.config("", "vulkan").let { "<WEB><!--droidmony--><enableVulkanConfig>$v" in it && it.endsWith("</WEB>\n") }); assertEquals("no xml", ArkWeb.config("no xml", "gles"))
+    }
     @Test fun link() {
         val s = Settings(); val real = "state=5\nsim=44010\nsimname=A\nnet=44010\nnetname=A\nlevel=3\ntype=13\nzone=32400\n"
         assertEquals(real, Link.sim(s, 0, real)); s["sim.0.type"] = "20"; s["sim.0.name"] = "My Net"; assertTrue(Link.sim(s, 0, real).contains("netname=My Net\nlevel=3\ntype=20\nzone=32400")); assertTrue(Link.sim(s, 0, "state=1\n").contains("sim=00101")); assertEquals(real, Link.sim(s, 1, real))
