@@ -62,6 +62,8 @@ class Settings(text: String = "") {
         const val LAST = "last"; const val AUTOSTART = "start.auto"; const val SETUP = "setup"; const val PIP = "pip"
         /** What opens the menu over HarmonyOS: "swipe" (three fingers), "button" (on the screen), "both". */
         const val MENU = "menu"
+        /** The card about Android's limit on processes was closed. */
+        const val LIMIT = "limit.closed"
         /** Whether GitHub is asked for a new Droidmony at the start; the version the user has put off, and the last one a notification told of. */
         const val CHECK = "update.check"; const val LATER = "update.later"; const val TOLD = "update.told"
         /** Keep downloaded firmware zips on the phone for byte-level resume and reuse. */

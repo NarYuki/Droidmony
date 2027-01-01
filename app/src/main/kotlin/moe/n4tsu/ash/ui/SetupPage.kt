@@ -112,7 +112,7 @@ fun Rows.maker(l: Live, go: () -> Unit) = if (Limits.samsung) tap(R.drawable.ic_
     Group(if (v.switch == null) null else t(R.string.if_the_switch_is_not), note) {
         row { s -> SegmentedListItem({ copy(c) }, s, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright), leadingContent = { Sign(R.drawable.ic_terminal) }, supportingContent = { Text(Limits.ADB, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }, trailingContent = { Sign(R.drawable.ic_content_copy, l.t(R.string.copy)) }) { Text(l.t(R.string.with_adb_from_a_computer)) } }
         info(R.drawable.ic_info, l.t(R.string.current_setting_value), stateText) } }
-private fun copy(c: Context) = c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", Limits.ADB))
+fun copy(c: Context) = c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", Limits.ADB))
 @Composable private fun RowScope.ProcessButton(v: Leave, h: Dp) { val c = LocalContext.current
     if (v.switch == null) Onward(t(R.string.copy_the_command), h, R.drawable.ic_content_copy) { copy(c) } else if (v.developer) Onward(t(R.string.open_developer_options), h, R.drawable.ic_open_in_new) { Limits.openDeveloper(c) } else Onward(t(R.string.open_about_phone), h, R.drawable.ic_open_in_new) { Limits.openAbout(c) } }
 
