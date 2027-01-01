@@ -598,6 +598,8 @@
     <string name="deeper">أعمق</string>
     <string name="parameters">المعاملات</string>
     <string name="the_original_of_a_changed">يُحتفظ بالأصل لأي ملف يتم تعديله</string>
+    <string name="mali_compatibility_mode">وضع التوافق مع Mali</string>
+    <string name="mali_compatibility_mode_note">فعّله فقط إذا لم يبدأ HarmonyOS أو توقفت الصورة. يسري من التشغيل التالي.</string>
     <string name="developer_mode">وضع المطوّر</string>
     <string name="from_the_next_start">من التشغيل التالي</string>
     <string name="huaweis_own_recovery_restart_factory">وضع recovery الخاص بـ HUAWEI: إعادة التشغيل، ضبط المصنع.</string>

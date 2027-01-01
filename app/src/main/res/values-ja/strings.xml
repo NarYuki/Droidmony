@@ -558,6 +558,8 @@
     <string name="deeper">詳細</string>
     <string name="parameters">システムパラメーター</string>
     <string name="the_original_of_a_changed">変更したファイルの原本は残ります</string>
+    <string name="mali_compatibility_mode">Mali互換モード</string>
+    <string name="mali_compatibility_mode_note">HarmonyOSが起動しない、または画面が止まる場合だけオンにしてください。次回の起動から反映されます。</string>
     <string name="developer_mode">開発者モード</string>
     <string name="from_the_next_start">次回の起動から</string>
     <string name="huaweis_own_recovery_restart_factory">HUAWEI純正のリカバリーが開きます。再起動や初期化はそこで行います。</string>

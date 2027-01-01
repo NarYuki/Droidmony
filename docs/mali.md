@@ -24,7 +24,7 @@ To find your GPU: Android's settings name the chip under "About phone", and Droi
 | **Mali-G76 MP16** | **Honor 30 Pro** (EBG-AN00, pre-spin-off Huawei/HONOR), Kirin 990 5G, 8 GB, HarmonyOS 4.2.0.121 / Android 12, Linux 5.10.43, kbase JM 11.38 | Start, boot logo, setup guide, home screen, settings, WLAN, browser, camera app (photos saved), Huawei Video, HAP installs (PiliNara, ZhihuPlus), lock/sleep/wake, touch, 7-hour idle run | Everyday physical rotation, other Kirin 990 models |
 | **Mali-G76 MP16** | **Huawei Mate 30 5G** (TAS-AN00), Kirin 990 5G, 8 GB, HarmonyOS 4.2.0 / Android 12, Linux 5.10.43 | Start, home screen, settings, control center, Huawei Video portrait/landscape, physical rotation without crash, 50-60 fps (v0.3.0) | Long run, camera |
 
-On these Pixels, PanVK times out on the second command stream when three share a queue group. Droidmony asks PanVK for a group per stream on Tensor G3 and G4. This also turns off incremental rendering, so a scene that fills the tiler heap may still fail. See [panvk-kbase-android #46](https://github.com/zenithblue-oss/panvk-kbase-android/issues/46).
+On these Pixels, PanVK times out on the second command stream when three share a queue group. Droidmony asks PanVK for a group per stream on Tensor G3 and G4; on other Mali phones the switch "Mali compatibility mode" on the container's page "System" does the same. This also turns off incremental rendering, so a scene that fills the tiler heap may still fail. See [panvk-kbase-android #46](https://github.com/zenithblue-oss/panvk-kbase-android/issues/46).
 
 ## May work, by phone
 

@@ -560,6 +560,8 @@
     <string name="deeper">高级</string>
     <string name="parameters">系统参数</string>
     <string name="the_original_of_a_changed">修改过的文件会保留原件</string>
+    <string name="mali_compatibility_mode">Mali兼容模式</string>
+    <string name="mali_compatibility_mode_note">仅在HarmonyOS无法启动或画面停住时开启。下次启动时生效。</string>
     <string name="developer_mode">开发者模式</string>
     <string name="from_the_next_start">从下次启动起</string>
     <string name="huaweis_own_recovery_restart_factory">打开HUAWEI原装的恢复模式，可以重启或恢复出厂设置。</string>

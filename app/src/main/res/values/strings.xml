@@ -610,6 +610,8 @@
     <string name="deeper">Deeper</string>
     <string name="parameters">Parameters</string>
     <string name="the_original_of_a_changed">The original of a changed file is kept</string>
+    <string name="mali_compatibility_mode">Mali compatibility mode</string>
+    <string name="mali_compatibility_mode_note">Only for a phone on which HarmonyOS does not start or the picture stops. Counts from the next start.</string>
     <string name="developer_mode">Developer mode</string>
     <string name="from_the_next_start">From the next start</string>
     <string name="huaweis_own_recovery_restart_factory">HUAWEI\'s own recovery: restart, factory reset.</string>

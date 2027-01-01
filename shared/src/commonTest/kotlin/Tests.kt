@@ -12,6 +12,8 @@ class Tests {
         assertEquals(mapOf("PANVK_KBASE_TILER_IR" to "0"), Graphics.environment("Tensor G4", true) { error("not an Adreno") })
         assertTrue(Graphics.environment("Tensor G4", false) { -1 }.isEmpty())
         assertTrue(Graphics.environment("Tensor G2", true) { -1 }.isEmpty())
+        assertEquals(mapOf("PANVK_KBASE_TILER_IR" to "0"), Graphics.environment("MT6991", true, true) { error("not an Adreno") })
+        assertTrue(Graphics.environment("SM8750", false, true) { -1 }.isEmpty())
         assertTrue(Graphics.environment("unknown", false) { -1 }.isEmpty())
         assertTrue(Graphics.environment("SM8550", false) { 0 }.isEmpty())
         assertEquals(mapOf("FD_DEV_FEATURES" to "enable_tp_ubwc_flag_hint=1"), Graphics.environment("SM8550", false) { 1 })

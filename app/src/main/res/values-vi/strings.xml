@@ -579,6 +579,8 @@
     <string name="deeper">Nâng cao</string>
     <string name="parameters">Tham số</string>
     <string name="the_original_of_a_changed">Bản gốc của tệp đã thay đổi được giữ lại</string>
+    <string name="mali_compatibility_mode">Chế độ tương thích Mali</string>
+    <string name="mali_compatibility_mode_note">Chỉ bật khi HarmonyOS không khởi động được hoặc hình ảnh bị đứng. Có hiệu lực từ lần khởi động tới.</string>
     <string name="developer_mode">Chế độ nhà phát triển</string>
     <string name="from_the_next_start">Từ lần khởi động tới</string>
     <string name="huaweis_own_recovery_restart_factory">Recovery của chính HUAWEI: khởi động lại, khôi phục cài đặt gốc.</string>

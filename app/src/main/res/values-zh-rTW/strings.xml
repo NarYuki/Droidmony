@@ -558,6 +558,8 @@
     <string name="deeper">進階</string>
     <string name="parameters">系統參數</string>
     <string name="the_original_of_a_changed">修改過的檔案會保留原件</string>
+    <string name="mali_compatibility_mode">Mali 相容模式</string>
+    <string name="mali_compatibility_mode_note">僅在 HarmonyOS 無法啟動或畫面停住時開啟。下次啟動時生效。</string>
     <string name="developer_mode">開發人員模式</string>
     <string name="from_the_next_start">自下次啟動起</string>
     <string name="huaweis_own_recovery_restart_factory">開啟 HUAWEI 原廠復原模式，可重新啟動或恢復原廠設定。</string>

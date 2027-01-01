@@ -47,6 +47,8 @@ class Settings(text: String = "") {
         /** Phone display cutout passed to HarmonyOS: "auto" (follow phone), "center" (centered punch-hole), "none". */
         const val CUTOUT = "screen.cutout"
         const val HDR = "hdr"
+        /** Each part of the driver for Mali gets its own group at the GPU (Graphics.kt). */
+        const val MALI_APART = "mali.apart"
         /** Which build of Droidmony's app for HarmonyOS was installed last. */
         const val INSIDE = "inside"
         /** HarmonyOS' own log is written to a file all the time (Journal.kt). */
