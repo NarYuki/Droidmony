@@ -452,7 +452,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     }
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);
     boolean folds = droidmony.Identity.INSTANCE.folds(Store.firmware(base, conf));
-    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + (pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Panel.Companion.phoneDpi(w, folds ? "normal" : conf.get(droidmony.Settings.UNITS))) + "</dpi>");
+    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); int dpi = pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Panel.Companion.phoneDpi(w, folds ? "normal" : conf.get(droidmony.Settings.UNITS));
+    s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + dpi + "</dpi>"); if (pad) s = s.replaceFirst("<pcModeDpi>\\d+</pcModeDpi>", "<pcModeDpi>" + dpi + "</pcModeDpi>"); // a tablet with a desktop mode has a density of its own for it
     if (fold != null) { String hole = cutout == null ? "" : cutout.path(); s = fold.display(s, big ? hole : "", big ? "" : hole); }
     else { if (folds) s = s.replaceFirst("<defaultDeviceRotationOffset>\\d+<", "<defaultDeviceRotationOffset>0<"); // it is that of the inner screen, which is not used here
     s = Panel.Companion.applyCutout(s, cutout); } java.nio.file.Files.write(f.toPath(), s.getBytes());
