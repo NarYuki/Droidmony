@@ -8,6 +8,7 @@
 #include <pthread.h>
 #include "link.h"
 #include "devices.h"
+#include "marks.h"
 extern "C" int HiLogPrint(int type,int level,unsigned domain,const char*tag,const char*fmt,...);
 #define LOG(l,...) HiLogPrint(3,l,0xD001400,"mshvk",__VA_ARGS__)
 enum { ST_NATIVE_BUFFER=1000453001, ST_SWAPCHAIN_IMAGE=1000453002 }; // VK_OHOS_native_buffer is not in the public headers
@@ -181,10 +182,17 @@ API void x_vkDestroyDevice(VkDevice d,const VkAllocationCallbacks*a){ auto g=__a
 // ---- entry points ----
 // A shader that reads the pixel it draws over (an input attachment that is also the target): DDGR counts the edges of its paths that way, triangle over triangle.
 // Huawei's GPU keeps their order by itself, others only where the pipeline asks for it; without it icons and other paths vanish.
-static VkShaderModule fetchers[256]; static struct Cnt{ int v; void operator++(int){ __atomic_add_fetch(&v,1,__ATOMIC_ACQ_REL); } void operator--(int){ __atomic_sub_fetch(&v,1,__ATOMIC_ACQ_REL); } operator int(){ return __atomic_load_n(&v,__ATOMIC_ACQUIRE); } } nfetch;
-API VkResult x_vkCreateShaderModule(VkDevice d,const VkShaderModuleCreateInfo*c,const VkAllocationCallbacks*a,VkShaderModule*o){ VkResult r=D(vkCreateShaderModule)(d,c,a,o); if(!r)for(size_t i=5;i<c->codeSize/4;){ u32 w=c->pCode[i],len=w>>16,op=w&0xffff; if(!len||i+len>c->codeSize/4)break; if(op==17&&len>=2&&c->pCode[i+1]==40){ for(auto&f:fetchers){ VkShaderModule z=VK_NULL_HANDLE; if(__atomic_compare_exchange_n(&f,&z,*o,false,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED)){ nfetch++; break; } } break; } if(op!=17&&op!=10&&op!=11&&op!=14)break; i+=len; } return r; }
-API void x_vkDestroyShaderModule(VkDevice d,VkShaderModule m,const VkAllocationCallbacks*a){ if(m&&nfetch)for(auto&f:fetchers)if(__atomic_load_n(&f,__ATOMIC_ACQUIRE)==m){ __atomic_store_n(&f,(VkShaderModule)VK_NULL_HANDLE,__ATOMIC_RELEASE); nfetch--; } D(vkDestroyShaderModule)(d,m,a); }
-API VkResult x_vkCreateGraphicsPipelines(VkDevice d,VkPipelineCache pc,u32 n,const VkGraphicsPipelineCreateInfo*ci,const VkAllocationCallbacks*a,VkPipeline*o){ if(!devs.roaa_of(d)||!nfetch||n>16)return D(vkCreateGraphicsPipelines)(d,pc,n,ci,a,o); VkGraphicsPipelineCreateInfo k[16]; VkPipelineColorBlendStateCreateInfo b[16]; for(u32 i=0;i<n;i++){ k[i]=ci[i]; bool reads=false; for(u32 j=0;j<k[i].stageCount;j++)if(k[i].pStages[j].stage==VK_SHADER_STAGE_FRAGMENT_BIT&&k[i].pStages[j].module)for(auto&f:fetchers)reads|=__atomic_load_n(&f,__ATOMIC_ACQUIRE)==k[i].pStages[j].module; if(reads&&k[i].pColorBlendState){ b[i]=*k[i].pColorBlendState; b[i].flags|=VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT; k[i].pColorBlendState=&b[i]; } } return D(vkCreateGraphicsPipelines)(d,pc,n,k,a,o); }
+static Marks<VkShaderModule,Lock> readers;
+static bool reads_pixel(const VkShaderModuleCreateInfo*c){ for(size_t i=5;i<c->codeSize/4;){ u32 w=c->pCode[i],len=w>>16,op=w&0xffff; if(!len||i+len>c->codeSize/4)break; if(op==17&&len>=2&&c->pCode[i+1]==40)return true; if(op!=17&&op!=10&&op!=11&&op!=14)break; i+=len; } return false; }
+API VkResult x_vkCreateShaderModule(VkDevice d,const VkShaderModuleCreateInfo*c,const VkAllocationCallbacks*a,VkShaderModule*o){ VkResult r=D(vkCreateShaderModule)(d,c,a,o); if(!r&&reads_pixel(c)&&!readers.add(*o))LOG(6,"no memory to remember a shader: paths may vanish"); return r; }
+API void x_vkDestroyShaderModule(VkDevice d,VkShaderModule m,const VkAllocationCallbacks*a){ if(m)readers.drop(m); D(vkDestroyShaderModule)(d,m,a); }
+// The code can also come with the pipeline itself, without a module. A part of a pipeline (a library) is only looked at when it has both the shader and the colours; what else it names does not count and may be anything.
+static bool reads_pixel(const VkGraphicsPipelineCreateInfo&p){ if(auto*l=(const VkGraphicsPipelineLibraryCreateInfoEXT*)find(p.pNext,VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT)){ const u32 both=VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT|VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_OUTPUT_INTERFACE_BIT_EXT; if((l->flags&both)!=both)return false; }
+  for(u32 j=0;j<p.stageCount;j++){ auto&s=p.pStages[j]; if(s.stage!=VK_SHADER_STAGE_FRAGMENT_BIT)continue; if(s.module)return readers.has(s.module); auto*c=(const VkShaderModuleCreateInfo*)find(s.pNext,VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO); return c&&reads_pixel(c); } return false; }
+API VkResult x_vkCreateGraphicsPipelines(VkDevice d,VkPipelineCache pc,u32 n,const VkGraphicsPipelineCreateInfo*ci,const VkAllocationCallbacks*a,VkPipeline*o){ u32 first=0; if(devs.roaa_of(d))while(first<n&&!reads_pixel(ci[first]))first++; else first=n; if(first==n)return D(vkCreateGraphicsPipelines)(d,pc,n,ci,a,o);
+  VkGraphicsPipelineCreateInfo ks[16]; VkPipelineColorBlendStateCreateInfo bs[16]; auto*k=n<=16?ks:(VkGraphicsPipelineCreateInfo*)malloc(n*sizeof ks[0]); auto*b=n<=16?bs:(VkPipelineColorBlendStateCreateInfo*)malloc(n*sizeof bs[0]); VkResult r=VK_ERROR_OUT_OF_HOST_MEMORY;
+  if(k&&b){ for(u32 i=0;i<n;i++){ k[i]=ci[i]; if(i>=first&&reads_pixel(ci[i])&&ci[i].pColorBlendState){ b[i]=*ci[i].pColorBlendState; b[i].flags|=VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT; k[i].pColorBlendState=&b[i]; } } r=D(vkCreateGraphicsPipelines)(d,pc,n,k,a,o); } else for(u32 i=0;i<n;i++)o[i]=VK_NULL_HANDLE;
+  if(k!=ks)free(k); if(b!=bs)free(b); return r; }
 
 // Smaller and smaller copies of a picture (its mip levels): DDGR halves the sides until both are 0, although a side is never less than 1. For a picture of 150 x 1250 the ninth level is asked for as 0 x 4.
 // Turnip takes the last column to be 0-1, the GPU writes 16384 pixels a row far behind the picture and hangs, and with it HarmonyOS' whole screen (the clock's list did it). A side of 0 becomes 1; what cannot be put right is left out.
