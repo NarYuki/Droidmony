@@ -70,6 +70,13 @@ class Panel(private val width: Int, private val height: Int, w: Int, h: Int, val
             return (shortPx * 160f / size).roundToInt().coerceIn(80, 640)
         }
 
+        /** Settings.UNITS to the <dpi> of a phone: how many units wide its screen is for HarmonyOS, 360 as on HUAWEI's own. HarmonyOS itself takes 80 to 1000. */
+        fun phoneDpi(shortPx: Int, setting: String): Int = when (setting) {
+            "small" -> (shortPx * 160f / 411).roundToInt().coerceIn(80, 640)
+            "large" -> (shortPx * 160f / 330).roundToInt().coerceIn(80, 1000)
+            else -> (shortPx * 160f / 360).roundToInt().coerceIn(80, 640)
+        }
+
         /** Maps a cutout rectangle from Android's rotated display coordinates back to portrait (rotation 0) panel coordinates. */
         fun unrotateCutout(c: Cutout?, portraitW: Int, portraitH: Int, rotation: Int): Cutout? {
             if (c == null || c.width <= 0 || c.height <= 0) return null

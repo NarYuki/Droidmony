@@ -436,9 +436,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       cutout = Panel.Companion.cutout(conf.get(droidmony.Settings.CUTOUT), w, top, path);
     }
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);
-    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + (pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Math.max(80, Math.min(640, Math.round(w * 160f / 360)))) + "</dpi>");
+    boolean folds = droidmony.Identity.INSTANCE.folds(Store.firmware(base, conf));
+    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + (pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Panel.Companion.phoneDpi(w, folds ? "normal" : conf.get(droidmony.Settings.UNITS))) + "</dpi>");
     if (fold != null) { String hole = cutout == null ? "" : cutout.path(); s = fold.display(s, big ? hole : "", big ? "" : hole); }
-    else { if (droidmony.Identity.INSTANCE.folds(Store.firmware(base, conf))) s = s.replaceFirst("<defaultDeviceRotationOffset>\\d+<", "<defaultDeviceRotationOffset>0<"); // it is that of the inner screen, which is not used here
+    else { if (folds) s = s.replaceFirst("<defaultDeviceRotationOffset>\\d+<", "<defaultDeviceRotationOffset>0<"); // it is that of the inner screen, which is not used here
     s = Panel.Companion.applyCutout(s, cutout); } java.nio.file.Files.write(f.toPath(), s.getBytes());
     f = new File(root, "sys_prod/etc/SceneBoard/launcher_layout_rules.json"); o = new File(base, "launcher_layout_rules.json"); if (fold != null && f.exists()) { if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath()); put(f, fold.launcher(Store.read(o))); }
     // the mouse: HarmonyOS makes its steps longer on a finer and on a larger screen; with this number one step is one dot

@@ -530,6 +530,9 @@
     <string name="wide">较大</string>
     <string name="widest">最大</string>
     <string name="full_screen">全屏</string>
+    <string name="display_size">文字和图标大小</string>
+    <string name="small">较小</string>
+    <string name="large">较大</string>
     <string name="also_beside_the_camera">摄像头开孔周围也用于显示</string>
     <string name="camera_cutout">屏幕挖孔</string>
     <string name="cutout_auto">跟随手机</string>

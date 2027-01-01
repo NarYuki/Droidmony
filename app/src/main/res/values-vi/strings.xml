@@ -551,6 +551,9 @@
     <string name="wide">Rộng</string>
     <string name="widest">Rộng nhất</string>
     <string name="full_screen">Toàn màn hình</string>
+    <string name="display_size">Cỡ chữ và biểu tượng</string>
+    <string name="small">Nhỏ</string>
+    <string name="large">Lớn</string>
     <string name="also_beside_the_camera">Cả phần bên cạnh máy ảnh</string>
     <string name="camera_cutout">Phần khuyết máy ảnh</string>
     <string name="cutout_auto">Theo điện thoại</string>

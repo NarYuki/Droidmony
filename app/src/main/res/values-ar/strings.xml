@@ -569,6 +569,9 @@
     <string name="wide">عريض</string>
     <string name="widest">الأعرض</string>
     <string name="full_screen">ملء الشاشة</string>
+    <string name="display_size">حجم النصوص والرموز</string>
+    <string name="small">صغير</string>
+    <string name="large">كبير</string>
     <string name="also_beside_the_camera">وكذلك بجانب الكاميرا</string>
     <string name="camera_cutout">فتحة الكاميرا</string>
     <string name="cutout_auto">الهاتف</string>

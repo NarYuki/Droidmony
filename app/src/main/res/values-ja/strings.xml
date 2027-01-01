@@ -530,6 +530,9 @@
     <string name="wide">広く</string>
     <string name="widest">最も広く</string>
     <string name="full_screen">フルスクリーン</string>
+    <string name="display_size">文字とアイコンの大きさ</string>
+    <string name="small">小さめ</string>
+    <string name="large">大きめ</string>
     <string name="also_beside_the_camera">カメラ穴の部分も使います</string>
     <string name="camera_cutout">カメラ穴</string>
     <string name="cutout_auto">端末標準</string>

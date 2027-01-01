@@ -46,6 +46,8 @@ class Settings(text: String = "") {
         const val NOTES = "notes"
         /** Phone display cutout passed to HarmonyOS: "auto" (follow phone), "center" (centered punch-hole), "none". */
         const val CUTOUT = "screen.cutout"
+        /** How large things are on a phone: "small", "normal", "large" (Panel.phoneDpi). */
+        const val UNITS = "screen.size"
         const val HDR = "hdr"
         /** Which build of Droidmony's app for HarmonyOS was installed last. */
         const val INSIDE = "inside"
@@ -72,6 +74,7 @@ class Settings(text: String = "") {
         const val BG_AUDIO = "background.audio"
 
         val DEFAULTS = mapOf(
+            UNITS to "normal",
             KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "auto", FULL to "1", VOLUME to "1",
             OVERLAY to "0", PIP to "0", GLASS to "0", CUTOUT to "auto", HDR to "0", NOTES to "1", JOURNAL to "0", KEEP_SIG to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1", KEEP_ZIP to "0", BG_RUN to "1", BG_AUDIO to "1",
         )

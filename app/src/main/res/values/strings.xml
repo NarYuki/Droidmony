@@ -579,6 +579,9 @@
     <string name="wide">Wide</string>
     <string name="widest">Widest</string>
     <string name="full_screen">Full screen</string>
+    <string name="display_size">Size of texts and symbols</string>
+    <string name="small">Small</string>
+    <string name="large">Large</string>
     <string name="also_beside_the_camera">Also beside the camera</string>
     <string name="camera_cutout">Camera cutout</string>
     <string name="cutout_auto">Phone</string>
