@@ -86,16 +86,19 @@ static void source_done(Ctx&c){
     *at=p->next; close(p->fd); free(p);
   }
 }
+// -1: the picture is on the screen already; NO_FENCE: it is not, and no fence could be made for it.
+enum { NO_FENCE=-2 };
 static int seq_fd(Ctx&c,u64 seq){
   if(__atomic_load_n(&c.done,__ATOMIC_ACQUIRE)>=seq)return -1;
   if(c.mali.fd>=0||c.use_source){
     Xl.lock();
     int fd=-1;
-    if(seq>c.done)fd=c.mali.fd>=0?kb_fence(c.mali,seq):source_fd(c,seq);
+    if(seq>c.done&&(fd=c.mali.fd>=0?kb_fence(c.mali,seq):source_fd(c,seq))<0)fd=NO_FENCE;
     Xl.unlock();
     return fd;
   }
-  KtGet g={seq,c.tl,-1}; if(ioctl(c.kgsl,_IOWR(9,0x5C,KtGet),&g))return -1; return g.fd;
+  KtGet g={seq,c.tl,-1}; if(!ioctl(c.kgsl,_IOWR(9,0x5C,KtGet),&g)&&g.fd>=0)return g.fd;
+  return __atomic_load_n(&c.done,__ATOMIC_ACQUIRE)>=seq?-1:NO_FENCE;
 }
 static void seq_done(Ctx&c,u64 seq){
   Xl.lock();
