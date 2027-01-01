@@ -745,6 +745,9 @@
     <string name="droidmony_in_harmonyos_there">已安装，点按即可打开</string>
     <string name="this_name_is_reserved">%1$s是Droidmony自身应用的名称</string>
     <string name="there_is_already_one">已存在同名项目</string>
+    <string name="landscape_guard">横屏运行容器（手势防误触）</string>
+    <string name="landscape_guard_how">完整使用方法</string>
+    <string name="landscape_guard_howto">由于VIVO系统设置里的防误触不支持竖屏，所以制作了此功能，其他机型效果自行测试\n\n1. 开启手势防误触（默认为开启状态）\n设置 → 系统导航 → 手势防误触\n\n2. 添加 Droidmony 到游戏魔盒\n设置 → 游戏魔盒 → 支持游戏 → 其他 → 勾选“Droidmony”\n\n3. 开启游戏魔盒里的防误触\n设置 → 游戏魔盒 → 屏幕防误触 → 勾选“缩短导航手势触发”“缩短状态栏触发区域”</string>
     <string name="sync_hotspot">同步个人热点（Shizuku）</string>
     <string name="sync_hotspot_config">双向同步热点配置</string>
     <string name="sync_hotspot_config_note">在鸿蒙中修改名称、密码或频段也会更改 Android 热点。热点重启会断开已连接的设备。启动时或两边同时修改时以 Android 为准。鸿蒙可显示并保存密码，关闭同步后仍会保留。</string>
