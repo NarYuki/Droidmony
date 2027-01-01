@@ -180,6 +180,11 @@ class Tests {
     @Test fun looks() { for (l in Look.all) { var last = -1.0; for (i in 0..100) { val c = l.apply(i / 100.0, i / 100.0, i / 100.0, 1.0); val y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; assertTrue(y >= last - 1e-9, "${l.id}: grey $i goes down"); last = y; assertTrue(c.all { it in 0.0..1.0 }); assertTrue(abs(c[0] - c[2]) < 0.04, "${l.id}: grey $i has a colour") } }
         val o = Look.of("off"); val c = o.apply(0.2, 0.5, 0.8, 1.0); assertTrue(abs(c[0] - 0.2) < 1e-6 && abs(c[1] - 0.5) < 1e-6 && abs(c[2] - 0.8) < 1e-6); val v = Look.of("vivid"); val a = v.apply(0.45, 0.5, 0.6, 1.0); assertTrue(a[2] - a[0] > 0.15); val z = v.apply(0.45, 0.5, 0.6, 0.0); assertTrue(abs(z[0] - 0.45) < 1e-9); assertEquals(17 * 17 * 17 * 4, v.table(1.0).size) }
 
+    @Test fun killedTwice() {
+        val e = Phantom.Ends(); assertFalse(e.twice(0, 137, true)); assertTrue(e.twice(180_000, 137, true)); assertFalse(e.twice(181_000, 137, true)); assertFalse(e.twice(400_000, 137, true)); assertTrue(e.twice(401_000, 137, true))
+        for (other in listOf(42, 43, 0, 1, 139, -1)) { assertFalse(e.twice(500_000, 137, true)); assertFalse(e.twice(501_000, other, true)); assertFalse(e.twice(502_000, 137, true)); assertFalse(e.twice(503_000, other, true)) }
+        assertFalse(e.twice(600_000, 137, false)); assertFalse(e.twice(601_000, 137, false)); assertFalse(e.twice(602_000, 137, true))
+    }
     @Test fun adoptsBoth() {
         val t = "device.serial=DRMYAAAA\ndevice.name=Mine\npc.device.serial=DRMYBBBB\npc.device.name=Desk\nsystem=pc\npc.size=500\ncamera.on=0\n"
         val a = Fleet.adopt(t, "phone", "P"); val b = Fleet.adopt(t, "pc", "C")

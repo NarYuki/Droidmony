@@ -679,6 +679,8 @@
         <item quantity="other">%1$s秒后开始</item>
     </plurals>
     <string name="harmonyos_could_not_be_started">无法启动HarmonyOS</string>
+    <string name="harmonyos_was_ended_twice">HarmonyOS连续两次被结束</string>
+    <string name="android_has_probably_ended_it">可能是因为进程数较多，Android结束了HarmonyOS，因此没有再次启动。请在Droidmony的设置中解除“进程数限制”，然后重试。</string>
     <string name="the_gpu_cannot_be_used">GPU驱动不支持手机的GPU，因此无法显示HarmonyOS的画面。新版Droidmony可能会支持。</string>
     <string name="the_gpu_driver_does_not">Droidmony自带的GPU驱动不支持%1$s的GPU。</string>
     <string name="a_needed_program_keeps_ending">HarmonyOS启动所需的程序异常退出，因此已停止启动。应用和数据仍完整保留。\n\n如果每次都这样，请在容器的“日志”页面保存全部日志，并在GitHub上报告。</string>

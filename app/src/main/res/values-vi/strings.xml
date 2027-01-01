@@ -702,6 +702,8 @@
         <item quantity="other">Bắt đầu sau %1$s giây</item>
     </plurals>
     <string name="harmonyos_could_not_be_started">Không khởi động được HarmonyOS</string>
+    <string name="harmonyos_was_ended_twice">HarmonyOS đã bị tắt hai lần</string>
+    <string name="android_has_probably_ended_it">Có thể Android đã tắt HarmonyOS vì có quá nhiều tiến trình, nên HarmonyOS không được khởi động lại. Hãy bỏ “Giới hạn tiến trình” trong phần cài đặt của Droidmony rồi thử lại.</string>
     <string name="the_gpu_cannot_be_used">HarmonyOS không thể hiển thị vì trình điều khiển GPU không hỗ trợ GPU của điện thoại. Bản Droidmony mới hơn có thể sẽ hỗ trợ.</string>
     <!-- %1$s: maker and name of the chip -->
     <string name="the_gpu_driver_does_not">Trình điều khiển GPU trong Droidmony không hỗ trợ GPU của %1$s.</string>

@@ -722,6 +722,8 @@
         <item quantity="other">يبدأ خلال %1$s ثوانٍ</item>
     </plurals>
     <string name="harmonyos_could_not_be_started">تعذّر بدء HarmonyOS</string>
+    <string name="harmonyos_was_ended_twice">أُنهي HarmonyOS مرتين</string>
+    <string name="android_has_probably_ended_it">على الأرجح أنهى Android نظام HarmonyOS لأنه يشغّل برامج كثيرة، لذا لم يُبدأ مجددًا. ارفع «قيد العمليات» في إعدادات Droidmony ثم حاول مجددًا.</string>
     <string name="the_gpu_cannot_be_used">لا يستطيع HarmonyOS رسم شاشته، لأن مشغّل GPU لا يدعم معالج الرسوميات في الهاتف. قد يدعمه إصدار أحدث من Droidmony.</string>
     <!-- %1$s: maker and name of the chip -->
     <string name="the_gpu_driver_does_not">مشغّل GPU في Droidmony لا يدعم معالج الرسوميات في %1$s.</string>
