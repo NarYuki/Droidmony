@@ -2,6 +2,7 @@ package moe.n4tsu.ash
 
 import android.content.Context
 import android.system.Os
+import droidmony.Fleet
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -17,7 +18,9 @@ class Tree(private val c: Context, val id: String) {
     fun whole(q: String): String { if (q.isEmpty() || secret(q) || "dev/msh_tee".startsWith("$q/")) throw IOException("secret"); return q }
     /** A link made by Droidmony to the files of the container this one is built on; for HarmonyOS it is the file itself. */
     fun lent(f: File) = Files.isSymbolicLink(f.toPath()) && lent(Os.readlink(f.path))
-    private fun lent(t: String) = t.startsWith(c.filesDir.path + "/") || t.startsWith("/data/data/${c.packageName}/")
+    private fun lent(t: String): Boolean { if (!t.startsWith(c.filesDir.path + "/") && !t.startsWith("/data/data/${c.packageName}/")) return false
+        val f = File(t).canonicalPath; return f.startsWith("$files/") && Fleet.lends(f.substring(files.length + 1)) }
+    private val files = c.filesDir.canonicalPath
     /** The entry itself, not what it leads to if it is a link. */
     fun spot(path: String): File { val w = path.trim('/'); val n = w.substringAfterLast('/'); if (n.isEmpty()) return root; if (n == "." || n == "..") throw IOException("name"); val f = File(real(w.substringBeforeLast('/', "")), n); if (secret(name(f))) throw IOException("secret"); return f }
     fun there(f: File) = f.exists() || Files.isSymbolicLink(f.toPath())

@@ -193,6 +193,10 @@ class Tests {
         assertEquals(Fleet.How.COPY, Fleet.how("sys_prod/etc/param/hw_defaults.para", false)); assertEquals(Fleet.How.LINK, Fleet.how("vendor/lib64", true)); assertEquals(Fleet.How.COPY, Fleet.how(".fake", true)); assertEquals(Fleet.How.LINK, Fleet.how("system/data", true))
         for (p in Fleet.own) if ('/' in p) assertTrue(p.substringBeforeLast('/') in Fleet.own, p)
     }
+    @Test fun lending() {
+        for (p in listOf("msh/root/system/lib64", "d2/root/vendor", "msh/root/system/data/x")) assertTrue(Fleet.lends(p), p)
+        for (p in listOf("", "msh", "msh/root", "msh/root/dev", "msh/root/dev/msh_tee/key", "msh/root/data/app", "devices/msh.conf", "msh.backup/x/system", "msh/root/system/../dev/msh_tee")) assertFalse(Fleet.lends(p), p)
+    }
     @Test fun stages() {
         assertEquals(Stage.INIT, Stage.of(listOf("init"), false, false)); assertEquals(Stage.SERVICES, Stage.of(listOf("init", "samgr"), false, false)); assertEquals(Stage.PICTURE, Stage.of(listOf("render_service"), true, false)); assertEquals(Stage.READY, Stage.of(listOf(), true, true))
         val s = State(Stage.GRAPHICS, 77, mapOf(Stage.INIT to 1200L), Meter.Sample(119.5f, 12f, 1L shl 31, 5, 130), true); assertEquals(s, State.parse(s.toString())); val u = State(Stage.SERVICES, 5, load = Load(.375f, "foundation", 90, 7, 19)); assertEquals(u, State.parse(u.toString())); assertEquals(.375f, u.part); assertEquals(1f, State(Stage.READY, load = u.load).part); assertEquals(.05f, State(Stage.INIT).part); assertEquals(State(), State.parse("")); assertEquals(1f, Stage.READY.part)
