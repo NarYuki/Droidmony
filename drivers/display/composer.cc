@@ -41,12 +41,22 @@ static void*show(void*of){ Disp&D=*(Disp*)of; pthread_mutex_lock(&D.M); for(;;){
   if(!d_send(D.c->s,m,D_HEAD+m.n*sizeof(DLayer),fds,nf))seq_done(*D.c,f.seq); for(int i=0;i<nf;i++)close(fds[i]); pthread_mutex_lock(&D.M); D.qt++; pthread_cond_broadcast(&D.CV); } return nullptr; }
 // Whom the beat is told. The service keeps only the callback that was registered last, for whichever screen, and lets go of the one before (OpenHarmony: display_composer_service.cpp).
 static pthread_mutex_t VM=PTHREAD_MUTEX_INITIALIZER; static vblank_t vb; static void*vbd; static u32 vseq;
-static void tick(u64 t){ vsync_last=now(); if(!__atomic_load_n(&Ds[0].vson,__ATOMIC_RELAXED)&&!__atomic_load_n(&Ds[1].vson,__ATOMIC_RELAXED))return; pthread_mutex_lock(&VM); if(vb)vb(++vseq,t,vbd); pthread_mutex_unlock(&VM); }
+// HarmonyOS switches between the full rate and 60 by itself (a still picture, some apps) and refuses every beat whose length is not the one it chose: its clock then runs uncorrected, further and further from the phone's screen (#187).
+// So both rates are offered, and the beats have the length of the chosen one: every second one is left out, or, when Android has slowed the screen down (heat, saving power), one is put in between.
+static u32 mode; static int rates(const Disp&D){ return D.HZ>60&&D.HZ%60==0?2:1; } static int hz(const Disp&D,u32 m){ return m&&rates(D)>1?60:D.HZ; }
+static u32 want; // a second; 0: as they come
+static pthread_mutex_t BM=PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t BV=PTHREAD_COND_INITIALIZER; static u64 real_at,real_len,sent,fill_from; static u32 fill_n,fill_len;
+static void told(u64 t){ if(!__atomic_load_n(&Ds[0].vson,__ATOMIC_RELAXED)&&!__atomic_load_n(&Ds[1].vson,__ATOMIC_RELAXED))return; pthread_mutex_lock(&VM); auto f=vb; auto d=vbd; const u32 s=++vseq; pthread_mutex_unlock(&VM); if(f)f(s,t,d); }
+static void tick(u64 t){ vsync_last=now(); pthread_mutex_lock(&BM); const u64 d=t-real_at; real_at=t; if(d>4000000&&d<45000000)real_len=real_len?(real_len*3+d)/4:d; const u64 len=want?1000000000ull/want:0; bool go=true;
+  if(len&&real_len){ if(t-sent<len*3/4)go=false; const u32 n=(u32)((real_len+len/2)/len); if(n>1&&n<5&&real_len<18000000){ fill_from=t; fill_len=(u32)len; fill_n=n-1; pthread_cond_signal(&BV); } }
+  if(go)sent=t; pthread_mutex_unlock(&BM); if(go)told(t); }
+static void*between(void*){ pthread_mutex_lock(&BM); for(;;){ while(!fill_n)pthread_cond_wait(&BV,&BM); const u64 from=fill_from,len=fill_len; const u32 n=fill_n; fill_n=0; for(u32 i=1;i<=n;i++){ const u64 at=from+len*i; pthread_mutex_unlock(&BM); const u64 x=now(); if(at>x)usleep((unsigned)((at-x)/1000)); pthread_mutex_lock(&BM); if(fill_n||real_at!=from||!want||1000000000ull/want!=len)break; sent=at; pthread_mutex_unlock(&BM); told(at); pthread_mutex_lock(&BM); } } return nullptr; }
+static int choose(const Disp&D,u32 m){ if((int)m>=rates(D))return BAD; mode=m; pthread_mutex_lock(&BM); const u32 w=(u32)hz(D,m); if(w!=want)LOG(4,"HarmonyOS chooses %{public}u pictures a second",w); want=w; pthread_mutex_unlock(&BM); return OK; }
 static void*answers(void*of){ Disp&D=*(Disp*)of; Ctx&c=*D.c; DMsg m; while(d_recv(c.s,m,nullptr)){ if(m.type==D_VSYNC)tick(m.seq); else if(m.type==D_DONE)seq_done(c,m.seq); } LOG(6,"screen %{public}u: the app is gone",D.id); for(;;){ seq_done(c,c.submits); usleep(100000); } return nullptr; }
 static void*beat(void*){ for(;;){ usleep(50000); if(now()-vsync_last>200000000ull)tick(now()); } return nullptr; } // nothing on the screen: slowly on
 static bool open_screen(Disp&D,u32*screens=nullptr){ Ctx&c=*D.c; if(c.s<0)c.s=d_connect(); if(c.s<0||!fences(c))return false; DMsg m; memset(&m,0,D_HEAD); m.type=D_DISPLAY; m.n=D.id?1:0; if(!d_send(c.s,m,D_HEAD,nullptr,0)||!d_recv(c.s,m,nullptr)||m.type!=D_HELLO)return false; D.SW=m.w; D.SH=m.h; D.HZ=m.hz; D.DPI=m.dpi; if(screens)*screens=m.n; return true; }
 static void run_screen(Disp&D){ D.started=true; pthread_t t; pthread_create(&t,0,show,&D); pthread_create(&t,0,answers,&D); LOG(4,"screen %{public}u: %{public}dx%{public}d at %{public}d Hz",D.id,D.SW,D.SH,D.HZ); }
-static int start(){ Disp&D=Ds[0]; pthread_mutex_lock(&D.M); for(int i=0;!D.started&&i<50;i++){ Ds[0].c=&X; Ds[1].c=&X1; Ds[1].id=OUTER; if(!up()||!fences()){ usleep(100000); continue; } u32 n=1; if(!open_screen(D,&n))break; if(n==2&&open_screen(Ds[1]))run_screen(Ds[1]); run_screen(D); pthread_t t; pthread_create(&t,0,beat,0); } bool r=D.started; pthread_mutex_unlock(&D.M); if(!r)LOG(6,"no display: socket %{public}d, fences %{public}u",X.s,X.tl); return r?OK:FAIL; }
+static int start(){ Disp&D=Ds[0]; pthread_mutex_lock(&D.M); for(int i=0;!D.started&&i<50;i++){ Ds[0].c=&X; Ds[1].c=&X1; Ds[1].id=OUTER; if(!up()||!fences()){ usleep(100000); continue; } u32 n=1; if(!open_screen(D,&n))break; if(n==2&&open_screen(Ds[1]))run_screen(Ds[1]); run_screen(D); pthread_t t; pthread_create(&t,0,beat,0); pthread_create(&t,0,between,0); } bool r=D.started; pthread_mutex_unlock(&D.M); if(!r)LOG(6,"no display: socket %{public}d, fences %{public}u",X.s,X.tl); return r?OK:FAIL; }
 #define DEV if((dev&&dev!=OUTER)||!Ds[dev!=0].started)return BAD; Disp&D=Ds[dev!=0]; (void)D
 #define LAY(i) if(!(i)||(i)>64||!D.L[i].used)return BAD; Layer&l=D.L[i]
 struct Guard { Disp&D; explicit Guard(Disp&d):D(d){ pthread_mutex_lock(&D.M); } ~Guard(){ pthread_mutex_unlock(&D.M); } };
@@ -57,10 +67,10 @@ EXPORT int SetDisplayVsyncEnabled(u32 dev,bool on){ DEV; Guard g(D); D.vson=on; 
 EXPORT int WaitForVBlank(u32 dev,u64*ns){ DEV; if(ns)*ns=now(); return OK; }
 EXPORT int InitDisplay(u32 dev){ if(!dev&&start())return FAIL; DEV; return OK; } EXPORT int DeinitDisplay(u32 dev){ DEV; return OK; }
 EXPORT int GetDisplayCapability(u32 dev,Cap&c){ DEV; c.type=1; c.phyw=(u32)(D.SW*254/(D.DPI*10)); c.phyh=(u32)(D.SH*254/(D.DPI*10)); c.layers=12; c.virt=0; c.wb=false; c.nprop=0; return OK; }
-EXPORT int GetDisplaySupportedModes(u32 dev,Vec<Mode>&v){ DEV; v.resize(1); v.b[0]={D.SW,D.SH,(u32)D.HZ,0}; return OK; }
-EXPORT int GetDisplaySupportedModesExt(u32 dev,Vec<ModeExt>&v){ DEV; v.resize(1); v.b[0]={D.SW,D.SH,(u32)D.HZ,0,0}; return OK; }
-EXPORT int GetDisplayMode(u32 dev,u32&m){ DEV; m=0; return OK; } EXPORT int SetDisplayMode(u32 dev,u32 m){ DEV; return m?BAD:OK; }
-EXPORT int SetDisplayModeAsync(u32 dev,u32 m,mode_t_ cb,void*d){ DEV; if(m)return BAD; if(cb)cb(0,now(),d); return OK; } EXPORT int GetDisplayVBlankPeriod(u32 dev,u64&p){ DEV; p=1000000000ull/D.HZ; return OK; }
+EXPORT int GetDisplaySupportedModes(u32 dev,Vec<Mode>&v){ DEV; const int n=rates(D); v.resize(n); for(int i=0;i<n;i++)v.b[i]={D.SW,D.SH,(u32)hz(D,(u32)i),i}; return OK; }
+EXPORT int GetDisplaySupportedModesExt(u32 dev,Vec<ModeExt>&v){ DEV; const int n=rates(D); v.resize(n); for(int i=0;i<n;i++)v.b[i]={D.SW,D.SH,(u32)hz(D,(u32)i),i,0}; return OK; }
+EXPORT int GetDisplayMode(u32 dev,u32&m){ DEV; m=mode&&rates(D)>1?mode:0; return OK; } EXPORT int SetDisplayMode(u32 dev,u32 m){ DEV; return choose(D,m); }
+EXPORT int SetDisplayModeAsync(u32 dev,u32 m,mode_t_ cb,void*d){ DEV; if(choose(D,m))return BAD; if(cb)cb(0,now(),d); return OK; } EXPORT int GetDisplayVBlankPeriod(u32 dev,u64&p){ DEV; p=1000000000ull/(u32)hz(D,mode); return OK; }
 EXPORT int GetDisplayPowerStatus(u32 dev,u32&s){ DEV; s=D.power; return OK; } EXPORT int SetDisplayPowerStatus(u32 dev,u32 s){ DEV; D.power=s;
  DMsg m; memset(&m,0,D_HEAD); m.type=D_POWER; m.n=s; m.w=dev!=0; d_send(D.c->s,m,D_HEAD,nullptr,0); // the app then offers to wake it
  return OK; }
