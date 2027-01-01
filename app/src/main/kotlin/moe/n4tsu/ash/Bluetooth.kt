@@ -61,14 +61,15 @@ class Bluetooth private constructor(private val c: Context, own: String) : Radio
 
     // ---- classic devices around ----
     override fun search(on: Boolean) = go("search") { searching = on; if (on) { if (!on() || adapter?.startDiscovery() != true) { searching = false; hci.searched() } } else adapter?.cancelDiscovery() }
-    override fun name(address: String): String? = try { device(address)?.name } catch (_: SecurityException) { null }
-    override fun bonded(address: String) = try { device(address)?.bondState == BluetoothDevice.BOND_BONDED } catch (_: SecurityException) { false }
+    private fun classic(address: String) = synchronized(near) { near[address] } ?: adapter?.getRemoteDevice(address)
+    override fun name(address: String): String? = try { classic(address)?.name } catch (_: SecurityException) { null }
+    override fun bonded(address: String) = try { adapter?.bondedDevices?.any { it.address == address } == true } catch (_: SecurityException) { false }
     @Suppress("DEPRECATION") private fun heard(i: Intent) { val d = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) else i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
         when (i.action) {
             BluetoothDevice.ACTION_FOUND -> if (d != null) { synchronized(near) { near.putIfAbsent(d.address, d) }; try { if (d.type == BluetoothDevice.DEVICE_TYPE_CLASSIC || d.type == BluetoothDevice.DEVICE_TYPE_DUAL) hci.found(d.address, i.getParcelableExtra<BluetoothClass>(BluetoothDevice.EXTRA_CLASS)?.hashCode() ?: 0, i.getStringExtra(BluetoothDevice.EXTRA_NAME), i.getShortExtra(BluetoothDevice.EXTRA_RSSI, -70).toInt()) } catch (_: SecurityException) { } }
             BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (searching) { searching = false; hci.searched() }
             BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (d != null && d.address in pairing) when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, 0)) { BluetoothDevice.BOND_BONDED -> { pairing -= d.address; hci.paired(d.address, true) }; BluetoothDevice.BOND_NONE -> { pairing -= d.address; hci.paired(d.address, false) } } } }
-    override fun pair(address: String) = go("pair") { val d = device(address); pairing += address; if (d == null || d.bondState != BluetoothDevice.BOND_BONDING && !d.createBond()) { pairing -= address; hci.paired(address, false) } }
+    override fun pair(address: String, classic: Boolean) = go("pair") { val d = if (classic) classic(address) else device(address); if (classic) adapter?.cancelDiscovery(); pairing += address; if (d == null || d.bondState != BluetoothDevice.BOND_BONDING && !d.createBond()) { pairing -= address; hci.paired(address, false) } }
 
     // ---- HarmonyOS makes itself known ----
     private var told: AdvertiseCallback? = null

@@ -13,7 +13,7 @@ class HciTest {
         override fun bonded(address: String) = bond; override fun advertise(data: ByteArray?, more: ByteArray) { did += "advertise ${data?.hex()}" }
         override fun connect(address: String, type: Int) { did += "connect $address $type" } override fun disconnect(address: String) { did += "disconnect $address" } override fun mtu(address: String, size: Int) { did += "mtu $size" }
         override fun read(address: String, at: Gatt.Place) { did += "read ${at.service}.${at.characteristic}.${at.descriptor}" } override fun write(address: String, at: Gatt.Place, value: ByteArray, answer: Boolean) { did += "write ${at.characteristic} ${value.hex()} $answer" }
-        override fun listen(address: String, at: Gatt.Place, how: Int) { did += "listen ${at.characteristic} $how" } override fun pair(address: String) { did += "pair" } }
+        override fun listen(address: String, at: Gatt.Place, how: Int) { did += "listen ${at.characteristic} $how" } override fun pair(address: String, classic: Boolean) { did += if (classic) "pair classic" else "pair" } }
     private val air = Air(); private val sent = ArrayList<String>(); private val hci = Hci(air, "HarmonyOS", "02:00:00:00:00:01") { sent += it.hex() }
     /** Each packet has its own stream here, and a stream's end resets the chip: so all of one go in one. `between` runs when the packets before have been read. */
     private inner class Talk : java.io.InputStream() { val parts = ArrayDeque<Any>(); private var now = ByteArrayInputStream(ByteArray(0))
@@ -36,6 +36,20 @@ class HciTest {
 
     @Test fun classic() { Talk().say("01450c0102").say("01010405338b9e0800").then { assertEquals("040f0400010104", last()); hci.found(a, 0x240404, "Ears", -40) }.then { assertTrue(last().startsWith("042fff01$raw" + "0100040424" + "0000d8" + "050945617273")); assertEquals(2 * (3 + 255), last().length); hci.searched(); assertEquals("04010100", last()); hci.searched() }
         .say("0119040a$raw" + "01000000").then { assertTrue(last().startsWith("0407ff00$raw" + "4c616d70")) }.go(); assertEquals(listOf("search true"), air.did); assertEquals(6, sent.size) }
+
+    /** Headphones: connect, pair through Android, encrypt, ask for services, leave; then again with the key. */
+    private fun tell(c: String, s: String) = "020120" + "%02x00%02x00".format(s.length / 2 + 4, s.length / 2) + c + s
+    private fun ask(c: String, s: String) = tell(c, s).replaceFirst("020120", "020100")
+    @Test fun headphones() { val call = "0105040d${raw}18cc0200000001"
+        val t = Talk().say(call).then { assertEquals("04030b000100${raw}0100", last()) }.say("011b04020100").then { assertTrue(last().startsWith("040b0b000100fffe")) }.say("011c0403010001").then { assertEquals("04230d00010001010100000000000000", last()) }
+            .say("011104020100").then { assertEquals("041706$raw", last()) }.say("010c0406$raw").then { assertEquals("043106$raw", last()) }.say("012b0409${raw}010003").then { assertEquals(listOf("043209${raw}030003", "04330a${raw}00000000"), sent.takeLast(2)) }
+            .say("012c0406$raw").then { assertEquals("pair classic", air.did.last()); air.bond = true; hci.paired(a, true); val l = sent.takeLast(3); assertEquals("04360700$raw", l[0]); assertTrue(l[1].startsWith("041817$raw") && l[1].endsWith("04")); assertEquals("040603000100", l[2]); val n = sent.size; hci.paired(a, true); assertEquals(n, sent.size) }
+            .say("01130403010001").then { assertEquals("04080400010001", last()) }.say("010814020100").then { assertEquals("040e0701081400010010", last()) }
+            .say(ask("0100", "0a0102000200")).then { assertEquals(tell("0100", "0b010800" + "0200000000000000"), last()) }.say(ask("0100", "020204000100" + "4100")).then { assertEquals(listOf(tell("0100", "030208004000410000000000"), tell("0100", "0401040041000000")), sent.takeLast(2)) }
+            .say(ask("0100", "040304004000" + "0000")).then { assertEquals(tell("0100", "05030600410000000000"), last()) }.say(ask("4000", "0600010008" + "3503190100ffff00")).then { assertEquals(tell("4100", "07000100050002350000"), last()) }
+            .say(ask("0100", "020404001900" + "4200")).then { assertEquals(tell("0100", "030408000000420002000000"), last()) }.say(ask("0100", "0605040040004100")).then { assertEquals(tell("0100", "0705040040004100"), last()) }
+            .say("01060403010013").then { assertEquals("04050400010016", last()) }.say(call).say("011104020200").say("010b0416$raw" + "00".repeat(16)).then { assertEquals("040603000200", last()); air.bond = false }.say("010b0416$raw" + "00".repeat(16)).then { assertEquals("040603060200", last()) }
+            .say("012b0409${raw}010003").say("012c0406$raw").then { hci.paired(a, false); assertEquals(listOf("04360705$raw", "040603050200"), sent.takeLast(2)) }.say("012d0406$raw").then { assertEquals("040603050200", last()) }; t.go() }
 
     private fun joined() = Talk().say("010d2019" + "60003000" + "00" + "01" + raw + "00" + "1800280000002a0000000000").then { assertEquals(listOf("connect $a 1"), air.did); air.did.clear(); hci.connected(a, lamp); assertEquals("043e13010001000001$raw" + "18000000f40100", last()) }
     @Test fun services() { joined()

@@ -26,7 +26,7 @@ interface Radio {
     fun write(address: String, at: Gatt.Place, value: ByteArray, answer: Boolean)
     /** 0: off, 1: notifications, 2: indications. written() when it is done. */
     fun listen(address: String, at: Gatt.Place, how: Int)
-    fun pair(address: String)
+    fun pair(address: String, classic: Boolean)
 }
 
 /** Little-endian bytes, as Bluetooth writes them. */
@@ -45,11 +45,12 @@ internal fun ByteArray.u16(at: Int) = u8(at) or (u8(at + 1) shl 8)
 /**
  * A Bluetooth chip that does not exist: HarmonyOS talks HCI with it as with a real one (Bluetooth Core Specification, volume 4 part E), and the phone's own Bluetooth does the work.
  * Android gives an app no packets, only functions. So a connection ends here: the device's services are offered to HarmonyOS again (Gatt), and pairing with HarmonyOS happens when Android has paired with the device (Pairing).
- * Classic devices can be found; Android connects them, and their sound reaches HarmonyOS through the phone.
+ * Classic devices can be found and paired (Classic); Android uses them, and their sound reaches HarmonyOS through the phone.
  */
 class Hci(private val radio: Radio, private val name: String, private val own: String, private val log: (String) -> Unit = {}, private val out: (ByteArray) -> Unit) {
     private class Link(val handle: Int, val address: String, val type: Int, val gatt: Gatt) { val pairing = Pairing(); var rest = ByteArray(0); var encrypted = false }
     private val links = HashMap<String, Link>()
+    private val lines = HashMap<String, Classic>()
     private val seen = HashMap<String, Int>()
     private val types = HashMap<String, Int>()
     private val rssi = HashMap<String, Int>()
@@ -75,15 +76,16 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
             else -> { log("no HCI packet: $type"); return } } } } catch (_: EOFException) { } finally { end() } }
     private fun exact(i: InputStream, n: Int): ByteArray { val b = ByteArray(n); var p = 0; while (p < n) { val k = i.read(b, p, n - p); if (k < 0) throw EOFException(); p += k }; return b }
 
-    @Synchronized private fun end() { if (scanning) radio.scan(0); if (inquiry) radio.search(false); if (advertising) radio.advertise(null, answer); (links.keys + waiting).forEach { radio.disconnect(it) }; links.clear(); waiting.clear(); accept.clear(); seen.clear(); scanning = false; inquiry = false; advertising = false }
+    @Synchronized private fun end() { if (scanning) radio.scan(0); if (inquiry) radio.search(false); if (advertising) radio.advertise(null, answer); (links.keys + waiting).forEach { radio.disconnect(it) }; links.clear(); lines.clear(); waiting.clear(); accept.clear(); seen.clear(); scanning = false; inquiry = false; advertising = false }
 
     // ---- to HarmonyOS ----
     private fun event(code: Int, b: ByteArray) = out(Bytes().of(4, code, b.size).raw(b).done())
     private fun complete(op: Int, b: ByteArray) = event(0x0e, Bytes().u8(1).u16(op).raw(b).done())
     private fun status(op: Int, s: Int = 0) = event(0x0f, Bytes().of(s, 1).u16(op).done())
     private fun le(code: Int, b: ByteArray) = event(0x3e, Bytes().u8(code).raw(b).done())
-    private fun send(l: Link, channel: Int, b: ByteArray) { val whole = Bytes().u16(b.size).u16(channel).raw(b).done(); var p = 0
-        while (p < whole.size) { val n = minOf(PIECE, whole.size - p); out(Bytes().u8(2).u16(l.handle or (if (p == 0) 0x2000 else 0x1000)).u16(n).raw(whole.copyOfRange(p, p + n)).done()); p += n } }
+    private fun send(l: Link, channel: Int, b: ByteArray) = send(l.handle, channel, b)
+    private fun send(handle: Int, channel: Int, b: ByteArray) { val whole = Bytes().u16(b.size).u16(channel).raw(b).done(); var p = 0
+        while (p < whole.size) { val n = minOf(PIECE, whole.size - p); out(Bytes().u8(2).u16(handle or (if (p == 0) 0x2000 else 0x1000)).u16(n).raw(whole.copyOfRange(p, p + n)).done()); p += n } }
 
     // ---- commands ----
     @Synchronized private fun command(op: Int, b: ByteArray) { try { answerTo(op, b) } catch (e: IndexOutOfBoundsException) { complete(op, bytes(0x12)) } }
@@ -92,10 +94,21 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
         0x0401 -> { status(op); inquiry = true; radio.search(true) }
         0x0402 -> { if (inquiry) { inquiry = false; radio.search(false) }; complete(op, OK) }
         0x0419 -> { status(op); val n = radio.name(text(b, 0)); val t = ByteArray(248); n?.toByteArray()?.let { it.copyInto(t, 0, 0, minOf(it.size, 247)) }; event(0x07, Bytes().u8(if (n == null) NO_ANSWER else 0).raw(b.copyOf(6)).raw(t).done()) }
-        0x0405 -> { status(op); event(0x03, Bytes().u8(NO_ANSWER).u16(0).raw(b.copyOf(6)).of(1, 0).done()) }
-        0x0408, 0x040b, 0x040c, 0x040d, 0x040e, 0x041a, 0x042b, 0x042c, 0x042d, 0x042e, 0x042f, 0x0430, 0x0433, 0x0434 -> complete(op, Bytes().u8(UNKNOWN_LINK).raw(b.copyOf(6)).done())
-        0x0406 -> { val l = link(b.u16(0)); if (l == null) status(op, UNKNOWN_LINK) else { status(op); radio.disconnect(l.address); drop(l, 0x16) } }
-        0x041d -> { status(op); val l = link(b.u16(0)); event(0x0c, Bytes().u8(if (l == null) UNKNOWN_LINK else 0).u16(b.u16(0)).u8(VERSION).u16(NOBODY).u16(0).done()) }
+        0x0405 -> { status(op); val a = text(b, 0); val h = number(); lines[a] = Classic(h, a, radio, ::event) { c, d -> send(h, c, d) }; event(0x03, Bytes().u8(0).u16(h).raw(b.copyOf(6)).of(1, 0).done()) }
+        0x040b, 0x040c, 0x042b, 0x042c, 0x042d -> { val l = lines[text(b, 0)]; complete(op, Bytes().u8(if (l == null) UNKNOWN_LINK else 0).raw(b.copyOf(6)).done()); when (op) { 0x040b -> l?.key(true); 0x040c -> l?.key(false); 0x042b -> l?.abilities(b.u8(8)); else -> l?.agreed(op == 0x042c) } }
+        0x0411, 0x0413, 0x041b, 0x041c, 0x041f, 0x040f, 0x0803, 0x0804 -> { val l = line(b.u16(0)); if (l == null) status(op, UNKNOWN_LINK) else { status(op); val h = Bytes().u8(0).u16(l.handle); when (op) {
+            0x0411 -> l.prove()
+            0x0413 -> event(0x08, h.u8(b.u8(2)).done())
+            0x041b -> event(0x0b, h.raw(FEATURES).done())
+            0x041c -> event(0x23, h.of(b.u8(2), 1).raw(if (b.u8(2) == 0) FEATURES else ByteArray(8).also { it[0] = 1 }).done())
+            0x041f -> event(0x1c, h.u16(0).done())
+            0x040f -> event(0x1d, h.u16(b.u16(2)).done())
+            else -> event(0x14, h.u8(if (op == 0x0803) 2 else 0).u16(if (op == 0x0803) b.u16(2) else 0).done()) } } }
+        0x0809, 0x080c, 0x0811, 0x1408 -> complete(op, Bytes().u8(if (line(b.u16(0)) == null) UNKNOWN_LINK else 0).u16(b.u16(0)).raw(when (op) { 0x0809 -> bytes(0); 0x080c -> bytes(0, 0); 0x1408 -> bytes(16); else -> ByteArray(0) }).done())
+        0x080b -> { status(op); event(0x12, Bytes().u8(if (text(b, 0) in lines) 0 else UNKNOWN_LINK).raw(b.copyOf(7)).done()) }
+        0x0408, 0x040d, 0x040e, 0x041a, 0x042e, 0x042f, 0x0430, 0x0433, 0x0434 -> complete(op, Bytes().u8(UNKNOWN_LINK).raw(b.copyOf(6)).done())
+        0x0406 -> { val l = link(b.u16(0)); val k = line(b.u16(0)); if (k != null) { status(op); lines -= k.address; event(0x05, Bytes().u8(0).u16(k.handle).u8(0x16).done()) } else if (l == null) status(op, UNKNOWN_LINK) else { status(op); radio.disconnect(l.address); drop(l, 0x16) } }
+        0x041d -> { status(op); event(0x0c, Bytes().u8(if (whose(b.u16(0)) == null) UNKNOWN_LINK else 0).u16(b.u16(0)).u8(VERSION).u16(NOBODY).u16(0).done()) }
         // the chip itself
         0x0c03 -> { end(); leMask = 0x1f; inquiryMode = 0; complete(op, OK) }
         0x0c13 -> { localName = b.copyOf(248); complete(op, OK) }
@@ -106,7 +119,7 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
         0x0c45 -> { inquiryMode = b.u8(0); complete(op, OK) }
         0x0c56 -> { hostPairing = b.u8(0); complete(op, OK) }
         0x0c6d -> { hostLe = b.u8(0); complete(op, OK) }
-        0x0c2d, 0x1405 -> { val l = link(b.u16(0)); complete(op, Bytes().u8(if (l == null) UNKNOWN_LINK else 0).u16(b.u16(0)).u8(if (op == 0x1405) rssi[l?.address] ?: -60 else 0).done()) }
+        0x0c2d, 0x1405 -> { val a = whose(b.u16(0)); complete(op, Bytes().u8(if (a == null) UNKNOWN_LINK else 0).u16(b.u16(0)).u8(if (op == 0x1405) rssi[a] ?: -60 else 0).done()) }
         0x0c37, 0x0c28, 0x080d -> complete(op, OK + b.copyOf(2))
         0x1001 -> complete(op, Bytes().of(0, VERSION).u16(0).u8(VERSION).u16(NOBODY).u16(0).done())
         0x1002 -> complete(op, OK + COMMANDS)
@@ -161,8 +174,8 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
             else -> { val e = ByteArray(240); name?.toByteArray()?.let { it.copyOf(minOf(it.size, 238)) }?.let { e[0] = (it.size + 1).toByte(); e[1] = 9; it.copyInto(e, 2) }; event(0x2f, b.of(1, 0).u24(classOf).u16(0).u8(strength).raw(e).done()) } } }
     @Synchronized fun searched() { if (inquiry) { inquiry = false; event(0x01, OK) } }
     @Synchronized fun connected(address: String, services: List<Gatt.Service>) { if (!waiting.remove(address)) { if (address !in links) radio.disconnect(address); return }
-        waiting.forEach { radio.disconnect(it) }; waiting.clear(); handles = handles % 0xe00 + 1; val type = types[address] ?: 1; lateinit var l: Link
-        l = Link(handles, address, type, Gatt(services, address, radio) { send(l, ATT, it) }); links[address] = l; joined(0, l.handle, address) }
+        waiting.forEach { radio.disconnect(it) }; waiting.clear(); val h = number(); val type = types[address] ?: 1; lateinit var l: Link
+        l = Link(h, address, type, Gatt(services, address, radio) { send(l, ATT, it) }); links[address] = l; joined(0, l.handle, address) }
     private fun joined(status: Int, handle: Int, address: String) { val full = leMask and 0x200 != 0L; val b = Bytes().u8(status).u16(handle).of(0, types[address] ?: 1).raw(raw(address)); if (full) b.raw(ByteArray(12)); le(if (full) 10 else 1, b.u16(24).u16(0).u16(500).u8(0).done()) }
     /** A connection has ended or was never made. */
     @Synchronized fun gone(address: String) { links[address]?.let { drop(it, 0x08) }; if (waiting.remove(address) && waiting.isEmpty()) joined(0x3e, 0, address) }
@@ -172,16 +185,19 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
     @Synchronized fun value(address: String, status: Int, value: ByteArray) = gatt(address) { value(status, value) }
     @Synchronized fun written(address: String, status: Int) = gatt(address) { written(status) }
     @Synchronized fun changed(address: String, at: Gatt.Place, value: ByteArray) = gatt(address) { changed(at, value) }
-    @Synchronized fun paired(address: String, ok: Boolean) { val l = links[address] ?: return; l.pairing.allowed(ok)?.let { send(l, SMP, it) } }
+    @Synchronized fun paired(address: String, ok: Boolean) { lines[address]?.paired(ok); val l = links[address] ?: return; l.pairing.allowed(ok)?.let { send(l, SMP, it) } }
 
     // ---- data ----
     private fun link(handle: Int) = links.values.firstOrNull { it.handle == handle and 0xfff }
-    @Synchronized private fun acl(head: Int, b: ByteArray) { event(0x13, Bytes().u8(1).u16(head and 0xfff).u16(1).done()); val l = link(head) ?: return
+    private fun line(handle: Int) = lines.values.firstOrNull { it.handle == handle and 0xfff }
+    private fun whose(handle: Int) = link(handle)?.address ?: line(handle)?.address
+    private fun number(): Int { do handles = handles % 0xe00 + 1 while (whose(handles) != null); return handles }
+    @Synchronized private fun acl(head: Int, b: ByteArray) { event(0x13, Bytes().u8(1).u16(head and 0xfff).u16(1).done()); try { line(head)?.let { it.data(head shr 12 and 3 != 1, b); return } } catch (_: IndexOutOfBoundsException) { log("a packet that is too short"); return }; val l = link(head) ?: return
         l.rest = if (head shr 12 and 3 == 1) l.rest + b else b; if (l.rest.size < 4 || l.rest.size < 4 + l.rest.u16(0)) return
         val p = l.rest.copyOfRange(4, 4 + l.rest.u16(0)); val channel = l.rest.u16(2); l.rest = ByteArray(0); if (p.isEmpty()) return
         try { when (channel) {
             ATT -> l.gatt.ask(p)
-            SMP -> l.pairing.take(p, if (ownType and 1 != 0) ownRandom else raw(own), ownType and 1, raw(l.address), l.type)?.let { a -> if (a === Pairing.ASK) { if (radio.bonded(l.address)) paired(l.address, true) else radio.pair(l.address) } else send(l, SMP, a) }
+            SMP -> l.pairing.take(p, if (ownType and 1 != 0) ownRandom else raw(own), ownType and 1, raw(l.address), l.type)?.let { a -> if (a === Pairing.ASK) { if (radio.bonded(l.address)) paired(l.address, true) else radio.pair(l.address, false) } else send(l, SMP, a) }
             5 -> if (p.u8(0) != 1) send(l, 5, bytes(1, p.u8(1), 2, 0, 0, 0)) } } catch (_: IndexOutOfBoundsException) { log("a packet that is too short") } }
     private fun encrypt(l: Link, rand: ByteArray, ediv: Int, key: ByteArray) { val fresh = ediv == 0 && rand.all { it.toInt() == 0 }; val ok = if (fresh) l.pairing.short(key) else radio.bonded(l.address)
         event(if (l.encrypted) 0x30 else 0x08, Bytes().u8(if (ok) 0 else 6).u16(l.handle).also { if (!l.encrypted) it.u8(if (ok) 1 else 0) }.done()); if (ok) { l.encrypted = true; if (fresh) l.pairing.keys().forEach { send(l, SMP, it) } } }
