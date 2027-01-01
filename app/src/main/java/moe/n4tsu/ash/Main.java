@@ -169,6 +169,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     try { put(new File(dir, "rotation"), Integer.toString(r)); pose = r; }
     catch (IOException e) { android.util.Log.w("msh", "rotation", e); }
   }
+  // How many pictures a second the screen can show at this size. Not what it shows right now: Android slows it down and up again as it likes, and HarmonyOS is told only once (#187)
+  int fastest() { Display d = getDisplay(); Display.Mode now = d.getMode(); float f = now.getRefreshRate(); for (Display.Mode m : d.getSupportedModes()) if (m.getPhysicalWidth() == now.getPhysicalWidth() && m.getPhysicalHeight() == now.getPhysicalHeight()) f = Math.max(f, m.getRefreshRate()); return Math.round(f); }
   int read = -1;
   /** A phone that is shaken to fold swings to both sides: only a side it stays on counts. */
   final Runnable settle = new Runnable() { public void run() { if (Flip.plays()) h.postDelayed(this, 250); else if (!lying()) posture((read + natural) % 4); } };
@@ -203,7 +205,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static void face(boolean in) { inner = in; panelW = in ? fold.getPanelW() : fold.getOuterW(); panelH = in ? fold.getPanelH() : fold.getOuterH(); }
   /** Which screens there are, once for each start of the app. The size of the Android screen that is not open is known from the last time it was. */
   void folding() {
-    if (fold == null) { big = large(); android.content.SharedPreferences p = getSharedPreferences("fold", 0); seen(p); String o = big ? "outer" : "inner"; int hz = Math.round(getDisplay().getMode().getRefreshRate()), dpi = getResources().getDisplayMetrics().densityDpi;
+    if (fold == null) { big = large(); android.content.SharedPreferences p = getSharedPreferences("fold", 0); seen(p); String o = big ? "outer" : "inner"; int hz = fastest(), dpi = getResources().getDisplayMetrics().densityDpi;
       File x = new File(base, "display_manager_config.xml"); if (!x.exists()) x = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml");
       fold = droidmony.Fold.Companion.of(Store.firmware(base, conf), Store.read(x), panelW, panelH, big, p.getInt(o + "W", 0), p.getInt(o + "H", 0)); if (fold == null) return;
       face(big); lie(); screen(1, fold.getOuterW(), fold.getOuterH(), hz, dpi); screen(0, fold.getPanelW(), fold.getPanelH(), hz, dpi); }
@@ -324,7 +326,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       width = w; height = h; if (pad) side = r; panel = new Panel(panelW, panelH, w, h, r); mknown = false;
       android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
       dots = pc ? Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi) : dm.densityDpi; whose = 1;
-      surface(which(), holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);
+      surface(which(), holder.getSurface(), w, h, fastest(), dots, panelW, panelH, r);
     }
     sized.countDown();
     this.h.post(this::pip);
@@ -452,8 +454,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     }
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);
     boolean folds = droidmony.Identity.INSTANCE.folds(Store.firmware(base, conf));
-    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); int dpi = pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Panel.Companion.phoneDpi(w, folds ? "normal" : conf.get(droidmony.Settings.UNITS));
-    s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + dpi + "</dpi>"); if (pad) s = s.replaceFirst("<pcModeDpi>\\d+</pcModeDpi>", "<pcModeDpi>" + dpi + "</pcModeDpi>"); // a tablet with a desktop mode has a density of its own for it
+    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + (pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Panel.Companion.phoneDpi(w, folds ? "normal" : conf.get(droidmony.Settings.UNITS))) + "</dpi>");
     if (fold != null) { String hole = cutout == null ? "" : cutout.path(); s = fold.display(s, big ? hole : "", big ? "" : hole); }
     else { if (folds) s = s.replaceFirst("<defaultDeviceRotationOffset>\\d+<", "<defaultDeviceRotationOffset>0<"); // it is that of the inner screen, which is not used here
     s = Panel.Companion.applyCutout(s, cutout); } java.nio.file.Files.write(f.toPath(), s.getBytes());
