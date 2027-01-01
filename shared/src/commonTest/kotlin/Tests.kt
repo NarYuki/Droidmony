@@ -150,7 +150,7 @@ class Tests {
         val xml = "<dpi>500</dpi><defaultDeviceRotationOffset>270</defaultDeviceRotationOffset><defaultDisplayCutoutPath>M1 2</defaultDisplayCutoutPath>\n<subDisplayCutoutPath>M3 4</subDisplayCutoutPath><physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_MAIN\">1080:2444</physicalDisplayResolution><physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_FULL\">2416:2210</physicalDisplayResolution>"
         // a phone that does not fold: its own screen is the outer one, and the inner one has the real one's room
         val f = Fold.of(x7, xml, 1440, 3200, false)!!; assertEquals(listOf(1440, 3200, 640, 1), listOf(f.outerW, f.outerH, f.dpi, f.mount)); assertEquals(2210 * 160 / 500.0, f.innerW * 160.0 / f.dpi, 1.0); assertEquals(2416.0 / 2210, f.innerH.toDouble() / f.innerW, .002); assertEquals(f.innerW, f.panelH); assertEquals(f.innerH, f.panelW)
-        val d = f.display(xml, "", "M9 9"); for (s in listOf("<dpi>640<", "<defaultDisplayCutoutPath><", "<subDisplayCutoutPath>M9 9<", "MAIN\">1440:3200<", "FULL\">${f.panelW}:${f.panelH}<", "Offset>270<")) assertTrue(s in d, s)
+        val d = f.display(xml, Cutout(10, 20, 30, 40)); for (s in listOf("<dpi>640<", "<defaultDisplayCutoutPath>M10 20 L40 20 v 40 h -30 Z<", "<subDisplayCutoutPath>M10 20 L40 20 v 40 h -30 Z<", "MAIN\">1440:3200<", "FULL\">${f.innerW}:${f.innerH}<", "Offset>270<")) assertTrue(s in d, s)
         val l = Json.parse(f.launcher("{\"defaultLayout\":{\"screenWidth\":1080,\"screenHeight\":2444},\"expand\":{\"screenWidth\": 1105,\"screenHeight\":2416},\"expandLand\":{\"screenWidth\":1208,\"screenHeight\":2210,\"spaceOfRow\":30},\"expandLandCompact\":{\"spaceOfRow\":30}}")) as Map<*, *>
         fun size(k: String): String { val m = l[k] as Map<*, *>; return listOf("screenWidth", "screenHeight", "spaceOfRow").joinToString(" ") { m[it].toString() } }
         assertEquals("1440 3200 null", size("defaultLayout")); assertEquals("${f.innerW / 2} ${f.innerH} null", size("expand")); assertEquals("${f.innerH / 2} ${f.innerW} 30", size("expandLand"))
@@ -160,6 +160,19 @@ class Tests {
         val b = Fold.of(x7, xml, 1968, 2184, true, 1080, 2520)!!; assertEquals(listOf(1080, 2520, 480), listOf(b.outerW, b.outerH, b.dpi)); val c = Fold.of(x7, xml, 1080, 2520, false, 1968, 2184)!!; assertEquals(listOf(b.innerW, b.innerH, b.dpi), listOf(c.innerW, c.innerH, c.dpi))
         assertTrue(Fold.large(1968, 2184, 420)); assertTrue(Fold.large(2184, 1968, 420)); for ((w, h, n) in listOf(Triple(1440, 3200, 560), Triple(1080, 2520, 420), Triple(948, 1048, 420))) assertFalse(Fold.large(w, h, n))
         for (t in listOf("", "$type=\n", "$type=0,0,0,0\n", "$type=4,2,0,0\nconst.window.phyrotation.offset=0;270\n", "$type=1,2,0,0\n")) assertNull(Fold.of(t, xml, 1440, 3200, false)); assertNull(Fold.of(x7, "<dpi>500</dpi>", 1440, 3200, false))
+    }
+    @Test fun xs2() {
+        // a phone [Devices] knows: both screens and the identity come from the table, not from the firmware's proportions
+        assertEquals("HUAWEI Mate Xs 2", Devices.of("PAL-AL00,HWPAL")?.name); assertNull(Devices.of("OTHER"))
+        assertEquals(listOf(1176, 2480, 2200, 2480), Devices.screens("PAL-AL00")?.toList())
+        assertEquals(mapOf("device.name" to "HUAWEI Mate Xs 2", "device.model" to "PAL-AL00", "device.brand" to "HUAWEI", "device.maker" to "HUAWEI"), Devices.identity("PAL-AL00"))
+        assertEquals("PAL-AL00", Identity.effective(Settings(), "PAL-AL00")["device.model"]); assertEquals("Kept", Identity.effective(Settings("device.model=Kept\n"), "PAL-AL00")["device.model"])
+        val type = "const.window.foldscreen.type"; val x7 = "$type=1,2,0,0\nconst.window.phyrotation.offset=0;270\n"
+        val xml = "<dpi>500</dpi><defaultDisplayCutoutPath></defaultDisplayCutoutPath><subDisplayCutoutPath></subDisplayCutoutPath><physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_MAIN\">1120:2534</physicalDisplayResolution><physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_FULL\">2480:2200</physicalDisplayResolution>"
+        val folded = Fold.of(x7, xml, 1176, 2480, false, 0, 0, "PAL-AL00")!!; assertEquals(listOf(1176, 2480, 2200, 2480, 523), listOf(folded.outerW, folded.outerH, folded.innerW, folded.innerH, folded.dpi))
+        val open = Fold.of(x7, xml, 2200, 2480, true, 0, 0, "PAL-AL00")!!; assertEquals(listOf(1176, 2480, 2200, 2480, 523), listOf(open.outerW, open.outerH, open.innerW, open.innerH, open.dpi))
+        // the unfolded inner screen is reported upright (2200 x 2480); the inner hole goes into the default path, the outer one into the sub path, each 1 px inside the edges
+        val d = open.display(xml, Cutout(2052, 0, 148, 115)); for (s in listOf("MAIN\">1176:2480<", "FULL\">2200:2480<", "<defaultDisplayCutoutPath>M2053 1 L2199 1 v 113 h -146 Z<", "<subDisplayCutoutPath>M1029 1 L1175 1 v 113 h -146 Z<")) assertTrue(s in d, s)
     }
     @Test fun side() { fun held(x: Float, y: Float) = Shake().apply { see(0, x, y, 0f) }.side()
         assertEquals(listOf(1, 3, 0, 0, 0), listOf(held(9.8f, 0f), held(-9.8f, 1f), held(0f, 9.8f), held(5.5f, 8f), held(.2f, .1f))) }
