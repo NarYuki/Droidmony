@@ -2,6 +2,7 @@
 // is copied between render_service and the screen. Built without the NDK: the few functions of the public libraries are declared here.
 #include "disp.h"
 #include "rotation.h"
+#include "desktop_geometry.h"
 #include "vib.h"
 #include "sen.h"
 #include "wifi.h"
@@ -189,7 +190,7 @@ static void gps_serve(int s){ gps_sl.lock(); gps_fd=s; gps_sl.unlock(); GpsCmd q
   gps_sl.lock(); if(gps_fd==s)gps_fd=-1; gps_sl.unlock(); GpsCmd rst={GPS_RESET,0}; gps_cmd_push(rst); }
 // how bright HarmonyOS wants the panel; -1 when it has ended
 static const int LF=eventfd(0,02000000); static int lit_n=-1; static void lit(int n){ __atomic_store_n(&lit_n,n,__ATOMIC_RELEASE); u64 o=1; write(LF,&o,8); }
-static void*serve(void*p){ int s=(int)(long)p; Scr*z=S; DMsg*m=new DMsg; Snd*snd=nullptr; int fds[D_MAXL+1]; for(;;){ int n=get(s,*m,fds,D_MAXL+1); if(n<0)break; if(m->type==D_ALLOC)alloc(s,*m); else if(m->type==D_PLAIN)plain(s,*m); else if(m->type==D_POWER){ if(m->n&&!off())let_go(__atomic_exchange_n(&slept,hold(),__ATOMIC_ACQ_REL)); __atomic_store_n(&S[m->w==1].dark,m->n?2:1,__ATOMIC_RELEASE); LOG("HarmonyOS' screen %d: %s",m->w,m->n?"off":"on"); } else if(m->type==D_LIGHT){ S[m->w==1].light=(int)m->n; if((m->w==1)==front)lit((int)m->n); } else if(m->type==D_AUDIO||m->type==D_MIC){ sound_end(snd); snd=sound(s,*m); } else if(m->type==D_CAMERA){ static void(*go)(int,bool); if(!go)if(void*l=dlopen("libcam.so",2))go=(void(*)(int,bool))dlsym(l,"cam_serve"); for(int i=0;i<n;i++)close(fds[i]); if(go)go(s,S[1].W>0); break; } else if(m->type==D_VIBRATOR){ for(int i=0;i<n;i++)close(fds[i]); vib_serve(s); break; } else if(m->type==D_SENSOR){ for(int i=0;i<n;i++)close(fds[i]); sen_serve(s); break; } else if(m->type==D_WIFI){ for(int i=0;i<n;i++)close(fds[i]); wifi_serve(s); break; } else if(m->type==D_GPS){ for(int i=0;i<n;i++)close(fds[i]); gps_serve(s); break; } else if(m->type==D_VIDEO){ video(s,*m,n?fds[0]:-1); for(int i=0;i<n;i++)close(fds[i]); break; } else if(m->type==D_FREE)buf_drop(m->seq,0,true); else if(m->type==D_SHOW){ show(*z,*m,fds,n); continue; } else if(m->type==D_DISPLAY){ z=&S[m->n==1]; while(!z->W)usleep(20000); m->type=D_HELLO; m->w=z->W; m->h=z->H; m->hz=z->HZ; m->dpi=z->DPI; m->n=S[1].W?2:1; put(s,*m,D_HEAD,-1); quick(); cl.lock(); z->comp=s; cl.unlock(); LOG("display driver connected: screen %d, %dx%d %d Hz",(int)(z-S),z->W,z->H,z->HZ); } for(int i=0;i<n;i++)close(fds[i]); }
+static void*serve(void*p){ int s=(int)(long)p; Scr*z=S; DMsg*m=new DMsg; Snd*snd=nullptr; int fds[D_MAXL+1]; for(;;){ int n=get(s,*m,fds,D_MAXL+1); if(n<0)break; if(m->type==D_ALLOC)alloc(s,*m); else if(m->type==D_PLAIN)plain(s,*m); else if(m->type==D_POWER){ if(m->n&&!off())let_go(__atomic_exchange_n(&slept,hold(),__ATOMIC_ACQ_REL)); __atomic_store_n(&S[m->w==1].dark,m->n?2:1,__ATOMIC_RELEASE); LOG("HarmonyOS' screen %d: %s",m->w,m->n?"off":"on"); } else if(m->type==D_LIGHT){ S[m->w==1].light=(int)m->n; if((m->w==1)==front)lit((int)m->n); } else if(m->type==D_AUDIO||m->type==D_MIC){ sound_end(snd); snd=sound(s,*m); } else if(m->type==D_CAMERA){ static void(*go)(int,bool); if(!go)if(void*l=dlopen("libcam.so",2))go=(void(*)(int,bool))dlsym(l,"cam_serve"); for(int i=0;i<n;i++)close(fds[i]); if(go)go(s,S[1].W>0); break; } else if(m->type==D_VIBRATOR){ for(int i=0;i<n;i++)close(fds[i]); vib_serve(s); break; } else if(m->type==D_SENSOR){ for(int i=0;i<n;i++)close(fds[i]); sen_serve(s); break; } else if(m->type==D_WIFI){ for(int i=0;i<n;i++)close(fds[i]); wifi_serve(s); break; } else if(m->type==D_GPS){ for(int i=0;i<n;i++)close(fds[i]); gps_serve(s); break; } else if(m->type==D_VIDEO){ video(s,*m,n?fds[0]:-1); for(int i=0;i<n;i++)close(fds[i]); break; } else if(m->type==D_FREE)buf_drop(m->seq,0,true); else if(m->type==D_SHOW){ show(*z,*m,fds,n); continue; } else if(m->type==D_DISPLAY){ z=&S[m->n==1]; while(!z->W)usleep(20000); z->sl.lock(); m->type=D_HELLO; m->w=z->W; m->h=z->H; m->hz=z->HZ; m->dpi=z->DPI; m->n=S[1].W?2:1; put(s,*m,D_HEAD,-1); cl.lock(); z->comp=s; cl.unlock(); z->sl.unlock(); quick(); LOG("display driver connected: screen %d, %dx%d %d Hz",(int)(z-S),z->W,z->H,z->HZ); } for(int i=0;i<n;i++)close(fds[i]); }
   cl.lock(); if(z->comp==s)z->comp=-1; cl.unlock(); sound_end(snd); close(s); delete m; return nullptr; }
 static void*door(void*p){ int l=(int)(long)p; for(;;){ int s=accept4(l,nullptr,nullptr,02000000); if(s<0){ usleep(10000); continue; } u32 who[3]={0,~0u,0},n=12; getsockopt(s,1,17,who,&n); long t; if(who[1]!=getuid()||pthread_create(&t,nullptr,serve,(void*)(long)s))close(s); } return nullptr; }
 // the address: the one the runtime makes of MSHDISP (runtime/sys.cc, sun()), with the number of this run of HarmonyOS in it
@@ -265,6 +266,17 @@ J long Java_moe_n4tsu_ash_Main_pulse(void*,void*){ return (long)__atomic_load_n(
 static void leave(Scr&z){ z.visible=false; if(z.root){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_reparent(t,z.root,nullptr); ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); for(int i=0;i<D_MAXL;i++){ if(z.sc[i])ASurfaceControl_release(z.sc[i]); z.sc[i]=nullptr; if(z.onsc[i])buf_drop(z.onsc[i],1,false); z.onsc[i]=0; z.shown[i]=false; z.over[i]=0; } ASurfaceControl_release(z.root); z.root=nullptr; } if(z.win){ ANativeWindow_release(z.win); z.win=nullptr; } }
 // The size of a screen, before HarmonyOS starts: it stays as long as the app runs.
 J void Java_moe_n4tsu_ash_Main_screen(void*,void*,int which,int w,int h,int hz,int dpi){ Scr&z=S[which==1]; z.sl.lock(); if(!z.W){ z.H=h; z.HZ=hz; z.DPI=dpi; __atomic_store_n(&z.W,w,__ATOMIC_RELEASE); } z.sl.unlock(); LOG("screen %d: %dx%d, %d dots an inch",which,z.W,z.H,z.DPI); }
+// Main.screen() calls this only when starting a new PC guest after the previous init ended.
+J long Java_moe_n4tsu_ash_Main_desktopScreen(void*,void*,int w,int h,int hz,int dpi){
+  Scr&z=S[0]; DesktopMode next{w,h,hz,dpi}; z.sl.lock(); cl.lock();
+  bool prepared=desktopCanPrepare(next,frames,z.now_n,z.comp,S[1].comp);
+  if(prepared){ z.H=h; z.HZ=hz; z.DPI=dpi; __atomic_store_n(&z.W,w,__ATOMIC_RELEASE); }
+  DesktopMode actual{z.W,z.H,z.HZ,z.DPI}; cl.unlock();
+  if(prepared)leave(z); // drop the stopped guest's old displayed layers; Main rebinds the current real Surface
+  z.sl.unlock();
+  LOG("PC guest boot panel %dx%d %d Hz %d dpi",actual.w,actual.h,actual.hz,actual.dpi);
+  return (long)actual.pack();
+}
 J void Java_moe_n4tsu_ash_Main_surface(void*env,void*,int which,void*surface,int w,int h,int hz,int dpi,int panelW,int panelH,int rotation){
   Scr&z=S[which==1],&other=S[which!=1]; other.sl.lock(); leave(other); other.sl.unlock(); if(front!=(which==1)){ front=which==1; if(z.light>=0)lit(z.light); }
   z.sl.lock();
