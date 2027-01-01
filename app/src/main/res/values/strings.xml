@@ -720,8 +720,6 @@
 
     <!-- ==== Over HarmonyOS' screen: menu, keyboard, upgrade, failure, sleep ==== -->
 
-    <string name="network_menu">Network</string>
-    <string name="off_menu">Off</string>
     <string name="all_about_this_container">All about this container</string>
     <string name="apps_files_system">Apps, files, system</string>
     <string name="switch_harmonyos_off">Switch HarmonyOS off?</string>

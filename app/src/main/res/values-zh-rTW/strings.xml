@@ -663,8 +663,6 @@
 
     <!-- ==== Over HarmonyOS' screen: menu, keyboard, upgrade, failure, sleep ==== -->
 
-    <string name="network_menu">HarmonyOS 中顯示的網路</string>
-    <string name="off_menu">無服務</string>
     <string name="all_about_this_container">容器詳情</string>
     <string name="apps_files_system">應用程式、檔案、系統編輯</string>
     <string name="switch_harmonyos_off">要關閉 HarmonyOS 嗎？</string>
