@@ -246,7 +246,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   final Runnable bgApply = this::applyState;
   final android.content.BroadcastReceiver appState = new android.content.BroadcastReceiver() {
     public void onReceive(android.content.Context c, android.content.Intent i) {
-      if (i.hasExtra("home")) homeSeen = i.getBooleanExtra("home", false);
+      if (i.hasExtra("home")) {
+        homeSeen = i.getBooleanExtra("home", false);
+        if (homeSeen && net != null) net.hotspotForeground();
+      }
       syncBackground();
     }
   };
@@ -305,6 +308,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   protected void onStart() { super.onStart(); way(); follow(); sky(); pip(); getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("screen_brightness"), false, sky); synchronized (turnOf) { now = this; seen = true; }
     getSystemService(DisplayManager.class).registerDisplayListener(displays, h);
     if (orientation != null && orientation.canDetectOrientation()) orientation.enable(); shaking(!sleeping); syncBackground(); nudge();
+  }
+  @Override protected void onPostResume() {
+    super.onPostResume();
+    if (net != null) net.hotspotForeground();
   }
   protected void onStop() {
     getContentResolver().unregisterContentObserver(sky);
