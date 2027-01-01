@@ -128,6 +128,12 @@ class Tests {
     @Test fun startup() { val s = Startup(); assertNull(s.load); val log = waits("samgr.ready", "wms.ready", "launcher.ready", "bms.main.bundles.ready") + begins("samgr", "render_service", "foundation") + reaches("samgr.ready") + reaches("bootanimation.ready")
         for (c in log.chunked(37)) s.feed(c); s.feed(""); assertEquals(Load(s.load!!.part, "foundation", 3, 1, 4), s.load); assertTrue(s.load!!.part in .1f..0.3f); s.feed(ends("render_service", "signal : 11") + ends("foundation", "signal : 9") + ends("appspawn", "code : 0") + ends("rgm_engine", "code : 1").repeat(9)); assertNull(s.fault); s.feed(begins("render_service") + ends("render_service", "signal : 11")); s.feed("")
         val f = s.fault!!; assertEquals(Fault.Kind.CRASH, f.kind); assertEquals("render_service", f.program); assertEquals("signal 11", f.how) }
+    @Test fun growing() {
+        val g = Growing(); g.skip(100, 7); assertEquals(100, g.from(100, 7)); assertEquals(emptyList(), g.errors)
+        assertEquals("info\nerr", g.feed("info\nerr")); assertEquals(emptyList(), g.errors); assertEquals(108, g.from(200, 7)); assertEquals("error: a\nerror: b", g.feed("or: a\nerror: b")); assertEquals(listOf("error: a", "error: b"), g.errors)
+        g.feed(" and c\nerror: a\n"); assertEquals(listOf("error: a", "error: b and c"), g.errors); g.feed((1..40).joinToString("") { "error: $it\n" }); assertEquals(listOf("error: 39", "error: 40"), g.errors.takeLast(2)); assertEquals(16, g.errors.size)
+        g.feed("half"); assertEquals(0, g.from(5, 7)); g.feed("error: new\n"); assertEquals("error: new", g.errors.last()); assertEquals(11, g.from(11, 7)); assertEquals(0, g.from(500, 8)); g.skip(3, 8); assertEquals(emptyList(), g.errors)
+    }
     @Test fun startupUp() { val s = Startup(); s.feed(waits("launcher.ready") + begins("render_service") + reaches("launcher.ready") + ends("render_service", "signal : 6").repeat(5)); s.feed(""); assertTrue(s.up); s.driver("TU: error: x: device (chip_id = 1, gpu_id = 2) is unsupported"); s.over(1, false, listOf("x")); assertNull(s.fault); assertEquals(.99f, s.load!!.part) }
     @Test fun startupFaults() { fun of(x: Startup.() -> Unit) = Startup().also { it.x() }.fault
         assertEquals(Fault.Kind.KILLED, of { feed(ends("samgr", "signal : 9").repeat(3)); feed("") }!!.kind); assertNull(of { feed(ends("samgr", "signal : 9").repeat(2)); feed("") })
