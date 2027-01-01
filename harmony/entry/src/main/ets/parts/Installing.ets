@@ -1,3 +1,4 @@
+import { fileIo as fs } from '@kit.CoreFileKit';
 import { uiMaterial } from '@kit.ArkUI';
 import { Door, Pack, Packs, Way, size, Started, why } from './Door';
 import { Back, Card, glass, Item, Wide } from './Glass';
@@ -14,7 +15,11 @@ export class Install {
   @StorageLink('packages') @Watch('look') files: string[] = []; @StorageLink('installed') installed: number = 0; @State open: boolean = false; @StorageProp('tall') tall: number = 2400; @StorageProp('wide') wide: number = 0; @State packs: Pack[] = []; @State wrong: ResourceStr = ''; @State grant: boolean = true; @State p: Way | null = null; private turn: number = 0;
   aboutToAppear(): void { Back.add(() => { if (!this.open) { return false; } if (!this.busy()) { this.open = false; } return true; }); }
   busy(): boolean { return this.p !== null && !this.p.done && !this.p.error; }
+  @StorageLink('hapOffer') @Watch('onDidBuild') offer: string[] = []; private active: string[] = []; private pending: string[][] = []; private copying: boolean = false; async onDidBuild(): Promise<void> { if (this.copying || !this.offer.length) { return; } this.copying = true; const fd = Number(this.offer[0]), caller = this.offer[1], n = Door.fresh('-package.hap'), t = this.turn;
+    try { if (!caller || this.active.length || this.files.length || this.pending.length || Date.now() - Number(this.offer[2]) > 15000 || !(await fs.stat(fd)).isFile()) { throw new Error(); } await fs.copyFile(fd, Door.data(n)); if (t !== this.turn || !AppStorage.set('packages', [n])) { throw new Error(); } this.active = [n, caller]; } catch (e) { Door.drop(n); if (caller) { Door.context.backToCallerAbilityWithResult({ resultCode: 2 }, caller).catch(() => {}); } } finally { fs.closeSync(fd); this.copying = false; this.offer = this.offer.slice(3); } }
   async look(): Promise<void> {
+    if (this.active.length && this.files.length) { if (this.files[0] !== this.active[0]) { this.pending.push(this.files.slice()); this.files = [this.active[0]]; } return; }
+    if (!this.files.length && (this.active.length || this.pending.length)) { const t = this.turn, resultCode = this.p?.done ? 0 : this.p?.error || this.wrong || this.packs[0]?.error ? 2 : 1; this.getUIContext().postFrameCallback({ onFrame: () => {}, onIdle: () => { if (t !== this.turn) { return; } const caller = this.active[1]; this.active = []; if (caller) { Door.context.backToCallerAbilityWithResult({ resultCode }, caller).catch(() => {}); } if (this.pending.length) { this.files = this.pending.shift()!; } } }); }
     if (this.files.length === 0) { return; } const t = ++this.turn; this.packs = []; this.wrong = ''; this.p = null; this.grant = true; this.open = true;
     try { const p = await Door.ask<Packs>({ do: 'inspect', files: this.files }, 120); if (t === this.turn) { this.packs = p.packages; } } catch (e) { if (t === this.turn) { this.wrong = why(e as Error); } }
   }
