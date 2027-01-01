@@ -118,7 +118,7 @@ class Net {
 
   static long num(InetAddress a) { byte[] b = a.getAddress(); return (b[0] & 255L) | (b[1] & 255L) << 8 | (b[2] & 255L) << 16 | (b[3] & 255L) << 24; }
   static void write(File d, String n, String s) { try { File t = new File(d, n + ".new"); Main.put(t, s); t.renameTo(new File(d, n)); } catch (IOException e) { } }
-  InetAddress ip, gw, dns; int prefix;
+  InetAddress ip, gw, dns, dns2; int prefix; volatile int kind;
   void modem() { String b = android.os.Build.getRadioVersion(); write(out, "modem", droidmony.Identity.INSTANCE.modem(conf, b == null || b.isEmpty() ? "unknown" : b)); }
   void save() {
     boolean shizukuReady = ShizukuBridge.isReady();
@@ -129,15 +129,16 @@ class Net {
     }
   }
 
-  private void saveLocked(String priv, boolean wifiOn, boolean shizukuReady) { ip = gw = dns = null; prefix = 24; try { if (lp != null) { for (LinkAddress a : lp.getLinkAddresses()) if (a.getAddress() instanceof Inet4Address && ip == null) { ip = a.getAddress(); prefix = a.getPrefixLength(); } for (RouteInfo r : lp.getRoutes()) if (r.isDefaultRoute() && r.getGateway() instanceof Inet4Address && !r.getGateway().isAnyLocalAddress()) gw = r.getGateway(); for (InetAddress d : lp.getDnsServers()) if (d instanceof Inet4Address && dns == null) dns = d; }
+  private void saveLocked(String priv, boolean wifiOn, boolean shizukuReady) { ip = gw = dns = dns2 = null; prefix = 24; try { if (lp != null) { for (LinkAddress a : lp.getLinkAddresses()) if (a.getAddress() instanceof Inet4Address && ip == null) { ip = a.getAddress(); prefix = a.getPrefixLength(); } for (RouteInfo r : lp.getRoutes()) if (r.isDefaultRoute() && r.getGateway() instanceof Inet4Address && !r.getGateway().isAnyLocalAddress()) gw = r.getGateway(); for (InetAddress d : lp.getDnsServers()) if (d instanceof Inet4Address) { if (dns == null) dns = d; else if (dns2 == null) dns2 = d; } }
       // a mobile network without IPv4, or without a gateway: HarmonyOS only needs something to show, the data takes Android's way
       if (ip == null) ip = InetAddress.getByAddress(new byte[]{(byte) 192, 0, 0, 2}); if (gw == null) gw = InetAddress.getByAddress(new byte[]{(byte) 192, 0, 0, 1}); if (dns == null) dns = InetAddress.getByAddress(new byte[]{8, 8, 8, 8}); } catch (UnknownHostException e) { return; }
     radioLocked(priv, wifiOn, shizukuReady); NetworkCapabilities active = nc;
-    String t = num(ip) + " " + prefix + " " + num(gw) + " " + num(dns) + " " + (active == null && wifiNc == null ? 0 : droidmony.Link.INSTANCE.mode(conf, wifi != null && !wifi.isEmpty() ? 2 : !pc && active != null && active.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? 3 : 1 /* the PC version has no place for a card: mobile data is a cable there */)) + "\n"; if (!t.equals(last)) { last = t; write(run, "net", t); write(out, "net", t); } }
+    kind = active == null && wifiNc == null ? 0 : droidmony.Link.INSTANCE.mode(conf, wifi != null && !wifi.isEmpty() ? 2 : !pc && active != null && active.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? 3 : 1 /* the PC version has no place for a card: mobile data is a cable there */);
+    String t = num(ip) + " " + prefix + " " + num(gw) + " " + num(dns) + " " + kind + " " + (dns2 == null ? 0 : num(dns2)) + "\n"; if (!t.equals(last)) { last = t; write(run, "net", t); write(out, "net", t); } }
   String last = "", ssid = "", bssid = ""; int lock;
   final long[][] sum = new long[3][4]; long[] was;
   /** What this app, so all of HarmonyOS, has sent and received, on the interface HarmonyOS sees (2 cable, 3 Wi-Fi, 4 mobile: Main.cable): for runtime/net.cc and /sys. */
-  void traffic() { int me = android.os.Process.myUid(); long[] now = {TrafficStats.getUidRxPackets(me), TrafficStats.getUidRxBytes(me), TrafficStats.getUidTxPackets(me), TrafficStats.getUidTxBytes(me)}; int i = last.endsWith(" 2\n") ? 1 : last.endsWith(" 3\n") ? 2 : 0; boolean moved = was == null; if (was != null) for (int k = 0; k < 4; k++) if (now[k] > was[k]) { sum[i][k] += now[k] - was[k]; moved = true; } was = now; if (!moved) return;
+  void traffic() { int me = android.os.Process.myUid(); long[] now = {TrafficStats.getUidRxPackets(me), TrafficStats.getUidRxBytes(me), TrafficStats.getUidTxPackets(me), TrafficStats.getUidTxBytes(me)}; int i = kind == 2 ? 1 : kind == 3 ? 2 : 0; boolean moved = was == null; if (was != null) for (int k = 0; k < 4; k++) if (now[k] > was[k]) { sum[i][k] += now[k] - was[k]; moved = true; } was = now; if (!moved) return;
     StringBuilder t = new StringBuilder(); for (int k = 0; k < 3; k++) t.append(k + 2).append(' ').append(sum[k][0]).append(' ').append(sum[k][1]).append(' ').append(sum[k][2]).append(' ').append(sum[k][3]).append('\n'); Main.over(out, "traffic", t.toString());
     File d = new File(out.getParentFile().getParentFile(), "sys/class/net/" + new String[]{"eth0", "wlan0", "rmnet0"}[i] + "/statistics"); String[] n = {"rx_packets", "rx_bytes", "tx_packets", "tx_bytes"}; for (int k = 0; k < 4; k++) Main.over(d, n[k], sum[i][k] + "\n"); }
 

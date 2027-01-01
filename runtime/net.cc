@@ -5,7 +5,7 @@
 extern char root[]; extern int rootlen;
 struct Nlh{ u32 len; u16 type,flags; u32 seq,pid; };
 struct Un{ u16 fam; char p[108]; };
-struct Cfg{ u32 ip,prefix,gw,dns,kind; };                                   // run/net, written by the app: numbers, addresses as in memory; kind: 0 not connected, 1 cable, 2 Wi-Fi, 3 mobile
+struct Cfg{ u32 ip,prefix,gw,dns,kind,dns2; };                                   // run/net, written by the app: numbers, addresses as in memory; kind: 0 not connected, 1 cable, 2 Wi-Fi, 3 mobile; dns2: a second server for names, or 0
 enum{ LO=1,ETH=2,WLAN=3,RMNET=4,SAP=5 };
 static const char*const IF[]={0,"lo","eth0","wlan0","rmnet0","wlan1"};
 // Only expose an extra AP interface to a guest on a concurrent Android radio.
@@ -21,7 +21,7 @@ static int byname(const char*n){
 }
 struct Mac{ u8 b[6]; }; static Mac mac(int i){ return i==LO?Mac{}:Mac{{2,0x6d,0x73,0x68,0,(u8)(i-1)}}; }
 static bool used;                                                           // this process has such a socket
-static Cfg cfg(){ Cfg c={}; char b[400]; memcpy(b,root,rootlen); memcpy(b+rootlen,"/../run/net",12); i64 f=sc(N_openat,-100,(u64)b,02000000); if(f<0)return c; i64 n=sc(N_read,f,(u64)b,200); sc(N_close,f); u32 v[5]={}; int k=0; bool in=false; for(i64 i=0;i<n&&k<5;i++){ if(b[i]>='0'&&b[i]<='9'){ v[k]=v[k]*10+(b[i]-'0'); in=true; } else if(in){ k++; in=false; } } c.ip=v[0]; c.prefix=v[1]; c.gw=v[2]; c.dns=v[3]; c.kind=v[4]; return c; }
+static Cfg cfg(){ Cfg c={}; char b[400]; memcpy(b,root,rootlen); memcpy(b+rootlen,"/../run/net",12); i64 f=sc(N_openat,-100,(u64)b,02000000); if(f<0)return c; i64 n=sc(N_read,f,(u64)b,200); sc(N_close,f); u32 v[6]={}; int k=0; bool in=false; for(i64 i=0;i<n&&k<6;i++){ if(b[i]>='0'&&b[i]<='9'){ v[k]=v[k]*10+(b[i]-'0'); in=true; } else if(in){ k++; in=false; } } c.ip=v[0]; c.prefix=v[1]; c.gw=v[2]; c.dns=v[3]; c.kind=v[4]; c.dns2=v[5]; return c; }
 static bool has(u32&m,int i){ return __atomic_load_n(&m,__ATOMIC_ACQUIRE)>>i&1; } static bool turn(u32&m,int i,bool on){ u32 b=1u<<i,o=on?__atomic_fetch_or(&m,b,__ATOMIC_ACQ_REL):__atomic_fetch_and(&m,~b,__ATOMIC_ACQ_REL); return !!(o&b)!=on; }
 /// Is there a connection behind it: a cable while Android has something else than Wi-Fi, the radio once HarmonyOS has logged in (drivers/wifi/wpa.cc says so).
 static bool carrier(int i,const Cfg&c){ return i==LO||(i==ETH?c.kind==1:i==RMNET?c.kind!=0:has(A->net.link,i)); }
@@ -90,7 +90,7 @@ static u16 sum(const u8*p,int n){ u32 s=0; for(int i=0;i<n;i+=2)s+=p[i]|(u32)p[i
 static void packet(int proto,const u8*b,u64 n){ Cfg c=cfg(); if(proto==ARP){ if(n<28||b[7]!=1||memcmp(b+24,&c.gw,4))return; u8 a[28]; memcpy(a,b,28); a[7]=2; Mac g={{2,0x6d,0x73,0x68,0,0xfe}}; memcpy(a+8,g.b,6); memcpy(a+14,&c.gw,4); memcpy(a+18,b+8,6); memcpy(a+24,b+14,4); tell_all(ARP,a,28); return; }
   if(proto!=IP||n<28+241||b[9]!=17||b[22]||b[23]!=67)return; const u8*q=b+28; int type=0; for(u64 o=240;o+2<n-28&&q[o]!=255;){ if(!q[o]){ o++; continue; } if(q[o]==53)type=q[o+2]; o+=2+q[o+1]; } if(type!=1&&type!=3)return;
   u8 a[28+300]; for(auto&z:a){ z=0; asm volatile(""); } u8*r=a+28; memcpy(r,q,8); r[0]=2; memcpy(r+10,q+10,2); memcpy(r+16,&c.ip,4); memcpy(r+20,&c.gw,4); memcpy(r+28,q+28,16); memcpy(r+236,q+236,4); u8*w=r+240; auto opt=[&](u8 t,const void*p,u8 l){ *w++=t; *w++=l; memcpy(w,p,l); w+=l; };
-  u8 k=type==1?2:5; u32 m=mask(c.prefix),lease=__builtin_bswap32(30*86400); opt(53,&k,1); opt(54,&c.gw,4); opt(51,&lease,4); opt(1,&m,4); opt(3,&c.gw,4); opt(6,&c.dns,4); *w=255;
+  u8 k=type==1?2:5; u32 m=mask(c.prefix),lease=__builtin_bswap32(30*86400); opt(53,&k,1); opt(54,&c.gw,4); opt(51,&lease,4); opt(1,&m,4); opt(3,&c.gw,4); u32 names[2]={c.dns,c.dns2}; opt(6,names,c.dns2?8:4); *w=255;
   u16 l=sizeof a; a[0]=0x45; a[2]=l>>8; a[3]=(u8)l; a[8]=64; a[9]=17; memcpy(a+12,&c.gw,4); memcpy(a+16,&c.ip,4); u16 s=sum(a,20); memcpy(a+10,&s,2); a[21]=67; a[23]=68; l-=20; a[24]=l>>8; a[25]=(u8)l; tell_all(IP,a,sizeof a); }
 static i64 asked(u64 fd,int proto,const u8*b,u64 n){ if(proto>=IP){ packet(proto,b,n); return (i64)n; } for(u64 o=0;o+16<=n;){ const Nlh*h=(const Nlh*)(b+o); if(h->len<16||o+h->len>n)break; Msg m; answer(proto,h,h->len,m); if(m.n){ Un u; u32 l=sizeof u; if(!sc(204,fd,(u64)&u,(u64)&l))sc(206,fd,(u64)m.b,m.n,0x40,(u64)&u,l); } o+=(h->len+3)&~3u; } return (i64)n; }
 bool net_send(u64*x,i64&r){ int p=which(x[0]); if(p<0)return false; r=asked(x[0],p,(const u8*)x[1],x[2]); return true; }
