@@ -83,6 +83,8 @@ Time and time zone, battery and charging, Wi-Fi and mobile network with the arro
 
 **Notifications.** `msh_notes` (`drivers/helpers/notes.cc`) subscribes to them in HarmonyOS and writes each into a file in `/dev/msh/notes`; the app shows it as one of Android's (`Notices.kt`), with the name and icon of the HarmonyOS app and a channel for each app. A tap opens in HarmonyOS what the notification leads to, and one that is swiped away goes there too. Sound and vibration come from HarmonyOS alone. The container's page "System" has a switch for it.
 
+**Bluetooth.** `drivers/bluetooth` takes the place of the chip's own library and hands HarmonyOS' Bluetooth stack a stream to the app. There a made-up controller answers (`Hci.kt`), and Android's interfaces do the work (`Bluetooth.kt`): searching, connecting to Low Energy devices, reading, writing, notifications, advertising. Pairing takes place between HarmonyOS and the made-up controller; if the device wants one of its own, Android asks for it. Android lets no app connect headphones, keyboards and other classic devices; they are paired with Android, and HarmonyOS' sound and input go through them from there.
+
 **Brightness.** HarmonyOS always takes over Android's: the app writes it to `/dev/msh/brightness`, and `msh_follow` sets it in HarmonyOS. HarmonyOS' own slider changes only the brightness of Droidmony's window, so Android's setting stays as it is and no permission is needed; that lasts until Android's brightness changes again. What HarmonyOS asks of its panel comes through the composer (`D_LIGHT`), also while it follows Android; `Glow.kt` tells the two apart.
 
 **Droidmony Tools.** An app for HarmonyOS (`harmony/`), not part of the APK. The container's page "Apps" fetches it from this repository (`tools/inside.zip`, at the commit and with the checksum the APK was built with) and installs it. Where it is installed, a new Droidmony brings it up to date. It installs HAP, HSP and APP packages and changes the system's files. It does neither itself: it puts a question into its own folder, and Droidmony on Android answers (`Inside.kt`), with the same code as its own pages, so the first version of a changed system file is kept. No other package may be installed under this app's name, and the security chip's secrets stay closed.
@@ -158,6 +160,6 @@ A plain system call takes 96 ns there. Binder there and back between two process
 
 ## Missing
 1. Android limits child processes of apps ("phantom processes", 32). On the test phone the limit was already switched off (`settings_enable_monitor_phantom_procs` = false); with the limit on it is untested.
-2. Services that do not run or start over and over: bluetooth, location, `msdp`, `nearlink_service`, `chipset_vsync_service`, voice and wiseplay hosts.
+2. Services that do not run or start over and over: location, `msdp`, `nearlink_service`, `chipset_vsync_service`, voice and wiseplay hosts.
 3. Not tested: leaving and joining Wi-Fi while HarmonyOS runs, mobile data without Wi-Fi, another SIM, a second sound stream, a long run without touching it.
 4. Known gaps: a bad pointer given to an answered call ends the program instead of returning EFAULT; binder scatter-gather objects; file owners are not stored.
