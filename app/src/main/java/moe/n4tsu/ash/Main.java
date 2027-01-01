@@ -417,6 +417,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if ((before == 0) != (down == 0)) ev(o, t, 1, 0x14a, down == 0 ? 0 : 1); send(o, t); return true; }
   static int track; static void ev(java.nio.ByteBuffer o, long t, int type, int code, int v) { o.putLong(t / 1000000000).putLong(t % 1000000000 / 1000).putShort((short) type).putShort((short) code).putInt(v); }
   public void onBackPressed() { key(158); }  // older Androids; the newer ones ask the callback set in onCreate
+  /** The middle of what stands in Android's status bar: Samsung and Xiaomi have margins in there, so that it is at the height of the camera hole. Without them only if the status bar ends where the cutout does. */
+  Integer statusLine(int bottom) { try { android.content.res.Resources r = createPackageContext("com.android.systemui", 0).getResources(); int h = size(r, "android", "status_bar_height"), a = size(r, "android", "status_bar_camera_top_margin"), b = size(r, "android", "status_bar_camera_bottom_margin");
+      if (a + b == 0) { a = size(r, "com.android.systemui", "status_bar_padding_top"); b = size(r, "com.android.systemui", "status_bar_padding_bottom"); } return h > a + b && (a + b > 0 || bottom >= h) ? (a + h - b) / 2 : null; } catch (Exception e) { return null; } }
+  static int size(android.content.res.Resources r, String of, String name) { int id = r.getIdentifier(name, "dimen", of); return id == 0 ? 0 : r.getDimensionPixelSize(id); }
   /** HarmonyOS' own description of the screen belongs to the phone the ROM was made for: size of things (a phone is 360 units wide) and the place of the camera hole come from this one. */
   void screen() throws IOException { File f = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml"), o = new File(base, "display_manager_config.xml"); if (!f.exists()) return; if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath());
     android.view.WindowMetrics wm = getWindowManager().getMaximumWindowMetrics(); android.graphics.Rect b = wm.getBounds(); int w = Math.min(b.width(), b.height()), h = Math.max(b.width(), b.height());
@@ -429,11 +433,11 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
         android.graphics.Rect t = rot == 1 ? c.getBoundingRectLeft() : rot == 2 ? c.getBoundingRectBottom() : rot == 3 ? c.getBoundingRectRight() : c.getBoundingRectTop();
         if (!t.isEmpty()) top = Panel.Companion.unrotateCutout(new droidmony.Cutout(t.left, t.top, t.width(), t.height()), w, h, rot);
         android.graphics.Path p = c.getCutoutPath();
-        if (p != null) { android.graphics.RectF rf = new android.graphics.RectF(); p.computeBounds(rf, true);
-          int l = Math.round(rf.left), tp = Math.round(rf.top), pw = Math.round(rf.right) - l, ph = Math.round(rf.bottom) - tp;
-          if (pw > 0 && ph > 0) path = Panel.Companion.unrotateCutout(new droidmony.Cutout(l, tp, pw, ph), w, h, rot); }
+        if (p != null) { android.graphics.Region in = new android.graphics.Region(); in.setPath(p, new android.graphics.Region(t)); android.graphics.Rect r = in.getBounds(); // what is really cut out: the path's own bounds also hold the points it only starts from
+          if (!r.isEmpty()) path = Panel.Companion.unrotateCutout(new droidmony.Cutout(r.left, r.top, r.width(), r.height()), w, h, rot); }
       }
-      cutout = Panel.Companion.cutout(conf.get(droidmony.Settings.CUTOUT), w, top, path);
+      cutout = Panel.Companion.cutout(conf.get(droidmony.Settings.CUTOUT), w, top, path, top == null ? null : statusLine(top.getBottom()));
+      android.util.Log.i("msh", "camera hole: Android names " + top + ", its outline " + path + ", HarmonyOS gets " + cutout);
     }
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);
     String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + (pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Math.max(80, Math.min(640, Math.round(w * 160f / 360)))) + "</dpi>");
