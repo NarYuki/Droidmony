@@ -17,18 +17,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import moe.n4tsu.ash.*
 import moe.n4tsu.ash.R
 import droidmony.*
 import kotlinx.coroutines.*
 
-/** How the phone stands to Droidmony; looked up anew all the time, because the user changes it in Android's settings and comes back. */
+/** How the phone stands to Droidmony; looked up anew on coming back and while in front, because the user changes it in Android's settings or in a window beside this one. */
 data class Leave(val battery: Boolean, val process: Limits.ProcessState, val developer: Boolean, val switch: String?, val note: Boolean, val media: Boolean, val wifi: Boolean) {
     val processes get() = process.disabled
 }
 private fun leave(c: Context): Leave { fun has(p: String) = c.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
     return Leave(Limits.battery(c), Limits.processState(c), Limits.developer(c), Limits.switchName(c), if (Build.VERSION.SDK_INT >= 33) has(Manifest.permission.POST_NOTIFICATIONS) else c.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled(), has(Manifest.permission.CAMERA) && has(Manifest.permission.RECORD_AUDIO), has(Manifest.permission.ACCESS_FINE_LOCATION)) }
-@Composable fun rememberLeave(): Leave { val c = LocalContext.current; var v by remember { mutableStateOf(leave(c)) }; LaunchedEffect(Unit) { while (true) { delay(700); v = leave(c) } }; return v }
+@Composable fun rememberLeave(): Leave { val c = LocalContext.current; var v by remember { mutableStateOf(leave(c)) }; val life = LocalLifecycleOwner.current
+    LaunchedEffect(life, c) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { v = leave(c); delay(2000) } } }; return v }
 
 fun askNotes(h: Home?) = if (Build.VERSION.SDK_INT >= 33) h?.ask(Manifest.permission.POST_NOTIFICATIONS) else h?.let { Limits.details(it) }
 fun askMedia(h: Home?) = h?.ask(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
