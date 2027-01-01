@@ -718,6 +718,7 @@
     <string name="no_permissions_requested">未要求額外權限</string>
     <string name="grant_acl_permissions">授予套件宣告的 ACL 權限</string>
     <string name="grant_acl_permissions_note">關閉後，本機簽章時僅授予一般權限。</string>
+    <string name="signed_by_droidmony_it_is_another">HarmonyOS 會將由 Droidmony 簽章的 HAP 視為另一個應用程式，因此無法更新已安裝且保留原本簽章的應用程式。</string>
     <string name="too_many_entries_in_app">.app 套件內模組過多</string>
     <string name="skipped_modules_for_other_devices">已略過其他裝置的模組：%1$s</string>
     <string name="no_module_runs_on_this_device">這些套件中沒有適用於此裝置（%1$s）的模組。</string>

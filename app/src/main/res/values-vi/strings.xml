@@ -747,6 +747,7 @@
     <string name="no_permissions_requested">Không yêu cầu quyền đặc biệt nào</string>
     <string name="grant_acl_permissions">Cấp các quyền ACL đã khai báo</string>
     <string name="grant_acl_permissions_note">Tắt để chỉ cấp các quyền thông thường khi Droidmony ký gói này.</string>
+    <string name="signed_by_droidmony_it_is_another">HarmonyOS xem gói do Droidmony ký là một ứng dụng khác. Gói đó không thể cập nhật ứng dụng đã cài có chữ ký gốc.</string>
     <string name="too_many_entries_in_app">Có quá nhiều gói trong tệp .app</string>
     <string name="send_from_browser">Gửi từ máy tính (LAN)</string>
     <string name="send_from_browser_note">Tải lên tệp .hap, .hsp hoặc .app từ trình duyệt trong cùng mạng Wi-Fi hoặc điểm phát sóng</string>

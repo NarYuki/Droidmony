@@ -771,6 +771,7 @@
     <string name="no_permissions_requested">لم تُطلب أذونات خاصة</string>
     <string name="grant_acl_permissions">منح أذونات ACL المعلنة</string>
     <string name="grant_acl_permissions_note">أوقفه لمنح الأذونات العادية فقط عندما يوقّع Droidmony هذه الحزمة.</string>
+    <string name="signed_by_droidmony_it_is_another">يعدّ HarmonyOS الحزمة التي يوقّعها Droidmony تطبيقًا آخر، ولا يمكنها تحديث تطبيق مثبّت بتوقيعه الأصلي.</string>
     <string name="too_many_entries_in_app">حزم كثيرة جدًا داخل أرشيف .app</string>
     <string name="send_from_browser">الإرسال من الكمبيوتر (LAN)</string>
     <string name="send_from_browser_note">ارفع ملفات .hap أو .hsp أو .app من متصفح على نفس شبكة Wi-Fi أو نقطة الاتصال</string>

@@ -712,6 +712,7 @@
     <string name="no_permissions_requested">特別な権限は要求されていません</string>
     <string name="grant_acl_permissions">宣言されたACL権限を付与</string>
     <string name="grant_acl_permissions_note">オフにすると、Droidmonyで署名するとき通常権限のみ付与します。</string>
+    <string name="signed_by_droidmony_it_is_another">Droidmonyが署名したHAPは、HarmonyOSでは別のアプリとして扱われます。元の署名のままインストール済みのアプリは更新できません。</string>
     <string name="too_many_entries_in_app">.appアーカイブ内のパッケージが多すぎます</string>
     <string name="send_from_browser">パソコンから送る（LAN）</string>
     <string name="send_from_browser_note">同じWi-Fiまたはテザリング上のブラウザから .hap / .hsp / .app をアップロード</string>

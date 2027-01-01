@@ -787,6 +787,7 @@
     <string name="no_permissions_requested">No special permissions requested</string>
     <string name="grant_acl_permissions">Grant declared ACL permissions</string>
     <string name="grant_acl_permissions_note">Turn off to grant normal permissions only when Droidmony signs this package.</string>
+    <string name="signed_by_droidmony_it_is_another">HarmonyOS takes a package signed by Droidmony for another app. It cannot update an installed app that has its original signature.</string>
     <string name="too_many_entries_in_app">Too many packages inside the .app archive</string>
     <!-- %1$s: comma-separated filenames of skipped modules -->
     <string name="skipped_modules_for_other_devices">Skipped modules for other devices: %1$s</string>

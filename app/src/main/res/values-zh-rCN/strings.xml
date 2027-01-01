@@ -717,6 +717,7 @@
     <string name="no_permissions_requested">未请求额外权限</string>
     <string name="grant_acl_permissions">授予包内声明的 ACL 权限</string>
     <string name="grant_acl_permissions_note">关闭后，本机签名时仅授予普通权限。</string>
+    <string name="signed_by_droidmony_it_is_another">HarmonyOS会把由Droidmony签名的HAP视为另一个应用，因此无法更新已安装的原签名应用。</string>
     <string name="too_many_entries_in_app">.app 包内模块过多</string>
     <string name="skipped_modules_for_other_devices">已跳过其他设备的模块：%1$s</string>
     <string name="no_module_runs_on_this_device">这些包中没有适用于此设备（%1$s）的模块。</string>
