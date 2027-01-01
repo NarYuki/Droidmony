@@ -53,13 +53,14 @@ class Live(private val c: Context) {
     fun set(id: String, k: String, v: String) { val s = Store.change(c, id, k, v); devices = devices.map { if (it.id == id) Device(id, s) else it }; if (k == Settings.CAMERA || k == Settings.LOOK || k == Settings.STRENGTH) if (running.containsKey(id)) Store.colours(c, s) }
 
     private fun main(id: String) = Intent(c, Main::class.java).putExtra("device", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    fun start(id: String, menu: Boolean = false) { if (!on(id)) pending[id] = Stage.PREPARE to System.currentTimeMillis(); past.remove(id); last = id; Store.app(c, Settings.LAST, id); c.startActivity(main(id).apply { if (menu) putExtra("menu", true) }) }
+    private fun launch(id: String, intent: Intent) = External.start(c, intent, device(id)?.conf ?: Store.conf(c, id))
+    fun start(id: String, menu: Boolean = false) { if (!on(id)) pending[id] = Stage.PREPARE to System.currentTimeMillis(); past.remove(id); last = id; Store.app(c, Settings.LAST, id); launch(id, main(id).apply { if (menu) putExtra("menu", true) }) }
     /** A key of the machine itself: power 116, louder 115, quieter 114, back 158. */
-    fun key(id: String, code: Int) = c.startActivity(main(id).putExtra("key", code).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    fun key(id: String, code: Int) = launch(id, main(id).putExtra("key", code).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
     /** Droidmony's keyboard over HarmonyOS: there, or away again. */
-    fun keys(id: String) = c.startActivity(main(id).putExtra("keys", true).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    fun keys(id: String) = launch(id, main(id).putExtra("keys", true).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
     fun page(route: String) = c.startActivity(Intent(c, Home::class.java).putExtra("route", route).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    fun show(id: String) = c.startActivity(main(id))
+    fun show(id: String) = launch(id, main(id))
     fun stop(id: String) { pending[id] = Stage.STOPPING to System.currentTimeMillis(); sessions.remove(id)?.close(); c.startActivity(main(id).putExtra("stop", true).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
     /** One HarmonyOS at a time: the other one is switched off in order first. */
     suspend fun instead(id: String, menu: Boolean) { val o = other(id); if (o != null) { stop(o.id); withTimeoutOrNull(20000) { while (withContext(Dispatchers.IO) { Store.running().containsKey(o.id) }) delay(300) }; delay(700) }; start(id, menu) }

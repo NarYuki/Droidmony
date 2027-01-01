@@ -23,6 +23,7 @@ Droidmony 可以在 Android 手机上启动 HUAWEI 原版的 HarmonyOS 7。程�
 ## 功能
 
 - **多个容器。** 手机版和桌面版 HarmonyOS 可以并存，应用和数据各自独立。
+- **外接显示器（实验性）。** MateBook Pro 容器可在外接屏幕上显示桌面，手机继续使用 Android，也可以当触控板和键盘。[设置和使用方法](docs/external-display.zh.md)
 - **GPU 渲染。** 画面、玻璃效果和 WebGL 都由手机的 GPU 绘制，并支持 120 Hz 屏幕。
 - **声音、相机、传感器与定位。** HarmonyOS 可以使用 Android 的扬声器、麦克风、相机、手电筒、振动、运动传感器和定位。
 - **与 Android 同步。** 网络、SIM 卡状态、电量、屏幕亮度、时间和时区会随 Android 变化。

@@ -34,6 +34,7 @@
     </activity>
     <!-- HarmonyOS' screen: a window of its own beside Droidmony's pages -->
     <activity android:name=".Main" android:label="HarmonyOS" android:taskAffinity="moe.n4tsu.ash.screen" android:exported="false" android:launchMode="singleTask" android:supportsPictureInPicture="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"/>
+    <activity android:name=".DeskPad" android:label="@string/external_pad" android:taskAffinity="${applicationId}.pad" android:exported="false" android:launchMode="singleTask" android:excludeFromRecents="true" android:screenOrientation="fullSensor" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"/>
     <!-- the menu that three fingers bring over HarmonyOS' screen; one of Droidmony's pages, so it lives with them -->
     <activity android:name=".Menu" android:process=":home" android:exported="false" android:taskAffinity="moe.n4tsu.ash.screen" android:excludeFromRecents="true" android:theme="@style/Over" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|layoutDirection|locale|fontScale"/>
     <!-- HarmonyOS goes on while another app is in front -->

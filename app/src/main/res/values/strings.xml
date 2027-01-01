@@ -820,4 +820,24 @@
     <string name="sync_hotspot_config">Sync hotspot settings both ways</string>
     <string name="sync_hotspot_config_note">Changing the name, password or band here also changes the Android hotspot. A restart disconnects clients. Android takes priority on startup and if both sides change. HarmonyOS can show and keep the password even after sync is off.</string>
     <string name="sync_hotspot_note">Allow this container to control the Android hotspot and see connected devices’ names, IP addresses and MAC addresses when available. Android keeps its hotspot settings. Turning it off disconnects clients.</string>
+    <string name="external_title">External display</string>
+    <string name="external_unavailable">This device cannot open apps on another display</string>
+    <string name="external_waiting">No available display</string>
+    <string name="external_multiple">Connect just one display to switch automatically</string>
+    <string name="external_desktop">Use Android</string>
+    <string name="external_pad">Touchpad</string>
+    <string name="external_open_pad">Open phone touchpad</string>
+    <string name="external_note">When enabled, the desktop opens on the only available external display, including wireless displays. On the phone, use Android or control the desktop. Disconnect to return the desktop to the phone. Restart HarmonyOS to match a new screen size.</string>
+    <string name="external_height">Desktop resolution limit at startup</string>
+    <!-- %1$s: display name, %2$s and %3$s: size of the desktop in pixels -->
+    <string name="external_size" translatable="false">%1$s\n%2$s×%3$s</string>
+    <string name="external_lines" translatable="false">%1$sp</string>
+    <string name="external_failed">Android could not switch displays</string>
+    <string name="external_inactive">Open HarmonyOS on an external display first</string>
+    <string name="external_help">Tap to click, hold to drag\nUse two fingers to scroll or tap for right-click</string>
+    <string name="external_left">Left click</string>
+    <string name="external_right">Right click</string>
+    <string name="pad_rotate">Rotate</string>
+    <string name="pad_landscape">Landscape</string>
+    <string name="pad_portrait">Portrait</string>
 </resources>

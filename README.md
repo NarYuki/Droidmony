@@ -23,6 +23,7 @@ Droidmony starts HUAWEI's own HarmonyOS 7 on your Android phone. Its programs ru
 ## What it can do
 
 - **Several containers.** Keep the phone's and the desktop's HarmonyOS side by side, each with its own apps and data.
+- **External display (experimental).** Use the MateBook Pro desktop on a monitor and keep Android on the phone, or use the phone as a touchpad and keyboard. [Setup](docs/external-display.md)
 - **GPU graphics.** The interface, its glass effects and WebGL are drawn by the phone's GPU, on 120 Hz screens too.
 - **Sound, cameras, sensors and location.** HarmonyOS uses the phone's speaker, microphone, cameras, flashlight, vibration, motion sensors and GNSS location.
 - **In step with your phone.** Network, SIM status, battery, screen brightness, clock and time zone follow Android.

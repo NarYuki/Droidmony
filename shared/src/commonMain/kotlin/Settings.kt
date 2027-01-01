@@ -26,6 +26,9 @@ class Settings(text: String = "") {
     val pc get() = get(KIND) == "pc"
     /** So does a tablet's, without the windows. Neither has a place for a SIM card. */
     val lies get() = pc || get(KIND) == "tablet"
+    /** An explicit opt-in, only for the desktop firmware. */
+    val trackpad get() = pc && get(EXTERNAL) == "pad"
+    val external get() = trackpad || (pc && get(EXTERNAL) == "desktop")
     /** Whether Droidmony keeps HarmonyOS running in the background. */
     val bgRun get() = on(BG_RUN)
     /** Whether Droidmony keeps playing sound (and recording) in the background; requires background running. */
@@ -36,6 +39,9 @@ class Settings(text: String = "") {
         const val NAME = "name"
         /** "phone", "tablet" or "pc" */
         const val KIND = "kind"
+        /** "off", "desktop" (leave Android on the phone) or "pad" (a touchpad on the phone). */
+        const val EXTERNAL = "pc.external"
+        const val EXTERNAL_HEIGHT = "pc.external.height"
         /** The folder whose system files this device uses; empty: its own. */
         const val BASE = "base"
         const val AWAKE = "screen.awake"; const val CAMERA = "camera.on"; const val MIC = "mic.on"; const val LOOK = "camera.look"; const val STRENGTH = "camera.strength"
@@ -81,6 +87,7 @@ class Settings(text: String = "") {
         const val BG_AUDIO = "background.audio"
 
         val DEFAULTS = mapOf(
+            EXTERNAL to "off", EXTERNAL_HEIGHT to "auto",
             UNITS to "normal",
             KIND to "phone", AWAKE to "1", CAMERA to "1", MIC to "1", LOOK to "natural", STRENGTH to "100", SIZE to "auto", FULL to "1", VOLUME to "1",
             OVERLAY to "0", PIP to "0", GLASS to "0", CUTOUT to "auto", HDR to "0", WEB to "auto", NOTES to "1", JOURNAL to "0", KEEP_SIG to "0", NET to "auto", AUTOSTART to "0", MENU to "swipe", CHECK to "1", KEEP_ZIP to "0", BG_RUN to "1", BG_AUDIO to "1",

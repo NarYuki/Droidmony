@@ -18,13 +18,24 @@ class Running : Service() {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT; fun main(k: Int, x: Intent.() -> Unit) = PendingIntent.getActivity(this, k, Intent(this, Main::class.java).putExtra("device", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply(x), flags)
         fun button(t: String, p: PendingIntent) = Notification.Action.Builder(null, t, p).build()
         val menu = PendingIntent.getActivity(this, 13, Intent(this, Menu::class.java).putExtra("device", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+        val pad = PendingIntent.getActivity(this, 14, External.padIntent(this, id), flags,
+            External.options(android.view.Display.DEFAULT_DISPLAY))
         base = { s, load -> val at = if (load != null && s in Stage.INIT..Stage.PICTURE) load.part else s.part; val b = Notification.Builder(this, "running").setSmallIcon(moe.n4tsu.ash.ui.outline(d?.kind ?: "phone")).setContentTitle(d?.name ?: "HarmonyOS").setContentText(if (s.busy) "${(at * 100).toInt()}%  ${say(s.text)}" else say(s.text)).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_SERVICE).setContentIntent(main(11) { })
-            if (s == Stage.READY) b.setWhen(since).setShowWhen(true).setUsesChronometer(true) else b.setShowWhen(false); if (s.busy) b.setProgress(1000, (at * 1000).toInt(), false); if (s == Stage.READY || s == Stage.PICTURE) b.addAction(button(say(R.string.menu), menu)); if (s != Stage.STOPPING) b.addAction(button(say(R.string.switch_off), main(12) { putExtra("stop", true) }))
+            if (s == Stage.READY) b.setWhen(since).setShowWhen(true).setUsesChronometer(true) else b.setShowWhen(false); if (s.busy) b.setProgress(1000, (at * 1000).toInt(), false); if (s == Stage.READY || s == Stage.PICTURE) b.addAction(button(say(R.string.menu), menu))
+            if (s == Stage.READY && external)
+                b.addAction(button(say(R.string.external_pad), pad))
+            if (s != Stage.STOPPING) b.addAction(button(say(R.string.switch_off), main(12) { putExtra("stop", true) }))
             if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE); b.build() }
         val n = base!!(stage, load); if (Build.VERSION.SDK_INT >= 34) startForeground(3, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(3, n); return START_NOT_STICKY
     }
     override fun onDestroy() { base = null; super.onDestroy() }
     companion object {
+        private var external = false
+        fun external(c: Context, on: Boolean) {
+            if (external == on) return
+            external = on
+            if (stage == Stage.READY) base?.let { c.getSystemService(NotificationManager::class.java).notify(3, it(stage, null)) }
+        }
         const val ACTION_APP = "moe.n4tsu.ash.APP_STATE"
         private var base: ((Stage, droidmony.Load?) -> Notification)? = null; private var stage = Stage.PREPARE; private var load: droidmony.Load? = null; private val since = System.currentTimeMillis()
         @JvmStatic fun begin(c: Context, id: String) { try { c.startForegroundService(Intent(c, Running::class.java).putExtra("device", id)) } catch (e: Exception) { android.util.Log.w("msh", "running", e) } }

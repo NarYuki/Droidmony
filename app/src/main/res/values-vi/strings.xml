@@ -782,4 +782,21 @@
     <string name="preload_which_note">Ứng dụng của các hãng khác có sẵn trên thiết bị HUAWEI. Bạn có thể tiếp tục mà không chọn ứng dụng nào.</string>
     <string name="preload_first">Sau khi HarmonyOS khởi động xong lần đầu, Droidmony tải các ứng dụng đã chọn từ máy chủ của HUAWEI rồi cài đặt. Khi dùng dữ liệu di động, Droidmony chờ đến khi có Wi-Fi.</string>
     <string name="preload_waiting">Còn %1$s ứng dụng đã chọn chưa được cài. Chúng sẽ được cài khi HarmonyOS đang chạy và điện thoại có Wi-Fi.</string>
+    <string name="external_title">Màn hình ngoài</string>
+    <string name="external_unavailable">Thiết bị không thể mở ứng dụng trên màn hình khác</string>
+    <string name="external_waiting">Chưa có màn hình phù hợp</string>
+    <string name="external_multiple">Chỉ kết nối một màn hình để tự động chuyển</string>
+    <string name="external_desktop">Dùng Android</string>
+    <string name="external_pad">Bàn di chuột</string>
+    <string name="external_open_pad">Mở bàn di chuột trên điện thoại</string>
+    <string name="external_note">Khi bật, nếu chỉ có một màn hình ngoài khả dụng, kể cả màn hình không dây, máy tính sẽ hiển thị ở đó. Điện thoại có thể chạy Android hoặc làm bàn di chuột. Ngắt kết nối để trở về điện thoại. Khởi động lại HarmonyOS để điều chỉnh độ phân giải.</string>
+    <string name="external_height">Giới hạn độ phân giải khi khởi động</string>
+    <string name="external_failed">Android không chuyển được màn hình</string>
+    <string name="external_inactive">Hãy mở HarmonyOS trên màn hình ngoài trước</string>
+    <string name="external_help">Chạm để nhấp, giữ để kéo\nDùng hai ngón tay để cuộn hoặc chạm để nhấp phải</string>
+    <string name="external_left">Nhấp trái</string>
+    <string name="external_right">Nhấp phải</string>
+    <string name="pad_rotate">Xoay</string>
+    <string name="pad_landscape">Ngang</string>
+    <string name="pad_portrait">Dọc</string>
 </resources>

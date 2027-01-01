@@ -748,4 +748,21 @@
     <string name="sync_hotspot_config">双向同步热点配置</string>
     <string name="sync_hotspot_config_note">在鸿蒙中修改名称、密码或频段也会更改 Android 热点。热点重启会断开已连接的设备。启动时或两边同时修改时以 Android 为准。鸿蒙可显示并保存密码，关闭同步后仍会保留。</string>
     <string name="sync_hotspot_note">允许此容器开关 Android 的真实热点，并在可用时查看已连接设备的名称、IP 地址和 MAC 地址。热点配置沿用 Android 设置。关闭热点将断开已连接的设备。</string>
+    <string name="external_title">外接显示器</string>
+    <string name="external_unavailable">此设备不支持在外接屏幕上打开应用</string>
+    <string name="external_waiting">未检测到可用外接屏</string>
+    <string name="external_multiple">仅连接一块外接屏时自动切换</string>
+    <string name="external_desktop">使用安卓</string>
+    <string name="external_pad">触控板</string>
+    <string name="external_open_pad">打开手机触控板</string>
+    <string name="external_note">开启后，鸿蒙桌面自动显示在唯一可用的外接屏上，包括无线投屏。手机可继续使用安卓或充当触控板。断开后桌面回到手机，重启鸿蒙可适配新屏幕的分辨率。</string>
+    <string name="external_height">启动时的桌面分辨率上限</string>
+    <string name="external_failed">安卓未能切换显示器</string>
+    <string name="external_inactive">请先在外接显示器上打开鸿蒙桌面</string>
+    <string name="external_help">轻点单击，长按拖动\n双指滑动滚屏，双指轻点右击</string>
+    <string name="external_left">左键</string>
+    <string name="external_right">右键</string>
+    <string name="pad_rotate">旋转</string>
+    <string name="pad_landscape">横屏</string>
+    <string name="pad_portrait">竖屏</string>
 </resources>

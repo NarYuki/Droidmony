@@ -749,4 +749,21 @@
     <string name="sync_hotspot_config">雙向同步熱點設定</string>
     <string name="sync_hotspot_config_note">在鴻蒙中修改名稱、密碼或頻段也會變更 Android 熱點。熱點重新啟動會中斷已連線裝置的連線。啟動時或兩邊同時修改時以 Android 為準。鴻蒙可顯示並儲存密碼，關閉同步後仍會保留。</string>
     <string name="sync_hotspot_note">允許此容器開關 Android 的實際熱點，並在可用時查看已連線裝置的名稱、IP 位址和 MAC 位址。熱點設定沿用 Android 設定。關閉熱點將中斷已連線的裝置。</string>
+    <string name="external_title">外接顯示器</string>
+    <string name="external_unavailable">此裝置不支援在外接螢幕上開啟應用程式</string>
+    <string name="external_waiting">未偵測到可用的外接螢幕</string>
+    <string name="external_multiple">僅連接一個外接螢幕時自動切換</string>
+    <string name="external_desktop">使用 Android</string>
+    <string name="external_pad">觸控板</string>
+    <string name="external_open_pad">開啟手機觸控板</string>
+    <string name="external_note">開啟後，鴻蒙桌面自動顯示在唯一可用的外接螢幕上，包含無線投影。手機可繼續使用 Android 或當作觸控板。中斷連線後桌面回到手機，重新啟動鴻蒙可配合新螢幕的解析度。</string>
+    <string name="external_height">啟動時的桌面解析度上限</string>
+    <string name="external_failed">Android 無法切換顯示器</string>
+    <string name="external_inactive">請先在外接顯示器開啟鴻蒙桌面</string>
+    <string name="external_help">輕點一下，長按拖曳\n雙指滑動捲動，雙指輕點按右鍵</string>
+    <string name="external_left">左鍵</string>
+    <string name="external_right">右鍵</string>
+    <string name="pad_rotate">旋轉</string>
+    <string name="pad_landscape">橫向</string>
+    <string name="pad_portrait">直向</string>
 </resources>

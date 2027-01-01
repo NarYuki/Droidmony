@@ -44,11 +44,13 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   boolean pc /* or a tablet */, pad /* a tablet */; int width, height; final java.util.concurrent.CountDownLatch sized = new java.util.concurrent.CountDownLatch(1); // the computer's HarmonyOS: lies on its side, and the size of its screen is known once the window has turned
   String id; volatile droidmony.Settings conf; long confAt; // which device this is, and what the user chose for it in Droidmony's pages
   Monitor monitor; Overlay overlay;
+  final External.Route route = new External.Route(this);
+  DeskPad controller;
   final Object napLock = new Object(); boolean nudged; volatile long wakeUntil;
   void nudge() { synchronized (napLock) { nudged = true; napLock.notifyAll(); } }
   protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getBooleanExtra("menu", false)) { menu = true; nudge(); } int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
   /** Settings that count at once: the overlay, the volume keys, what HarmonyOS is told about the network, the time zone. */
-  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); h.post(() -> { plate(); pip(); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
+  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); h.post(() -> { plate(); pip(); route.changed(); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
   /** How the menu is opened is the same for all containers: looked up whenever this window comes to the front. The button is there as long as HarmonyOS has a picture. */
   volatile String way = "swipe"; Knob knob; void way() { way = Store.INSTANCE.app(this).get("menu"); knob(); }
   void knob() { h.post(() -> { if (knob != null) knob.setVisibility(!inPip && !way.equals("swipe") && frames() > 0 && (rec == null || !rec.official) ? View.VISIBLE : View.GONE); }); }
@@ -59,7 +61,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void fix(boolean on) { if (on == fixed || view == null) return; fixed = on; if (!on) view.getHolder().setSizeFromLayout(); else if (view.getWidth() > 0 && view.getHeight() > 0) view.getHolder().setFixedSize(view.getWidth(), view.getHeight()); }
   void pip() {
     if (inPip || isFinishing() || isDestroyed() || !getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return;
-    boolean want = Store.INSTANCE.app(this).on(droidmony.Settings.PIP) && frames() > 0 && (rec == null || !rec.official) && !refused;
+    boolean want = getDisplay().getDisplayId() == Display.DEFAULT_DISPLAY && Store.INSTANCE.app(this).on(droidmony.Settings.PIP) && frames() > 0 && (rec == null || !rec.official) && !refused;
     int w = panelW, hh = panelH;
     if (panel != null && panel.getRotation() % 2 != 0) { w = panelH; hh = panelW; }
     if (w <= 0 || hh <= 0) { w = view != null ? view.getWidth() : 0; hh = view != null ? view.getHeight() : 0; }
@@ -95,7 +97,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       knob();
       WindowInsetsController ic = getWindow().getInsetsController();
       if (ic != null) { ic.hide(WindowInsets.Type.systemBars()); ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
-      pip(); if (view != null) view.requestLayout();
+      pip(); route.changed(); if (view != null) view.requestLayout();
     }
   }
   /** Switches HarmonyOS off as its own power menu does, so that nothing is lost; after ten seconds without it. */
@@ -141,7 +143,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     gpsInit();
     wifiStart(); Notices.follow(this, id, root, conf.on("notes"), true);
     go(); }
-  final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
+  final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); route.changed(); }
   /** The last picture, small, for the list of containers: made when HarmonyOS' screen is left, goes to sleep or is switched off, never in between. */
   SurfaceView view; protected void onResume() { super.onResume(); pip(); }
   protected void onPause() { super.onPause(); Flip.stop(); keep(false); }
@@ -233,9 +235,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static boolean hinge(int op, int type) { if (op == 5) { magnet = angles = false; return false; } if (type != 17 && type != 267) return false; if (op == 2 || op == 3) { if (type == 17) magnet = op == 2; else angles = op == 2; if (op == 2) hinge(); } return true; }
   // A half turn does not resize the surface.
   final DisplayManager.DisplayListener displays = new DisplayManager.DisplayListener() {
-    public void onDisplayAdded(int id) { }
-    public void onDisplayRemoved(int id) { }
+    public void onDisplayAdded(int id) { route.changed(); }
+    public void onDisplayRemoved(int id) { route.changed(); }
     public void onDisplayChanged(int id) {
+      if (id != Display.DEFAULT_DISPLAY && conf.getExternal()) route.changed();
       if (getDisplay().getDisplayId() != id || panel == null) return;
       lie(); if ((!pc || pad) && panel.getRotation() != rotation()) view.postOnAnimation(() -> view.post(() -> again(view))); // Give surfaceChanged first chance to supply the new size.
     }
@@ -311,9 +314,11 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   }
   @Override protected void onPostResume() {
     super.onPostResume();
+    route.changed();
     if (net != null) net.hotspotForeground();
   }
   protected void onStop() {
+    route.stop();
     getContentResolver().unregisterContentObserver(sky);
     if (orientation != null) orientation.disable(); shaking(false);
     getSystemService(DisplayManager.class).unregisterDisplayListener(displays);
@@ -323,11 +328,16 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(which(), null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(which(), s, upW(), upH(), 30, dots, panelW, panelH, mount()); whose = 2; return true; } }
   public void surfaceCreated(SurfaceHolder h) { }
   public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
-    if (w <= 0 || h <= 0 || pc && w < h && (!pad || panelW == 0)) return;
+    boolean external = conf.getPc() && getDisplay().getDisplayId() != Display.DEFAULT_DISPLAY;
+    if (w <= 0 || h <= 0 || pc && w < h && (!pad || panelW == 0) && !external) return;
     follows(); int r = rotation();
     lie(); if ((!pc || pad) && (pose < 0 || panel != null && panel.getRotation() != r)) posture(pose());
     synchronized (turnOf) {
-      if (pc && panelW == 0) { panelW = w; panelH = h; }
+      if (pc && (panelW == 0 || external)) {
+        kotlin.Pair<Integer, Integer> size = External.INSTANCE.panel(this, w, h, external);
+        if (panelW == 0) { panelW = size.getFirst(); panelH = size.getSecond(); }
+        android.util.Log.i("msh", "desktop " + panelW + "x" + panelH + " -> display " + getDisplay().getDisplayId() + " " + w + "x" + h);
+      }
       width = w; height = h; if (pad) side = r; panel = new Panel(panelW, panelH, w, h, r); mknown = false;
       android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
       dots = pc ? Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi) : dm.densityDpi; whose = 1;
@@ -335,6 +345,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     }
     sized.countDown();
     this.h.post(this::pip);
+    if (conf.getPc()) route.changed();
   }
   public void surfaceDestroyed(SurfaceHolder h) { synchronized (turnOf) { if (whose == 1) { surface(which(), null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } } }
   volatile boolean refused; // the container could not be started and says why: back leaves
@@ -383,7 +394,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     } catch (Exception x) { android.util.Log.i("msh", "input device " + n + ": " + x); return null; } if (d != null) ready = SystemClock.uptimeMillis() + 1200; if (kb) { board = d; held.clear(); } else { mouse = d; mknown = false; buttons = 0; } return d; }
   /** Droidmony's keyboard on the screen: for HarmonyOS it is the same one as a keyboard by cable. 0: it was closed. */
   Keys soft; void typed(int c, boolean on) { if (c == 0) { devices(); return; } FileDescriptor b = have(true, true); if (on ? held.add(c) : held.remove(c)) send(b, 1, c, on ? 1 : 0); }
-  void devices() { boolean k = soft != null && soft.getShown(), m = false; for (int i : InputDevice.getDeviceIds()) { InputDevice d = InputDevice.getDevice(i); if (d == null || d.isVirtual() || !d.isExternal()) continue; k |= d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC; m |= d.supportsSource(InputDevice.SOURCE_MOUSE); } have(true, k); have(false, m); }
+  void devices() { boolean k = soft != null && soft.getShown() || controller != null && controller.getTyping(), m = controller != null; for (int i : InputDevice.getDeviceIds()) { InputDevice d = InputDevice.getDevice(i); if (d == null || d.isVirtual() || !d.isExternal()) continue; k |= d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC; m |= d.supportsSource(InputDevice.SOURCE_MOUSE); } have(true, k); have(false, m); }
   void send(FileDescriptor d, int... e) { if (d == null) return; long now = SystemClock.uptimeMillis(); if (now < ready) h.postAtTime(() -> { if (d == board || d == mouse) tell(d, e); }, ready); else tell(d, e); }
   static void tell(FileDescriptor d, int... e) { java.nio.ByteBuffer o = java.nio.ByteBuffer.allocate(24 * (e.length / 3 + 1)).order(java.nio.ByteOrder.LITTLE_ENDIAN); long t = System.nanoTime(); for (int i = 0; i < e.length; i += 3) ev(o, t, e[i], e[i + 1], e[i + 2]); ev(o, t, 0, 0, 0); try { Os.write(d, o.array(), 0, o.position()); } catch (Exception x) { } }
   /** Android's names of the keys -> the kernel's, for keyboards that are a program and have no numbers of their own. From KEYCODE_0 on; 0: none. */
@@ -394,6 +405,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (c == 0) return super.dispatchKeyEvent(e); boolean on = a == KeyEvent.ACTION_DOWN; FileDescriptor b = have(true, true); /* first: a new one forgets what was held */ if (on ? held.add(c) : held.remove(c)) send(b, 1, c, on ? 1 : 0); return true; }
   void release() { for (int c : held) if (c >= 113 && c <= 115) tell(keys, 1, c, 0); else send(board, 1, c, 0); held.clear(); for (int i = 0; i < 5; i++) if ((buttons >> i & 1) != 0) send(mouse, 1, 0x110 + i, 0); buttons = 0; }
   public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (!f) { if (soft != null) soft.letGo(); release(); } else mknown = false; }
+  // The phone sends relative steps. The next absolute Android mouse event must re-establish its origin.
+  void padMove(int dx, int dy) { mknown = false; send(have(false, true), 2, 0, dx, 2, 1, dy); }
+  void padScroll(int steps) { send(have(false, true), 2, 8, steps, 2, 11, steps * 120); }
+  void padButton(int index, boolean pressed) { send(have(false, true), 1, 0x110 + index, pressed ? 1 : 0); }
   /** The mouse as steps from where it was; HarmonyOS takes them one to one (overlay/multimodalinput). At first it is pushed into the corner, so that both know where it is. */
   boolean mouse(MotionEvent e) { if (panel == null) return false; FileDescriptor d = have(false, true); int a = e.getActionMasked(); int x = panel.column(e.getX()), y = panel.row(e.getY()); if (!mknown) { send(d, 2, 0, -30000, 2, 1, -30000); mx = my = 0; mknown = true; } if (x != mx || y != my) { send(d, 2, 0, droidmony.Mouse.INSTANCE.step(mx, x, panel.getLastColumn()), 2, 1, droidmony.Mouse.INSTANCE.step(my, y, panel.getLastRow())); mx = x; my = y; }
     if (a == MotionEvent.ACTION_SCROLL) { float dy = e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120 + wheel, dx = e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120 + wide; int v = (int) dy, w = (int) dx; wheel = dy - v; wide = dx - w; if (v != 0) send(d, 2, 8, v / 120, 2, 11, v); if (w != 0) send(d, 2, 6, w / 120, 2, 12, w); return true; }
@@ -459,7 +474,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     }
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);
     boolean folds = droidmony.Identity.INSTANCE.folds(Store.firmware(base, conf));
-    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); int dpi = pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Panel.Companion.phoneDpi(w, folds ? "normal" : conf.get(droidmony.Settings.UNITS));
+    String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); int dpi = pc ? Panel.Companion.pcDpi(Math.min(panelW, panelH), ppi, conf.get("pc.size")) : Panel.Companion.phoneDpi(w, folds ? "normal" : conf.get(droidmony.Settings.UNITS));
     s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + dpi + "</dpi>"); if (pad) s = s.replaceFirst("<pcModeDpi>\\d+</pcModeDpi>", "<pcModeDpi>" + dpi + "</pcModeDpi>"); // a tablet with a desktop mode has a density of its own for it
     if (fold != null) { String hole = cutout == null ? "" : cutout.path(); s = fold.display(s, big ? hole : "", big ? "" : hole); }
     else { if (folds) s = s.replaceFirst("<defaultDeviceRotationOffset>\\d+<", "<defaultDeviceRotationOffset>0<"); // it is that of the inner screen, which is not used here

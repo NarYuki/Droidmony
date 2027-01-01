@@ -737,4 +737,21 @@
     <string name="droidmony_in_harmonyos_there">インストール済み。タップで開きます</string>
     <string name="this_name_is_reserved">%1$sはDroidmony自身のアプリの名前です</string>
     <string name="there_is_already_one">同じ名前のものがすでにあります</string>
+    <string name="external_title">外部ディスプレイ</string>
+    <string name="external_unavailable">この端末では外部画面にアプリを開けません</string>
+    <string name="external_waiting">使用できる画面がありません</string>
+    <string name="external_multiple">外部画面を1台だけ接続してください</string>
+    <string name="external_desktop">Android を使う</string>
+    <string name="external_pad">タッチパッド</string>
+    <string name="external_open_pad">スマホのタッチパッドを開く</string>
+    <string name="external_note">有効にすると、ワイヤレスを含む外部画面が1台のとき、そこにデスクトップを表示します。スマホでは Android を使うか、タッチパッドで操作できます。接続を切るとデスクトップはスマホに戻ります。解像度の変更は HarmonyOS の再起動後に反映されます。</string>
+    <string name="external_height">起動時のデスクトップ解像度の上限</string>
+    <string name="external_failed">画面を切り替えられませんでした</string>
+    <string name="external_inactive">先に外部画面で HarmonyOS を開いてください</string>
+    <string name="external_help">タップでクリック、長押しでドラッグ\n2本指でスクロール、2本指タップで右クリック</string>
+    <string name="external_left">左クリック</string>
+    <string name="external_right">右クリック</string>
+    <string name="pad_rotate">回転</string>
+    <string name="pad_landscape">横向き</string>
+    <string name="pad_portrait">縦向き</string>
 </resources>
