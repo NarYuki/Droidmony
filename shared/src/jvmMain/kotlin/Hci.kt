@@ -27,6 +27,16 @@ interface Radio {
     /** 0: off, 1: notifications, 2: indications. written() when it is done. */
     fun listen(address: String, at: Gatt.Place, how: Int)
     fun pair(address: String, classic: Boolean)
+    /** Headphones or a loudspeaker. */
+    fun sounds(address: String): Boolean
+    /** Android's sound goes to it. */
+    fun plays(address: String): Boolean
+    /** plays() as soon as Android has connected it, or when it takes too long. */
+    fun await(address: String)
+    /** HarmonyOS' volume for headphones, up to 127. */
+    fun loud(volume: Int)
+    /** HarmonyOS can be called now: plays() for all that Android's sound goes to. */
+    fun ready()
 }
 
 /** Little-endian bytes, as Bluetooth writes them. */
@@ -45,12 +55,13 @@ internal fun ByteArray.u16(at: Int) = u8(at) or (u8(at + 1) shl 8)
 /**
  * A Bluetooth chip that does not exist: HarmonyOS talks HCI with it as with a real one (Bluetooth Core Specification, volume 4 part E), and the phone's own Bluetooth does the work.
  * Android gives an app no packets, only functions. So a connection ends here: the device's services are offered to HarmonyOS again (Gatt), and pairing with HarmonyOS happens when Android has paired with the device (Pairing).
- * Classic devices can be found and paired (Classic); Android uses them, and their sound reaches HarmonyOS through the phone.
+ * Classic devices can be found and paired (Classic); Android uses them, and HarmonyOS' sound reaches them through the phone.
  */
 class Hci(private val radio: Radio, private val name: String, private val own: String, private val log: (String) -> Unit = {}, private val out: (ByteArray) -> Unit) {
     private class Link(val handle: Int, val address: String, val type: Int, val gatt: Gatt) { val pairing = Pairing(); var rest = ByteArray(0); var encrypted = false }
     private val links = HashMap<String, Link>()
     private val lines = HashMap<String, Classic>()
+    private val called = HashSet<String>()
     private val seen = HashMap<String, Int>()
     private val types = HashMap<String, Int>()
     private val rssi = HashMap<String, Int>()
@@ -60,7 +71,7 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
     private val unknown = HashSet<Int>()
     private var handles = 0
     private var leMask = 0L; private var inquiry = false; private var inquiryMode = 0; private var scanning = false; private var once = false; private var active = false; private var share = 100; private var listed = false
-    private var localName = ByteArray(248); private var classOf = bytes(0x0c, 0x02, 0x5a); private var hostLe = 0; private var hostPairing = 0
+    private var localName = ByteArray(248); private var classOf = bytes(0x0c, 0x02, 0x5a); private var hostLe = 0; private var hostPairing = 0; private var open = false
     private var ownRandom = ByteArray(6); private var ownType = 0
     private var advert = ByteArray(0); private var answer = ByteArray(0); private var advertising = false
 
@@ -76,7 +87,7 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
             else -> { log("no HCI packet: $type"); return } } } } catch (_: EOFException) { } finally { end() } }
     private fun exact(i: InputStream, n: Int): ByteArray { val b = ByteArray(n); var p = 0; while (p < n) { val k = i.read(b, p, n - p); if (k < 0) throw EOFException(); p += k }; return b }
 
-    @Synchronized private fun end() { if (scanning) radio.scan(0); if (inquiry) radio.search(false); if (advertising) radio.advertise(null, answer); (links.keys + waiting).forEach { radio.disconnect(it) }; links.clear(); lines.clear(); waiting.clear(); accept.clear(); seen.clear(); scanning = false; inquiry = false; advertising = false }
+    @Synchronized private fun end() { if (scanning) radio.scan(0); if (inquiry) radio.search(false); if (advertising) radio.advertise(null, answer); (links.keys + waiting).forEach { radio.disconnect(it) }; links.clear(); lines.clear(); called.clear(); waiting.clear(); accept.clear(); seen.clear(); scanning = false; inquiry = false; advertising = false; open = false }
 
     // ---- to HarmonyOS ----
     private fun event(code: Int, b: ByteArray) = out(Bytes().of(4, code, b.size).raw(b).done())
@@ -94,7 +105,9 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
         0x0401 -> { status(op); inquiry = true; radio.search(true) }
         0x0402 -> { if (inquiry) { inquiry = false; radio.search(false) }; complete(op, OK) }
         0x0419 -> { status(op); val n = radio.name(text(b, 0)); val t = ByteArray(248); n?.toByteArray()?.let { it.copyInto(t, 0, 0, minOf(it.size, 247)) }; event(0x07, Bytes().u8(if (n == null) NO_ANSWER else 0).raw(b.copyOf(6)).raw(t).done()) }
-        0x0405 -> { status(op); val a = text(b, 0); val h = number(); lines[a] = Classic(h, a, radio, ::event) { c, d -> send(h, c, d) }; event(0x03, Bytes().u8(0).u16(h).raw(b.copyOf(6)).of(1, 0).done()) }
+        0x0405 -> { status(op); val a = text(b, 0); val h = line(a).handle; event(0x03, Bytes().u8(0).u16(h).raw(b.copyOf(6)).of(1, 0).done()) }
+        0x0409, 0x040a -> { val l = lines[text(b, 0)]; if (l == null) status(op, UNKNOWN_LINK) else { status(op); if (op == 0x040a) lines -= l.address; event(0x03, Bytes().u8(if (op == 0x0409) 0 else b.u8(6)).u16(l.handle).raw(b.copyOf(6)).of(1, 0).done()); if (op == 0x0409) l.prove(true) } }
+        0x0c1a -> { complete(op, OK); open = b.u8(0) and 2 != 0; if (open) radio.ready() }
         0x040b, 0x040c, 0x042b, 0x042c, 0x042d -> { val l = lines[text(b, 0)]; complete(op, Bytes().u8(if (l == null) UNKNOWN_LINK else 0).raw(b.copyOf(6)).done()); when (op) { 0x040b -> l?.key(true); 0x040c -> l?.key(false); 0x042b -> l?.abilities(b.u8(8)); else -> l?.agreed(op == 0x042c) } }
         0x0411, 0x0413, 0x041b, 0x041c, 0x041f, 0x040f, 0x0803, 0x0804 -> { val l = line(b.u16(0)); if (l == null) status(op, UNKNOWN_LINK) else { status(op); val h = Bytes().u8(0).u16(l.handle); when (op) {
             0x0411 -> l.prove()
@@ -107,7 +120,7 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
         0x0809, 0x080c, 0x0811, 0x1408 -> complete(op, Bytes().u8(if (line(b.u16(0)) == null) UNKNOWN_LINK else 0).u16(b.u16(0)).raw(when (op) { 0x0809 -> bytes(0); 0x080c -> bytes(0, 0); 0x1408 -> bytes(16); else -> ByteArray(0) }).done())
         0x080b -> { status(op); event(0x12, Bytes().u8(if (text(b, 0) in lines) 0 else UNKNOWN_LINK).raw(b.copyOf(7)).done()) }
         0x0408, 0x040d, 0x040e, 0x041a, 0x042e, 0x042f, 0x0430, 0x0433, 0x0434 -> complete(op, Bytes().u8(UNKNOWN_LINK).raw(b.copyOf(6)).done())
-        0x0406 -> { val l = link(b.u16(0)); val k = line(b.u16(0)); if (k != null) { status(op); lines -= k.address; event(0x05, Bytes().u8(0).u16(k.handle).u8(0x16).done()) } else if (l == null) status(op, UNKNOWN_LINK) else { status(op); radio.disconnect(l.address); drop(l, 0x16) } }
+        0x0406 -> { val l = link(b.u16(0)); val k = line(b.u16(0)); if (k != null) { status(op); hang(k, 0x16) } else if (l == null) status(op, UNKNOWN_LINK) else { status(op); radio.disconnect(l.address); drop(l, 0x16) } }
         0x041d -> { status(op); event(0x0c, Bytes().u8(if (whose(b.u16(0)) == null) UNKNOWN_LINK else 0).u16(b.u16(0)).u8(VERSION).u16(NOBODY).u16(0).done()) }
         // the chip itself
         0x0c03 -> { end(); leMask = 0x1f; inquiryMode = 0; complete(op, OK) }
@@ -187,6 +200,11 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
     @Synchronized fun changed(address: String, at: Gatt.Place, value: ByteArray) = gatt(address) { changed(at, value) }
     @Synchronized fun paired(address: String, ok: Boolean) { lines[address]?.paired(ok); val l = links[address] ?: return; l.pairing.allowed(ok)?.let { send(l, SMP, it) } }
 
+    /** Android's sound goes to this device, or no longer does. HarmonyOS hears of it once; whom it sends away stays away. */
+    @Synchronized fun plays(address: String, classOf: Int, on: Boolean) { val l = lines[address]; if (!on) called -= address; if (l != null) { if (on) called += address; l.plays(on) } else if (on && open && called.add(address)) { line(address); event(0x04, Bytes().raw(raw(address)).u24(classOf).u8(1).done()) } }
+    private fun line(address: String): Classic { val h = number(); lateinit var l: Classic; l = Classic(h, address, radio.sounds(address), radio, ::event, { c, d -> send(h, c, d) }) { hang(l, it) }; lines[address] = l; return l }
+    private fun hang(l: Classic, why: Int) { lines -= l.address; event(0x05, Bytes().u8(0).u16(l.handle).u8(why).done()) }
+
     // ---- data ----
     private fun link(handle: Int) = links.values.firstOrNull { it.handle == handle and 0xfff }
     private fun line(handle: Int) = lines.values.firstOrNull { it.handle == handle and 0xfff }
@@ -212,7 +230,7 @@ class Hci(private val radio: Radio, private val name: String, private val own: S
         private val LE_FEATURES = bytes(0x21, 0, 0, 0, 0, 0, 0, 0) // encryption, long packets
         private val COMMANDS = ByteArray(64).also { m -> for ((o, v) in listOf(0 to 0x2b, 2 to 0x88, 5 to 0xc0, 6 to 0x01, 7 to 0x0c, 9 to 0x80, 10 to 0x0c, 12 to 0x10, 14 to 0xe8, 15 to 0x22, 17 to 0xc8, 18 to 0x01, 22 to 0x04, 24 to 0x60, 25 to 0xf7, 26 to 0xff, 27 to 0xff, 28 to 0x08, 33 to 0xc0, 35 to 0x08)) m[o] = v.toByte() }
         /** Settings that only need an "understood". */
-        private val PLAIN = setOf(0x0403, 0x0404, 0x080f, 0x0c01, 0x0c05, 0x0c12, 0x0c16, 0x0c18, 0x0c1a, 0x0c1c, 0x0c1e, 0x0c20, 0x0c22, 0x0c26, 0x0c2f, 0x0c31, 0x0c33, 0x0c3a, 0x0c3f, 0x0c43, 0x0c47, 0x0c52, 0x0c59, 0x0c5b, 0x0c63, 0x0c7a, 0x0c7c, 0x0c84, 0x2014, 0x2024)
+        private val PLAIN = setOf(0x0403, 0x0404, 0x080f, 0x0c01, 0x0c05, 0x0c12, 0x0c16, 0x0c18, 0x0c1c, 0x0c1e, 0x0c20, 0x0c22, 0x0c26, 0x0c2f, 0x0c31, 0x0c33, 0x0c3a, 0x0c3f, 0x0c43, 0x0c47, 0x0c52, 0x0c59, 0x0c5b, 0x0c63, 0x0c7a, 0x0c7c, 0x0c84, 0x2014, 0x2024)
         private val READS = mapOf(0x080e to bytes(0, 0), 0x0c15 to bytes(0, 0x20), 0x0c17 to bytes(0, 0x20), 0x0c19 to bytes(0), 0x0c1b to bytes(0, 8, 0x12, 0), 0x0c1d to bytes(0, 0x10, 0x12, 0), 0x0c38 to bytes(1), 0x0c39 to bytes(1, 0x33, 0x8b, 0x9e), 0x0c42 to bytes(0), 0x0c44 to bytes(0), 0x0c46 to bytes(0), 0x0c25 to bytes(0x60, 0), 0x0c58 to bytes(0), 0x0c5a to bytes(0), 0x0c6c to bytes(1, 0), 0x0c79 to bytes(0), 0x100a to bytes(0))
 
         internal fun raw(address: String) = ByteArray(6) { address.substring(15 - 3 * it, 17 - 3 * it).toInt(16).toByte() }

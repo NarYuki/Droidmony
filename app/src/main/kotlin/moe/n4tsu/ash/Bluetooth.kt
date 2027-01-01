@@ -39,7 +39,7 @@ class Bluetooth private constructor(private val c: Context, own: String) : Radio
     init {
         hci = Hci(this, "HarmonyOS", own, { Log.i(TAG, it) }) { b -> try { stream?.write(b) } catch (_: java.io.IOException) { } }
         c.registerReceiver(object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { heard(i) } },
-            IntentFilter().apply { addAction(BluetoothDevice.ACTION_FOUND); addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED); addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED) }, null, h, Context.RECEIVER_EXPORTED)
+            IntentFilter().apply { addAction(BluetoothDevice.ACTION_FOUND); addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED); addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED); addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED) }, null, h, Context.RECEIVER_EXPORTED)
         Thread({ while (true) ParcelFileDescriptor.adoptFd(Main.btNext()).use { fd -> Log.i(TAG, "HarmonyOS has opened its Bluetooth"); stream = java.io.FileOutputStream(fd.fileDescriptor)
             try { hci.run(java.io.BufferedInputStream(java.io.FileInputStream(fd.fileDescriptor))) } catch (_: java.io.IOException) { } finally { stream = null }; Log.i(TAG, "and closed it") } }, "msh-bt-hci").apply { isDaemon = true }.start()
     }
@@ -68,8 +68,22 @@ class Bluetooth private constructor(private val c: Context, own: String) : Radio
         when (i.action) {
             BluetoothDevice.ACTION_FOUND -> if (d != null) { synchronized(near) { near.putIfAbsent(d.address, d) }; try { if (d.type == BluetoothDevice.DEVICE_TYPE_CLASSIC || d.type == BluetoothDevice.DEVICE_TYPE_DUAL) hci.found(d.address, i.getParcelableExtra<BluetoothClass>(BluetoothDevice.EXTRA_CLASS)?.hashCode() ?: 0, i.getStringExtra(BluetoothDevice.EXTRA_NAME), i.getShortExtra(BluetoothDevice.EXTRA_RSSI, -70).toInt()) } catch (_: SecurityException) { } }
             BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (searching) { searching = false; hci.searched() }
-            BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (d != null && d.address in pairing) when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, 0)) { BluetoothDevice.BOND_BONDED -> { pairing -= d.address; hci.paired(d.address, true) }; BluetoothDevice.BOND_NONE -> { pairing -= d.address; hci.paired(d.address, false) } } } }
+            BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> if (d != null) when (i.getIntExtra(BluetoothProfile.EXTRA_STATE, 0)) { BluetoothProfile.STATE_CONNECTED -> { playing += d.address; told(d.address) }; BluetoothProfile.STATE_DISCONNECTED -> { playing -= d.address; told(d.address) } }
+            BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (d != null && d.address in pairing) when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, 0)) { BluetoothDevice.BOND_BONDED -> { pairing -= d.address; fresh = d.address; h.postDelayed({ fresh = null }, 20000); hci.paired(d.address, true) }; BluetoothDevice.BOND_NONE -> { pairing -= d.address; hci.paired(d.address, false) } } } }
     override fun pair(address: String, classic: Boolean) = go("pair") { val d = if (classic) classic(address) else device(address); if (classic) adapter?.cancelDiscovery(); pairing += address; if (d == null || d.bondState != BluetoothDevice.BOND_BONDING && !d.createBond()) { pairing -= address; hci.paired(address, false) } }
+
+    // ---- headphones: Android's own, HarmonyOS is told about them ----
+    private val playing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>(); private var sound: BluetoothProfile? = null; @Volatile private var fresh: String? = null
+    private fun kind(address: String) = try { classic(address)?.bluetoothClass } catch (_: SecurityException) { null }
+    override fun sounds(address: String) = address in playing || kind(address)?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO
+    override fun plays(address: String) = address in playing
+    private fun told(address: String) = hci.plays(address, kind(address)?.hashCode() ?: 0x240404, address in playing)
+    override fun await(address: String) { h.postDelayed({ told(address) }, if (address == fresh) 12000 else 0) } // right after the pairing Android connects it by itself
+    override fun ready() = go("headphones") { if (sound != null) { all(); return@go }
+        adapter?.getProfileProxy(c, object : BluetoothProfile.ServiceListener { override fun onServiceConnected(p: Int, x: BluetoothProfile) = go("headphones") { sound = x; all() }
+            override fun onServiceDisconnected(p: Int) = go("headphones") { sound = null; val l = playing.toList(); playing.clear(); l.forEach { told(it) } } }, BluetoothProfile.A2DP) }
+    override fun loud(volume: Int) = Main.btVolume(volume)
+    private fun all() { sound?.connectedDevices?.forEach { playing += it.address }; playing.forEach { told(it) } }
 
     // ---- HarmonyOS makes itself known ----
     private var told: AdvertiseCallback? = null
