@@ -77,7 +77,8 @@ static void acq_log_drop(){ static u32 dropped; u32 c=__atomic_add_fetch(&droppe
 static size_t submit_pnext_size(VkStructureType t){ switch((int)t){ case VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO: return sizeof(VkTimelineSemaphoreSubmitInfo); case VK_STRUCTURE_TYPE_DEVICE_GROUP_SUBMIT_INFO: return sizeof(VkDeviceGroupSubmitInfo); case VK_STRUCTURE_TYPE_PROTECTED_SUBMIT_INFO: return sizeof(VkProtectedSubmitInfo); case VK_STRUCTURE_TYPE_PERFORMANCE_QUERY_SUBMIT_INFO_KHR: return sizeof(VkPerformanceQuerySubmitInfoKHR); case VK_STRUCTURE_TYPE_FRAME_BOUNDARY_EXT: return sizeof(VkFrameBoundaryEXT); default: return 0; } }
 static bool submit_pnext_wait_ext(const VkBaseInStructure*s){ if((int)s->sType==VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO){ auto*t=(const VkTimelineSemaphoreSubmitInfo*)s; return t->waitSemaphoreValueCount&&t->pWaitSemaphoreValues; } if((int)s->sType==VK_STRUCTURE_TYPE_DEVICE_GROUP_SUBMIT_INFO){ auto*g=(const VkDeviceGroupSubmitInfo*)s; return g->waitSemaphoreCount&&g->pWaitSemaphoreDeviceIndices; } return false; }
 static bool add_ok(size_t&a,size_t b){ if(b>~(size_t)0-a)return false; a+=b; return true; }
-API VkResult x_vkAcquireImageOHOS(VkDevice d,VkImage,int fd,VkSemaphore s,VkFence f){ VkResult r=VK_SUCCESS; if(!s&&!f){ if(fd>=0){ pollfd p={fd,POLLIN,0}; poll(&p,1,3000); close(fd); } return r; } int g=s&&f&&fd>=0?fcntl(fd,F_DUPFD_CLOEXEC,0):fd;
+static void wait_here(int fd){ const u64 end=now()+3000000000ull; for(;;){ const u64 t=now(); pollfd p={fd,POLLIN,0}; if(poll(&p,1,t<end?(int)((end-t+999999)/1000000):0)>=0||errno!=EINTR)return; } }
+API VkResult x_vkAcquireImageOHOS(VkDevice d,VkImage,int fd,VkSemaphore s,VkFence f){ VkResult r=VK_SUCCESS; if(!s&&!f){ if(fd>=0){ wait_here(fd); close(fd); } return r; } int g=s&&f&&fd>=0?fcntl(fd,F_DUPFD_CLOEXEC,0):fd; if(fd>=0&&g<0)wait_here(fd); // no second file: -1 means finished, so it has to be
   if(s){ VkImportSemaphoreFdInfoKHR i={VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_FD_INFO_KHR,nullptr,s,VK_SEMAPHORE_IMPORT_TEMPORARY_BIT,VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,g}; r=D(vkImportSemaphoreFdKHR)(d,&i); if(!r)acq_set(d,s); else if(g>=0)close(g); } if(f){ int q=s?fd:g; VkImportFenceFdInfoKHR i={VK_STRUCTURE_TYPE_IMPORT_FENCE_FD_INFO_KHR,nullptr,f,VK_FENCE_IMPORT_TEMPORARY_BIT,VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT,q}; VkResult z=D(vkImportFenceFdKHR)(d,&i); if(z&&q>=0)close(q); if(!r)r=z; } return r; }
 API void x_vkDestroySemaphore(VkDevice d,VkSemaphore s,const VkAllocationCallbacks*c){ acq_clear(s); D(vkDestroySemaphore)(d,s,c); }
 API VkResult x_vkImportSemaphoreFdKHR(VkDevice d,const VkImportSemaphoreFdInfoKHR*i){ VkResult r=D(vkImportSemaphoreFdKHR)(d,i); if(!r&&i)acq_clear(i->semaphore); return r; }
@@ -157,15 +158,18 @@ API VkResult x_vkQueueBindSparse(VkQueue q,u32 n,const VkBindSparseInfo*b,VkFenc
   VkResult r=D(vkQueueBindSparse)(q,n,b,f);
   if(!r)acq_commit(snap,dirty);
   return r; }
-API VkResult x_vkQueueSignalReleaseImageOHOS(VkQueue q,u32 n,const VkSemaphore*w,VkImage,int*fd){ VkPipelineStageFlags st[16]; for(auto&x:st)x=VK_PIPELINE_STAGE_ALL_COMMANDS_BIT; if(!w)n=0; if(n>16)n=16; if(fd)*fd=-1; for(u32 i=0;i<n;i++)acq_clear(w[i]);
-  if(!fd){ VkSubmitInfo b={VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,n,w,st,0,nullptr,0,nullptr}; auto go=D(vkQueueSubmit); return go?go(q,1,&b,VK_NULL_HANDLE):VK_ERROR_DEVICE_LOST; }
-  VkResult r=VK_ERROR_DEVICE_LOST;
+API VkResult x_vkQueueSignalReleaseImageOHOS(VkQueue q,u32 n,const VkSemaphore*w,VkImage,int*fd){ if(!w)n=0; if(fd)*fd=-1; struct Stages { VkPipelineStageFlags few[16],*p=few; ~Stages(){ if(p!=few)free(p); } } st; if(n>16&&!(st.p=(VkPipelineStageFlags*)malloc(n*sizeof *st.p)))return VK_ERROR_OUT_OF_HOST_MEMORY; for(u32 i=0;i<n;i++)st.p[i]=VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,acq_clear(w[i]);
+  if(!fd){ VkSubmitInfo b={VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,n,w,st.p,0,nullptr,0,nullptr}; auto go=D(vkQueueSubmit); return go?go(q,1,&b,VK_NULL_HANDLE):VK_ERROR_DEVICE_LOST; }
+  // -1 as the answer means that the drawing is finished. Without a file for its end the wait is here, and the semaphore that nobody will reset goes.
+  auto finish=[&]{ static u32 said; if(said++<5)LOG(5,"release image: no fence, waiting for the queue"); auto wi=D(vkQueueWaitIdle); return wi?wi(q):VK_ERROR_DEVICE_LOST; };
+  VkResult r=VK_ERROR_DEVICE_LOST; bool wait=false; VkDevice owner=VK_NULL_HANDLE; VkSemaphore spoilt=VK_NULL_HANDLE;
   bool ok=devs.with_queue(q,[&](VkDevice d,VkSemaphore&s){
     if(!s){ VkExportSemaphoreCreateInfo e={VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO,nullptr,VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT}; VkSemaphoreCreateInfo c={VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,&e,0}; auto cs=D_ON(d,vkCreateSemaphore); if(!cs||cs(d,&c,nullptr,&s))s=VK_NULL_HANDLE; }
-    VkSubmitInfo b={VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,n,w,st,0,nullptr,s?1u:0u,&s}; auto qs=D_ON(d,vkQueueSubmit); r=qs?qs(q,1,&b,VK_NULL_HANDLE):VK_ERROR_DEVICE_LOST;
-    if(!r&&s){ VkSemaphoreGetFdInfoKHR g={VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR,nullptr,s,VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT}; auto gf=D_ON(d,vkGetSemaphoreFdKHR); r=gf?gf(d,&g,fd):VK_ERROR_FEATURE_NOT_PRESENT; }
+    VkSubmitInfo b={VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,n,w,st.p,0,nullptr,s?1u:0u,&s}; auto qs=D_ON(d,vkQueueSubmit); r=qs?qs(q,1,&b,VK_NULL_HANDLE):VK_ERROR_DEVICE_LOST;
+    if(!r&&s){ VkSemaphoreGetFdInfoKHR g={VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR,nullptr,s,VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT}; auto gf=D_ON(d,vkGetSemaphoreFdKHR); if(!gf||gf(d,&g,fd)){ *fd=-1; owner=d; spoilt=s; s=VK_NULL_HANDLE; wait=true; } } else wait=!r;
   });
-  if(!ok){ LOG(6,"release image: unknown queue"); VkSubmitInfo b={VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,n,w,st,0,nullptr,0,nullptr}; auto go=D(vkQueueSubmit); return go?go(q,1,&b,VK_NULL_HANDLE):VK_ERROR_DEVICE_LOST; }
+  if(!ok){ LOG(6,"release image: unknown queue"); VkSubmitInfo b={VK_STRUCTURE_TYPE_SUBMIT_INFO,nullptr,n,w,st.p,0,nullptr,0,nullptr}; auto go=D(vkQueueSubmit); r=go?go(q,1,&b,VK_NULL_HANDLE):VK_ERROR_DEVICE_LOST; wait=!r; }
+  if(wait)r=finish(); if(spoilt)if(auto ds=D_ON(owner,vkDestroySemaphore))ds(owner,spoilt,nullptr);
   return r; }
 API VkResult x_vkSetFrontWindowStatusHUAWEI(VkDevice,void*){ return VK_SUCCESS; }
 // ---- instance and device ----
