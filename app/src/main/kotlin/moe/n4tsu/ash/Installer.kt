@@ -198,6 +198,14 @@ object Installer {
     fun name(c: Context, u: Uri): String = try { c.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } catch (e: Exception) { null } ?: u.lastPathSegment ?: "app.hap"
     fun uriSize(c: Context, u: Uri): Long = try { c.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } } catch (_: Exception) { null } ?: 0L
 
+    /** Only a hint. The confirmation page inspects the packages again before offering to install. */
+    fun isHarmonyPackage(c: Context, u: Uri): Boolean {
+        if (u.scheme != "content" && u.scheme != "file") return false
+        if (Sideload.packageName(name(c, u))) return true
+        return try { c.contentResolver.openInputStream(u)?.use { Sideload.packageArchive(it) } ?: false }
+        catch (_: Exception) { false }
+    }
+
     private fun inspectChannel(ch: java.nio.channels.FileChannel, nm: String, scratch: File) =
         if (nm.endsWith(".app", true)) Signer.inspectApp(ch, scratch) else listOf(Signer.inspect(ch, nm))
 

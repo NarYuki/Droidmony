@@ -23,8 +23,26 @@ import kotlinx.coroutines.*
 @Composable fun AppsPage(d: Device, back: () -> Unit, more: () -> Unit) { val l = LocalLive.current; val c = LocalContext.current; val scope = rememberCoroutineScope(); val up = l.answers(d.id); var apps by remember { mutableStateOf<List<Installer.App>?>(null) }; var wrong by remember { mutableStateOf("") }; var again by remember { mutableIntStateOf(0) }; var find by remember { mutableStateOf("") }; var all by remember { mutableStateOf(false) }
     val done = Installer.jobs.count { it.device == d.id && it.done }; var say by remember { mutableStateOf<String?>(null) }; var gone by remember { mutableStateOf<String?>(null) }; val bar = remember { SnackbarHostState() }
     var inspecting by remember { mutableStateOf(false) }; var pendingUris by remember { mutableStateOf<Pair<List<Uri>, List<Installer.CheckedPkg>>?>(null) }
-    val inside = remember { Inside.about(c) }; var lanOpen by remember { mutableStateOf(false) }; var pendingFiles by remember { mutableStateOf<Pair<List<File>, List<Installer.CheckedPkg>>?>(null) }
-    LaunchedEffect(up, again, done) { if (up) { val r = withContext(Dispatchers.IO) { Installer.apps(c, d.id) }; apps = r.first; wrong = r.second } else apps = null }; LaunchedEffect(say) { say?.let { bar.showSnackbar(it); say = null } }
+    val inside = remember { Inside.about(c) }
+    var lanOpen by remember { mutableStateOf(false) }; var pendingFiles by remember { mutableStateOf<Triple<List<File>, List<Installer.CheckedPkg>, Boolean>?>(null) }
+    var localPkgs by remember { mutableStateOf<List<File>>(emptyList()) }
+    LaunchedEffect(up, again, done) {
+        if (up) { val r = withContext(Dispatchers.IO) { Installer.apps(c, d.id) }; apps = r.first; wrong = r.second } else apps = null
+        localPkgs = if (up) withContext(Dispatchers.IO) { Sideload.downloads(Store.root(c, d.id)) } else emptyList()
+    }; LaunchedEffect(say) { say?.let { bar.showSnackbar(it); say = null } }
+    val shared = l.pendingHaps?.takeIf { it.first == d.id }
+    LaunchedEffect(shared, up) {
+        if (shared != null && up) {
+            inspecting = true
+            try {
+                val checked = withContext(Dispatchers.IO) { Installer.inspectUris(c, shared.second) }
+                if (l.pendingHaps === shared) {
+                    pendingUris = shared.second to checked
+                    l.pendingHaps = null
+                }
+            } finally { inspecting = false }
+        }
+    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) { inspecting = true; scope.launch { val checked = withContext(Dispatchers.IO) { Installer.inspectUris(c, uris) }; inspecting = false; pendingUris = uris to checked } }
     }
@@ -39,22 +57,34 @@ import kotlinx.coroutines.*
             if (okUris.isNotEmpty()) Installer.hap(c, d.id, okUris, l.say, resign = resign, grantAcls = grantAcls)
         }
     }
-    pendingFiles?.let { (files, pkgs) ->
+    pendingFiles?.let { (files, pkgs, ephemeral) ->
         val resign = !d.conf.on(Settings.KEEP_SIG)
-        InstallConfirmDialog(pkgs, resign, { files.forEach { it.delete() }; pendingFiles = null }) { grantAcls ->
+        InstallConfirmDialog(pkgs, resign, { if (ephemeral) files.forEach { it.delete() }; pendingFiles = null }) { grantAcls ->
             val okFiles = files.zip(pkgs).filter { it.second.ok }.map { it.first }
             val badFiles = files.zip(pkgs).filterNot { it.second.ok }.map { it.first }
-            badFiles.forEach { it.delete() }; pendingFiles = null
-            if (okFiles.isNotEmpty()) Installer.hapFiles(c, d.id, okFiles, l.say, resign = resign, grantAcls = grantAcls, deleteAfter = true)
+            if (ephemeral) badFiles.forEach { it.delete() }
+            pendingFiles = null
+            if (okFiles.isNotEmpty()) Installer.hapFiles(c, d.id, okFiles, l.say, resign = resign, grantAcls = grantAcls, deleteAfter = ephemeral)
         }
     }
     if (lanOpen) LanDropDialog({ lanOpen = false }) { files ->
         lanOpen = false; inspecting = true
-        scope.launch { val checked = withContext(Dispatchers.IO) { Installer.inspectFiles(c, files) }; inspecting = false; pendingFiles = files to checked }
+        scope.launch { val checked = withContext(Dispatchers.IO) { Installer.inspectFiles(c, files) }; inspecting = false; pendingFiles = Triple(files, checked, true) }
     }
     Page(t(R.string.apps), back, d.name, actions = { if (up) IconButton({ apps = null; again++ }, shapes = IconButtonDefaults.shapes()) { Sign(R.drawable.ic_refresh, t(R.string.refresh)) } }, bottom = { SnackbarHost(bar, Modifier.navigationBarsPadding()) },
         fab = { if (up) ExtendedFloatingActionButton({ Text(t(R.string.install_hap_apps)) }, { Sign(R.drawable.ic_upload_file, t(R.string.install_hap_apps)) }, { pick.launch(arrayOf("*/*")) }) }) { p -> Column(p) {
         for (j in Installer.jobs.filter { it.device == d.id }) key(System.identityHashCode(j)) { JobCard(j) }
+        if (shared != null && !up) {
+            Notice(R.drawable.ic_upload_file, t(R.string.install_shared_hap_waiting))
+        }
+        if (up && localPkgs.isNotEmpty()) {
+            Group(t(R.string.downloaded_in_harmonyos)) {
+                for (f in localPkgs) tap(R.drawable.ic_upload_file, f.name, "${Meter.size(f.length())} · ${t(R.string.tap_to_install_local_hap)}") {
+                    inspecting = true
+                    scope.launch { val checked = withContext(Dispatchers.IO) { Installer.inspectFiles(c, listOf(f)) }; inspecting = false; pendingFiles = Triple(listOf(f), checked, false) }
+                }
+            }
+        }
         Group {
             if (up && inside != null) tap(R.drawable.ic_apps, t(R.string.droidmony_in_harmonyos), if (Inside.installed(c, d.id)) t(R.string.droidmony_in_harmonyos_there) else t(R.string.droidmony_in_harmonyos_note, Meter.size(inside.size))) { if (Inside.installed(c, d.id)) scope.launch { val r = withContext(Dispatchers.IO) { Installer.open(c, d.id, Inside.BUNDLE) }; if ("successfully" in r) l.show(d.id) else say = r.take(200) } else if (Installer.jobs.none { it.device == d.id && it.running }) Inside.install(c, d.id, l.say) }
             tap(R.drawable.ic_download, t(R.string.preload_apps), d.conf[Settings.APPS].let { if (it.isEmpty()) t(R.string.preload_apps_note) else t(R.string.preload_waiting, "${it.split(',').size}") }, onClick = more)

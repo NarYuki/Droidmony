@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -27,6 +28,7 @@ class Home : ComponentActivity() {
     }
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); page(i) }
     /** From a notification or launcher shortcut: to the page that was asked for. True when this launch targets a specific page. */
+    private var incoming: kotlinx.coroutines.Job? = null
     private var wanted by mutableStateOf<String?>(null)
     private fun page(i: android.content.Intent): Boolean {
         var hit = false
@@ -34,6 +36,34 @@ class Home : ComponentActivity() {
         if (i.getStringExtra("page") == "jobs") { i.removeExtra("page"); wanted = Installer.jobs.firstOrNull { it.big }?.let { "job/${it.number}" }; hit = true }
         if (i.getStringExtra("page") == "update") { i.removeExtra("page"); if (live.updates.isNotEmpty()) live.news = true else MainScope().launch { live.check(true) }; hit = true }
         i.getStringExtra("route")?.takeIf { Regex("device/[a-z0-9-]+(/[a-z]+)?").matches(it) }?.let { i.removeExtra("route"); wanted = it; hit = true }
+        val act = i.action
+        if (act == android.content.Intent.ACTION_VIEW || act == android.content.Intent.ACTION_SEND || act == android.content.Intent.ACTION_SEND_MULTIPLE) {
+            val uris = LinkedHashSet<android.net.Uri>()
+            i.data?.let { uris += it }
+            @Suppress("DEPRECATION")
+            when (act) {
+                android.content.Intent.ACTION_SEND -> i.getParcelableExtra<android.os.Parcelable>(android.content.Intent.EXTRA_STREAM)?.let { if (it is android.net.Uri) uris += it }
+                android.content.Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra<android.os.Parcelable>(android.content.Intent.EXTRA_STREAM)?.filterIsInstanceTo(uris)
+            }
+            i.clipData?.let { cd -> for (k in 0 until cd.itemCount) cd.getItemAt(k).uri?.let { uris += it } }
+            i.action = null; i.data = null; i.clipData = null; i.removeExtra(android.content.Intent.EXTRA_STREAM)
+            if (uris.isNotEmpty()) {
+                hit = true
+                val candidateUris = uris.toList()
+                incoming?.cancel()
+                incoming = lifecycleScope.launch(Dispatchers.IO) {
+                    val pkgs = candidateUris.filter { Installer.isHarmonyPackage(this@Home, it) }
+                    if (pkgs.isEmpty()) return@launch
+                    val target = Store.running().keys.firstOrNull { droidmony.Fleet.valid(it) }
+                        ?: Store.last(this@Home).takeIf { Store.installed(this@Home, it) }
+                        ?: Store.all(this@Home).firstOrNull()?.id
+                    if (target != null) withContext(Dispatchers.Main) {
+                        live.pendingHaps = target to pkgs
+                        wanted = "device/$target/apps"
+                    }
+                }
+            }
+        }
         return hit
     }
     /** Sees the window's touches before the pages do; true: they are not for the pages (Practice.kt). */

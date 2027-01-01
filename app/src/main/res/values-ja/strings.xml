@@ -722,6 +722,9 @@
     <string name="uploading_package">%1$s を受信しています…</string>
     <string name="received_packages">受信済み（%1$s）</string>
     <string name="lan_url_copied">アドレスをコピーしました</string>
+    <string name="downloaded_in_harmonyos">HarmonyOS内でダウンロード済み</string>
+    <string name="tap_to_install_local_hap">タップして確認・インストール</string>
+    <string name="install_shared_hap_waiting">パッケージのインストール準備ができています。先にHarmonyOSを起動すると、確認画面が自動で開きます。</string>
     <string name="droidmony_in_harmonyos">Droidmony Tools</string>
     <string name="droidmony_in_harmonyos_note">HarmonyOSの中から、パッケージのインストールやシステムファイルの変更ができます。タップでダウンロード（%1$s）してインストールします</string>
     <string name="droidmony_in_harmonyos_there">インストール済み。タップで開きます</string>

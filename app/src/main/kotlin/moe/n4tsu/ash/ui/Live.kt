@@ -24,6 +24,7 @@ class Live(private val c: Context) {
     enum class Asked { NOT, BUSY, DONE, FAILED }
     var asked by mutableStateOf(Asked.NOT); private set
     var news by mutableStateOf(false)
+    var pendingHaps by mutableStateOf<Pair<String, List<android.net.Uri>>?>(null)
     /** `wanted`: the user asks. At the start of the app a version that was put off does not come up again by itself. */
     suspend fun check(wanted: Boolean) { if (asked == Asked.BUSY) return; asked = Asked.BUSY
         try { val l = withContext(Dispatchers.IO) { Updates.ask(c) }; updates = l; asked = Asked.DONE; val r = l.firstOrNull() ?: return; if (wanted) news = true else { withContext(Dispatchers.IO) { Updates.tell(c, r) }; if (Store.app(c)[droidmony.Settings.LATER] != "${r.version}") news = true } }
