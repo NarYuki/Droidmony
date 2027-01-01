@@ -21,6 +21,16 @@ object Identity {
     const val SERIAL = "device.serial"
     fun field(key: String) = fields.firstOrNull { it.key == key }
 
+    /**
+     * The settings with the defaults of a phone [Devices] knows filled in where the user has set nothing: a container of another phone's firmware then tells
+     * HarmonyOS what this phone is (name, model, brand, maker), instead of what the firmware was made for.
+     */
+    fun effective(s: Settings, device: String): Settings {
+        val d = Devices.identity(device); if (d.isEmpty()) return s
+        val out = Settings(s.toString()); for ((k, v) in d) if (out[k].isEmpty()) out[k] = v
+        return out
+    }
+
     private const val SIGNS = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
     fun serial(r: Random = Random.Default) = "DRMY" + (1..12).map { SIGNS[r.nextInt(SIGNS.length)] }.joinToString("")
 

@@ -16,10 +16,26 @@ class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int
     val panelW get() = if (mount % 2 == 0) innerW else innerH
     val panelH get() = if (mount % 2 == 0) innerH else innerW
 
-    /** display_manager_config.xml: the sizes, the density, and the hole of the camera in the screen that has one, as an SVG path. */
-    fun display(s: String, inner: String, outer: String): String = s.replaceFirst(Regex("<dpi>\\d+</dpi>"), "<dpi>$dpi</dpi>")
-        .replace(size("MAIN")) { it.groupValues[1] + "$outerW:$outerH<" }.replace(size("FULL")) { it.groupValues[1] + "$panelW:$panelH<" }
-        .replaceFirst(Regex("<defaultDisplayCutoutPath>[^<]*<"), "<defaultDisplayCutoutPath>$inner<").replaceFirst(Regex("<subDisplayCutoutPath>[^<]*<"), "<subDisplayCutoutPath>$outer<")
+    /**
+     * display_manager_config.xml: the sizes, the density, and the hole of the camera in the screen that is on, as an SVG path.
+     * SYS_UI reads `subDisplayCutoutPath` for the outer screen (`FOLD_DISPLAY_MODE_MAIN`) and `defaultDisplayCutoutPath` for every other display mode,
+     * so the inner screen's hole goes into the default one and the outer screen's into the sub one. The sizes are upright, as the screen is reported in
+     * that state; the firmware's own file had them the other way round for the inner screen.
+     * A hole in the corner of the screen (touching the top edge and a side) is kept 1 px inside the edges: SYS_UI takes a cutout touching an edge for a notch
+     * (and one at the very top as out of the status bar); a hole just inside is a normal cutout for which the status bar leaves room on its side.
+     */
+    fun display(s: String, hole: Cutout?): String = s.replaceFirst(Regex("<dpi>\\d+</dpi>"), "<dpi>$dpi</dpi>")
+        .replace(size("MAIN")) { it.groupValues[1] + "$outerW:$outerH<" }.replace(size("FULL")) { it.groupValues[1] + "$innerW:$innerH<" }
+        .replaceFirst(Regex("<defaultDisplayCutoutPath>[^<]*<"), "<defaultDisplayCutoutPath>${cutout(hole, innerW)}<").replaceFirst(Regex("<subDisplayCutoutPath>[^<]*<"), "<subDisplayCutoutPath>${cutout(hole, outerW)}<")
+
+    /** The hole as a path on a screen `w` wide: one at the right edge of either screen goes to the right edge of this one; a corner hole is kept 1 px inside the edges. */
+    private fun cutout(hole: Cutout?, w: Int): String {
+        if (hole == null || hole.width <= 0 || hole.height <= 0) return ""
+        val right = hole.right == outerW || hole.right == innerW
+        val corner = hole.top == 0 && (right || hole.left == 0)
+        val placed = if (right) Cutout(w - hole.width, hole.top, hole.width, hole.height) else hole
+        return (if (corner && placed.width > 2 && placed.height > 2) Cutout(placed.left + 1, placed.top + 1, placed.width - 2, placed.height - 2) else placed).path()
+    }
 
     /** launcher_layout_rules.json: the home screen is laid out for the size that stands there, not for the screen's own. The unfolded one has two halves. */
     fun launcher(s: String): String = Regex("\"(defaultLayout|expand|expandLand)\"\\s*:\\s*\\{[^}]*\\}").replace(s) { m -> val out = m.groupValues[1] == "defaultLayout"; val lies = m.groupValues[1] == "expandLand"
@@ -45,17 +61,20 @@ class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int
         /**
          * Null if the firmware is not for a phone with an outer and an inner screen of which one is on (type 1).
          * `w` and `h`: the Android screen that is there, upright; `other`: the size of the other one, if the phone has shown it before, else 0.
+         * `device`: what Android says the phone is ("MODEL,DEVICE"); a phone [Devices] knows takes both of its screens from there instead of from the firmware's proportions.
          */
-        fun of(firmware: String, display: String, w: Int, h: Int, large: Boolean, otherW: Int = 0, otherH: Int = 0): Fold? {
+        @JvmOverloads
+        fun of(firmware: String, display: String, w: Int, h: Int, large: Boolean, otherW: Int = 0, otherH: Int = 0, device: String = ""): Fold? {
             if (!two(firmware) || w <= 0 || h <= 0) return null
             val turns = value(firmware, PANEL).split(';').map { it.trim().toIntOrNull() ?: return null }; if (turns.size != 2) return null; val mount = (4 - turns[1] / 90 % 4) % 4
             fun of(mode: String) = size(mode).find(display)?.let { it.groupValues[2].toInt() to it.groupValues[3].toInt() }
             val main = of("MAIN") ?: return null; val full = (of("FULL") ?: return null).let { if (mount % 2 == 0) it else it.second to it.first }; val theirs = Regex("<dpi>(\\d+)</dpi>").find(display)?.groupValues?.get(1)?.toInt() ?: return null
             if (main.first <= 0 || main.second <= 0 || full.first <= 0 || full.second <= 0 || theirs <= 0) return null
             val units = full.first * 160.0 / theirs // how wide the inner screen is for HarmonyOS
-            val outer = if (!large) w to h else if (otherW > 0) otherW to otherH else (w * 360 / units).let { even(it) to even(it * main.second / main.first) }
+            val known = Devices.screens(device)
+            val outer = if (!large) w to h else if (known != null) known[0] to known[1] else if (otherW > 0) otherW to otherH else (w * 360 / units).let { even(it) to even(it * main.second / main.first) }
             val dpi = (outer.first * 160.0 / 360).roundToInt().coerceIn(80, 640)
-            val inner = if (large) w to h else if (otherW > 0) otherW to otherH else (units * dpi / 160).let { even(it) to even(it * full.second / full.first) }
+            val inner = if (large) w to h else if (known != null) known[2] to known[3] else if (otherW > 0) otherW to otherH else (units * dpi / 160).let { even(it) to even(it * full.second / full.first) }
             return Fold(outer.first, outer.second, inner.first, inner.second, mount, dpi, full.first, full.second)
         }
     }
