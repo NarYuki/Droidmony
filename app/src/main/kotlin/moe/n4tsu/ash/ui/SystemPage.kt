@@ -41,6 +41,7 @@ import java.io.File
                 choice(R.drawable.ic_phone_android, t(R.string.camera_cutout), listOf("auto" to l.t(R.string.cutout_auto), "center" to l.t(R.string.cutout_center), "none" to l.t(R.string.cutout_none)), s[Settings.CUTOUT]) { set(Settings.CUTOUT, it) } }
             choice(R.drawable.ic_layers, t(R.string.glass), listOf("0" to l.t(R.string.full), "1" to l.t(R.string.less), "2" to l.t(R.string.least), "firmware" to l.t(R.string.as_the_model)), s[Settings.GLASS]) { set(Settings.GLASS, it) }
             if (android.os.Build.VERSION.SDK_INT >= 34) switch(R.drawable.ic_contrast, "HDR", t(R.string.bright_parts_of_photos_and), s.on(Settings.HDR), set = yes(Settings.HDR))
+            switch(R.drawable.ic_keyboard, t(R.string.capture_mouse), t(R.string.capture_mouse_note), s.on(Settings.MOUSE_CAPTURE), set = yes(Settings.MOUSE_CAPTURE))
             switch(R.drawable.ic_visibility, t(R.string.keep_the_screen_on), null, s.on(Settings.AWAKE), set = yes(Settings.AWAKE)) }
         Group(t(R.string.web_pages), t(R.string.web_pages_note)) { choice(R.drawable.ic_palette, t(R.string.draw_with), listOf("auto" to l.t(R.string.as_harmonyos_has_it), "vulkan" to "Vulkan", "gles" to "OpenGL ES"), s[Settings.WEB]) { set(Settings.WEB, it) } }
         Group(t(R.string.devices)) {

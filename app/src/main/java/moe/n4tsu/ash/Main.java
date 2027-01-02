@@ -49,7 +49,10 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void nudge() { synchronized (napLock) { nudged = true; napLock.notifyAll(); } }
   protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getExtras() != null && i.getExtras().size() == 1) { /* only "device": opened again */ Second.closed = -1; h.post(() -> Second.follow(this)); } if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getStringExtra("call") != null) Calls.act(i.getStringExtra("do"), i.getStringExtra("call")); if (i.getBooleanExtra("menu", false)) { menu = true; nudge(); } int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
   /** Settings that count at once: the overlay, the volume keys, what HarmonyOS is told about the network, the time zone. */
-  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); Calls.follow(this, id, root, conf.on("notes"), false); Clip.follow(this, root, conf.on("clip"), false); h.post(() -> { plate(); pip(); Second.follow(this); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
+  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); Calls.follow(this, id, root, conf.on("notes"), false); Clip.follow(this, root, conf.on("clip"), false); h.post(() -> {
+      plate(); pip(); Second.follow(this); touchBackArea(); grip();
+      if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }); }
   /** How the menu is opened is the same for all containers: looked up whenever this window comes to the front. The button is there as long as HarmonyOS has a picture. */
   volatile String way = "swipe"; Knob knob; void way() { way = Store.INSTANCE.app(this).get("menu"); knob(); }
   void knob() { h.post(() -> { if (knob != null) knob.setVisibility(!inPip && !way.equals("swipe") && frames() > 0 && (rec == null || !rec.official) ? View.VISIBLE : View.GONE); }); }
@@ -84,6 +87,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   @Override public void onPictureInPictureModeChanged(boolean on, android.content.res.Configuration c) {
     super.onPictureInPictureModeChanged(on, c);
     inPip = on;
+    grip();
     if (on) {
       if (soft != null && soft.getShown()) { soft.show(false); devices(); }
       if (overlay != null) overlay.setVisibility(View.GONE);
@@ -104,14 +108,33 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   volatile boolean logged; // HarmonyOS' log goes to a file
   void orderly() { if (net != null) net.stopHotspotSync(); java.lang.Process p = init; try { if (p != null && p.isAlive() && frames() > 0) { if (!logged) { java.lang.Process l = run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog", "-x"); if (!l.waitFor(4, java.util.concurrent.TimeUnit.SECONDS)) l.destroyForcibly(); } run(new File(base, "run/off.log"), rt, root.getPath(), "/system/bin/reboot", "reboot", "shutdown"); p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS); } } catch (Exception e) { } }
   public void onCreate(Bundle b) { super.onCreate(b); appCtx = getApplicationContext(); Journal.notePackage(this); id = getIntent().getStringExtra("device"); if (id == null || !droidmony.Fleet.INSTANCE.valid(id)) id = Store.last(this); confAt = Store.confFile(this, id).lastModified(); conf = Store.conf(this, id); if (getIntent().getBooleanExtra("stop", false)) { left(true); finishAndRemoveTask(); return; } menu = getIntent().getBooleanExtra("menu", false);
-    // Android's way back would end the app and HarmonyOS with it: it goes to HarmonyOS
-    if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (refused) finishAndRemoveTask(); else if (report.back()) { } else if (rec == null || !rec.back()) key(158); });
+    if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::androidBack);
     pc = conf.getLies(); pad = pc && !conf.getPc(); if (pc) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); FrameLayout f = new FrameLayout(this);
     if (pc) f.setBackgroundColor(0xff000000); if (pc && !conf.on("pc.full")) { f.setOnApplyWindowInsetsListener((x, i) -> { android.graphics.Insets c = i.getInsets(WindowInsets.Type.displayCutout()); x.setPadding(c.left, c.top, c.right, c.bottom); return i; }); } // the user wants nothing under the camera hole; else the whole screen is used
     SurfaceView v = view = new SurfaceView(this) {
       // before the picture goes small its size stays fixed (pip()), but it has to follow the window: turned, or beside another app
       @Override public void layout(int l, int t, int r, int b) { if (fixed && !inPip && !isInPictureInPictureMode() && r > l && b > t) getHolder().setFixedSize(r - l, b - t); boolean other = r - l != getWidth() || b - t != getHeight(); super.layout(l, t, r, b); if (other && !inPip) h.post(Main.this::pip); }
-    }; v.getHolder().addCallback(this); v.setOnTouchListener(this); v.setPointerIcon(PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)); /* HarmonyOS draws its own */ v.setOnCapturedPointerListener((x, e) -> touch != null && steps(e)); v.setOnGenericMotionListener((x, e) -> touch != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && mouse(e)); getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener(new android.hardware.input.InputManager.InputDeviceListener() { public void onInputDeviceAdded(int i) { devices(); } public void onInputDeviceRemoved(int i) { devices(); } public void onInputDeviceChanged(int i) { } }, h); v.addOnLayoutChangeListener((x, l, t, rr, bb, q, u, k, z) -> x.setSystemGestureExclusionRects(java.util.List.of(new android.graphics.Rect(0, 0, rr - l, bb - t)))); f.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); /* places on HarmonyOS' screen are the same in every language */ f.addView(v); logo = new ImageView(this); logo.setBackgroundColor(0xff000000); logo.setScaleType(ImageView.ScaleType.FIT_CENTER); f.addView(logo, new FrameLayout.LayoutParams(-1, -1)); text = new TextView(this); text.setTextSize(9); text.setPadding(24, 100, 24, 24); f.addView(text); Say say = Store.say(this); wake = new Asleep(this, say, this::wake); overlay = new Overlay(this, say); overlay.setVisibility(View.GONE); FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(-2, -2); overlay.setX(24 * getResources().getDisplayMetrics().density); overlay.setY(48 * getResources().getDisplayMetrics().density); f.addView(overlay, op); knob = new Knob(this, this::menu); knob.setVisibility(View.GONE); f.addView(knob); soft = new Keys(this, say, this::typed); f.addView(soft, new FrameLayout.LayoutParams(-1, -1)); f.addView(wake, new FrameLayout.LayoutParams(-1, -1)); report = new Report(this, say, this::finishAndRemoveTask, this::again); f.addView(report); setContentView(f);
+      @Override public void onPointerCaptureChange(boolean captured) {
+        super.onPointerCaptureChange(captured);
+        if (!captured) {
+          h.removeCallbacks(step);
+          restX = restY = 0;
+          releaseMouseButtons();
+          desk.forget();
+        } else if (fullscreenMouseCapture()) {
+          WindowInsetsController insets = getWindow().getInsetsController();
+          if (insets != null) insets.hide(WindowInsets.Type.systemBars());
+        }
+      }
+    };
+    v.getHolder().addCallback(this);
+    v.setOnTouchListener(this);
+    v.setPointerIcon(PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)); // HarmonyOS draws its own pointer.
+    v.setOnCapturedPointerListener((x, e) -> touch != null && steps(e));
+    v.setOnGenericMotionListener((x, e) -> touch != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && mouse(e));
+    v.addOnLayoutChangeListener((x, l, t, r, btm, ol, ot, or, ob) -> touchBackArea());
+    getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener(new android.hardware.input.InputManager.InputDeviceListener() { public void onInputDeviceAdded(int i) { devices(); } public void onInputDeviceRemoved(int i) { devices(); } public void onInputDeviceChanged(int i) { } }, h);
+    f.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); /* places on HarmonyOS' screen are the same in every language */ f.addView(v); logo = new ImageView(this); logo.setBackgroundColor(0xff000000); logo.setScaleType(ImageView.ScaleType.FIT_CENTER); f.addView(logo, new FrameLayout.LayoutParams(-1, -1)); text = new TextView(this); text.setTextSize(9); text.setPadding(24, 100, 24, 24); f.addView(text); Say say = Store.say(this); wake = new Asleep(this, say, this::wake); overlay = new Overlay(this, say); overlay.setVisibility(View.GONE); FrameLayout.LayoutParams op = new FrameLayout.LayoutParams(-2, -2); overlay.setX(24 * getResources().getDisplayMetrics().density); overlay.setY(48 * getResources().getDisplayMetrics().density); f.addView(overlay, op); knob = new Knob(this, this::menu); knob.setVisibility(View.GONE); f.addView(knob); soft = new Keys(this, say, this::typed); f.addView(soft, new FrameLayout.LayoutParams(-1, -1)); f.addView(wake, new FrameLayout.LayoutParams(-1, -1)); report = new Report(this, say, this::finishAndRemoveTask, this::again); f.addView(report); setContentView(f);
     ;
     setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
     try { android.media.AudioManager am = getSystemService(android.media.AudioManager.class); int ear = 0, spk = 0; if (am != null) for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) { if (ear == 0 && d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) ear = d.getId(); else if (spk == 0 && d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) spk = d.getId(); } audioDevices(ear, spk); } catch (RuntimeException ignored) { }
@@ -149,8 +172,18 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     go(); }
   final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
   /** The last picture, small, for the list of containers: made when HarmonyOS' screen is left, goes to sleep or is switched off, never in between. */
-  SurfaceView view; protected void onResume() { super.onResume(); pip(); }
-  protected void onPause() { super.onPause(); Flip.stop(); keep(false); }
+  SurfaceView view;
+  boolean resumed;
+  protected void onResume() { super.onResume(); resumed = true; pip(); grip(); }
+  protected void onPause() {
+    resumed = false;
+    if (conf.on(droidmony.Settings.MOUSE_CAPTURE) && view != null) view.releasePointerCapture();
+    super.onPause(); Flip.stop(); keep(false);
+  }
+  @Override public void onMultiWindowModeChanged(boolean on, android.content.res.Configuration c) {
+    super.onMultiWindowModeChanged(on, c);
+    grip();
+  }
   void keep(boolean asleep) { if (width == 0 || frames() == 0 || rec != null && rec.official) return; long q = hold(asleep); if (q == 0) return; int ww = panelW, hh = panelH, turn = mount(); double k = Math.min(1, 720.0 / Math.max(ww, hh)); int w = (int) (ww * k), n = (int) (hh * k);
     new Thread(() -> { int[] p = new int[w * n]; shot(q, p, w, n); long sum = 0; for (int i = 0; i < p.length; i += 7) sum += (p[i] >> 16 & 255) + (p[i] >> 8 & 255) + (p[i] & 255); if (sum / (p.length / 7 + 1) < 6) return; /* black: the one before says more */
       if (asleep) { /* HarmonyOS darkens its screen before it goes off: made as light again as it was */ int[] c = new int[256]; for (int v : p) c[Math.max(v >> 16 & 255, Math.max(v >> 8 & 255, v & 255))]++; int top = 255, many = 0; while (top > 24 && (many += c[top]) < p.length / 100) top--; if (top < 200) for (int i = 0; i < p.length; i++) { int v = p[i]; p[i] = 0xff000000 | Math.min(255, (v >> 16 & 255) * 235 / top) << 16 | Math.min(255, (v >> 8 & 255) * 235 / top) << 8 | Math.min(255, (v & 255) * 235 / top); } }
@@ -356,7 +389,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void again() { if (!refused) return; refused = false; report.hide(); watch(); Running.begin(this, id); go(); }
   /** What is to be told instead of HarmonyOS' picture; found while it starts, shown when all of it has ended. */
   volatile Refusal bad;
-  void refuse(Refusal no) { h.post(() -> { if (isFinishing()) return; refused = true; text.setText(""); logo.setVisibility(View.GONE); logo.setImageDrawable(null); report.refuse(name(), no); monitor.end(); Running.end(this); }); }
+  void refuse(Refusal no) { h.post(() -> { if (isFinishing()) return; refused = true; grip(); text.setText(""); logo.setVisibility(View.GONE); logo.setImageDrawable(null); report.refuse(name(), no); monitor.end(); Running.end(this); }); }
   /** Droidmony's files in the container are of another version. Before they are replaced the user has five seconds to say no; without a yes nothing is touched and HarmonyOS is not started. */
   final Installer.Eye eye = new Installer.Eye() {
     public boolean may(String name) { java.util.concurrent.CompletableFuture<Boolean> f = new java.util.concurrent.CompletableFuture<>(); h.post(() -> { if (isFinishing()) f.complete(false); else report.soon(name, version(), 5, yes -> { f.complete(yes); return kotlin.Unit.INSTANCE; }); }); try { return f.get(); } catch (Exception e) { return false; } }
@@ -410,10 +443,16 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   /** Android's names of the keys -> the kernel's, for keyboards that are a program and have no numbers of their own. From KEYCODE_0 on; 0: none. */
   static final short[] CODE = new short[173]; static { int[][] r = {{7, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10}, {19, 103, 108, 105, 106, 28}, {29, 30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44, 51, 52, 56, 100, 42, 54, 15, 57}, {66, 28, 14, 41, 12, 13, 26, 27, 43, 39, 40, 53}, {92, 104, 109}, {111, 1, 111, 29, 97, 58, 70, 125, 126}, {120, 99, 119, 102, 107, 110}, {131, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88, 69, 82, 79, 80, 81, 75, 76, 77, 71, 72, 73, 98, 55, 74, 78, 83, 121, 96, 117}}; for (int[] q : r) for (int i = 1; i < q.length; i++) CODE[q[0] + i - 1] = (short) q[i]; }
   public boolean dispatchKeyEvent(KeyEvent e) { int k = e.getKeyCode(), a = e.getAction(); InputDevice d = e.getDevice(); if (rec != null && rec.key(k, a == KeyEvent.ACTION_DOWN)) return true; if (k == KeyEvent.KEYCODE_VOLUME_UP && a == KeyEvent.ACTION_UP) h.removeCallbacks(volumeHeld); if (k == KeyEvent.KEYCODE_VOLUME_UP && a == KeyEvent.ACTION_DOWN && rec != null && frames() == 0) { if (e.getRepeatCount() == 0) h.postDelayed(volumeHeld, 1000); return true; } int loud = k == KeyEvent.KEYCODE_VOLUME_UP ? 115 : k == KeyEvent.KEYCODE_VOLUME_DOWN ? 114 : k == KeyEvent.KEYCODE_VOLUME_MUTE ? 113 : 0; if (loud != 0 && keys != null && frames() > 0 && conf.on("volume.keys")) { if (a == KeyEvent.ACTION_DOWN ? e.getRepeatCount() == 0 && held.add(loud) : a == KeyEvent.ACTION_UP && held.remove(loud)) tell(keys, 1, loud, a == KeyEvent.ACTION_DOWN ? 1 : 0); return true; }
+    if (k == KeyEvent.KEYCODE_BACK && fullscreenMouseCapture() && view != null && view.hasPointerCapture() &&
+        (e.isFromSource(InputDevice.SOURCE_MOUSE) || e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE))) return true;
     if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_HOME || k == KeyEvent.KEYCODE_POWER || k >= KeyEvent.KEYCODE_VOLUME_UP && k <= KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE || touch == null) return super.dispatchKeyEvent(e);
     if (a == KeyEvent.ACTION_MULTIPLE) return super.dispatchKeyEvent(e); boolean real = d != null && !d.isVirtual(); int c = real && e.getScanCode() > 0 && e.getScanCode() < 249 ? e.getScanCode() : k < 0 || k >= CODE.length ? 0 : CODE[k]; int shifted = real ? 0 : k == 77 ? 3 : k == 17 ? 9 : k == 18 ? 4 : k == 81 ? 13 : 0; if (shifted != 0) { if (a == KeyEvent.ACTION_DOWN) { FileDescriptor b = have(true, true); send(b, 1, 42, 1); send(b, 1, shifted, 1); send(b, 1, shifted, 0); send(b, 1, 42, 0); } return true; }
     if (c == 0) return super.dispatchKeyEvent(e); boolean on = a == KeyEvent.ACTION_DOWN; FileDescriptor b = have(true, true); /* first: a new one forgets what was held */ if (on ? held.add(c) : held.remove(c)) send(b, 1, c, on ? 1 : 0); return true; }
-  void release() { for (int c : held) if (c >= 113 && c <= 115) tell(keys, 1, c, 0); else send(board, 1, c, 0); held.clear(); for (int i = 0; i < 5; i++) if ((buttons >> i & 1) != 0) send(mouse, 1, 0x110 + i, 0); buttons = 0; }
+  void releaseMouseButtons() {
+    for (int i = 0; i < 5; i++) if ((buttons >> i & 1) != 0) send(mouse, 1, 0x110 + i, 0);
+    buttons = 0;
+  }
+  void release() { for (int c : held) if (c >= 113 && c <= 115) tell(keys, 1, c, 0); else send(board, 1, c, 0); held.clear(); releaseMouseButtons(); }
   public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (!f) { if (soft != null) soft.letGo(); release(); } else { desk.forget(); grip(); Clip.look(); } }
   /** The mouse as steps from where it was; HarmonyOS takes them one to one (overlay/multimodalinput). At first it is pushed into the corner, so that both know where it is. */
   boolean mouse(MotionEvent e) { return panel != null && mouse(e, 0, panel); }
@@ -423,9 +462,46 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void point(FileDescriptor d, int screen, int x, int y) { long now = SystemClock.uptimeMillis();
     if (buttons == 0) { boolean over = lost != 0 && now >= lost; if (over || screen != desk.getScreen() || lost != 0 && now - placed > 300) desk.forget(); if (over) lost = 0; } placed = now;
     int[] s = desk.go(screen, x, y); if (s.length > 0 && d != null) { java.nio.ByteBuffer o = java.nio.ByteBuffer.allocate(36 * s.length).order(java.nio.ByteOrder.LITTLE_ENDIAN); for (int i = 0; i < s.length; i += 2) { long t = stamp(); ev(o, t, 2, 0, s[i]); ev(o, t, 2, 1, s[i + 1]); ev(o, t, 0, 0, 0); } try { Os.write(d, o.array(), 0, o.position()); } catch (Exception z) { } } }
-  /** With a monitor the mouse is taken as it moves, and HarmonyOS lets its pointer go over from one screen to the other: Android's pointer stays on one. A touchpad says something else then, so it is left as it is. */
-  void grip() { View v = view; if (v == null) return; if (Second.now == null || Second.wide == 0) { v.releasePointerCapture(); return; } if (Second.now.desktop != null) { /* Android's own pointer is on the monitor, and its desktop needs it: HarmonyOS gets the places (mouse()) */ v.releasePointerCapture(); return; } if (!v.hasWindowFocus()) return; boolean m = false; for (int i : InputDevice.getDeviceIds()) { InputDevice d = InputDevice.getDevice(i); if (d == null || d.isVirtual() || !d.isExternal()) continue; if (d.supportsSource(InputDevice.SOURCE_TOUCHPAD)) return; m |= mouse(d); }
-    if (!m) return; v.setFocusableInTouchMode(true); /* else a touch takes the focus away, and with it the mouse */ v.setDefaultFocusHighlightEnabled(false); v.requestFocus(); v.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_TRACKBALL); v.requestPointerCapture(); }
+  void touchBackArea() {
+    if (view == null) return;
+    view.setSystemGestureExclusionRects(conf.on(droidmony.Settings.MOUSE_CAPTURE) ? List.of() :
+        List.of(new android.graphics.Rect(0, 0, view.getWidth(), view.getHeight())));
+  }
+  boolean fullscreenMouseCapture() {
+    return conf.on(droidmony.Settings.MOUSE_CAPTURE) && resumed && !inPip && !isInMultiWindowMode() &&
+        !refused && !isFinishing() && (rec == null || !rec.official) && frames() > 0;
+  }
+  /** Relative input keeps the host pointer away from system bars. A monitor in presentation mode also needs relative input to cross screens. */
+  void grip() {
+    if (Looper.myLooper() != h.getLooper()) { h.post(this::grip); return; }
+    View v = view;
+    if (v == null) return;
+    Second second = Second.now;
+    boolean external = second != null && Second.wide != 0;
+    boolean desktop = second != null && second.desktop != null;
+    boolean fullscreen = fullscreenMouseCapture();
+    if (refused || isFinishing() || inPip || desktop || (!fullscreen && !external)) {
+      if (v.hasPointerCapture()) v.releasePointerCapture();
+      return;
+    }
+    if (!v.hasWindowFocus() || v.hasPointerCapture()) return;
+    if (!fullscreen) {
+      boolean hasMouse = false;
+      for (int i : InputDevice.getDeviceIds()) {
+        InputDevice d = InputDevice.getDevice(i);
+        if (d == null || d.isVirtual() || !d.isExternal()) continue;
+        if (d.supportsSource(InputDevice.SOURCE_TOUCHPAD)) return;
+        hasMouse |= mouse(d);
+      }
+      if (!hasMouse) return;
+    }
+    v.setFocusableInTouchMode(true);
+    v.setDefaultFocusHighlightEnabled(false);
+    if (v.requestFocus()) {
+      v.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_TRACKBALL);
+      v.requestPointerCapture();
+    }
+  }
   boolean steps(MotionEvent e) { if (!e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) return false; float x = e.getX(), y = e.getY(); for (int i = 0; i < e.getHistorySize(); i++) { x += e.getHistoricalX(i); y += e.getHistoricalY(i); } restX += x * stride; restY += y * stride;
     boolean moved = e.getActionMasked() == MotionEvent.ACTION_MOVE && (e.getButtonState() & 31) == buttons; long wait = stepped + 4 - SystemClock.uptimeMillis(); if (moved && wait > 0) { if (!h.hasCallbacks(step)) h.postDelayed(step, wait); return true; } step.run(); return clicks(e, have(false, true)); }
   /** Some mice speak a thousand times a second. HarmonyOS hears them every 4 ms at most, so that it never falls behind. */
@@ -470,7 +546,15 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     for (int i = 0; i < n; i++) { int s = e.getPointerId(i); if (s > 9) continue; boolean up = a == MotionEvent.ACTION_UP || (a == MotionEvent.ACTION_POINTER_UP && i == ai), first = (down >> s & 1) == 0; if (up && first) continue; ev(o, t, 3, 0x2f, s); if (up) { ev(o, t, 3, 0x39, -1); down &= ~(1 << s); continue; } if (first) { ev(o, t, 3, 0x39, ++track & 0xffff); down |= 1 << s; } float px = e.getX(i), py = e.getY(i); int x = v == view ? panel.x(px, py) : Math.max(0, Math.round(px)), y = v == view ? panel.y(px, py) : Math.max(0, Math.round(py)); if (fold != null && inner && v == view) { x = x * touchW() / panelW; y = y * touchH() / panelH; } place(o, t, x, y, i == 0); if (first) { fromX[s] = x; fromY[s] = y; } atX[s] = x; atY[s] = y; }
     if ((before == 0) != (down == 0)) ev(o, t, 1, 0x14a, down == 0 ? 0 : 1); send(o, t); return true; }
   static int track; static void ev(java.nio.ByteBuffer o, long t, int type, int code, int v) { o.putLong(t / 1000000000).putLong(t % 1000000000 / 1000).putShort((short) type).putShort((short) code).putInt(v); }
-  public void onBackPressed() { key(158); }  // older Androids; the newer ones ask the callback set in onCreate
+  private void androidBack() {
+    if (refused) { finishAndRemoveTask(); return; }
+    if ((report != null && report.back()) || (rec != null && rec.back())) return;
+    if (fullscreenMouseCapture() && moveTaskToBack(true)) return;
+    key(158);
+  }
+  @Override public void onBackPressed() {
+    if (fullscreenMouseCapture()) androidBack(); else key(158);
+  }
   /** The middle of what stands in Android's status bar: Samsung and Xiaomi have margins in there, so that it is at the height of the camera hole. Without them only if the status bar ends where the cutout does. */
   Integer statusLine(int bottom) { try { android.content.res.Resources r = createPackageContext("com.android.systemui", 0).getResources(); int h = size(r, "android", "status_bar_height"), a = size(r, "android", "status_bar_camera_top_margin"), b = size(r, "android", "status_bar_camera_bottom_margin");
       if (a + b == 0) { a = size(r, "com.android.systemui", "status_bar_padding_top"); b = size(r, "com.android.systemui", "status_bar_padding_bottom"); } return h > a + b && (a + b > 0 || bottom >= h) ? (a + h - b) / 2 : null; } catch (Exception e) { return null; } }
@@ -625,7 +709,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (init == null || !init.isAlive()) { wipe(new File(root, "dev/unix")); wipe(new File(root, "dev/__parameters__")); dirs(); answered.await(2, java.util.concurrent.TimeUnit.MINUTES); if (pc) { sized.await(10, java.util.concurrent.TimeUnit.SECONDS); if (width == 0) { bad = Refusal.screenNotLandscape(this); return false; } } Refusal no = Installer.before(this, id, conf, eye); if (no == Installer.NOT_NOW) { h.post(this::finishAndRemoveTask); return false; } if (no != null) { bad = no; return false; } h.post(report::hide); screen(); identity(); touchscreen(); cable(); Journal.turn(base); logged = false; Store.sweep(id); helper(); init = run(new File(base, "run/init.log"), Gpu.environment(conf), rt, "1" + root.getPath(), "/system/bin/init", "/bin/init", "--second-stage", "0"); }
     monitor.setPhase(droidmony.Stage.INIT);
     setSleeping(false);
-    int few = 0, dark = 0; boolean drawn = false; for (int k = 0; mine(me); k++) { if (!drawn && frames() > 0) { drawn = true; logo(false); show(""); h.post(this::pip); h.postDelayed(() -> Second.follow(this), 3000); } if (!init.isAlive()) { int e = init.exitValue(); droidmony.Fault x = mine(me) && !menu ? monitor.over(e) : null; if (x != null) bad = Refusal.of(this, x, monitor.report(x.getProgram())); return e == 43; } droidmony.Fault x = monitor.fault(); if (x != null) { bad = Refusal.of(this, x, monitor.report(x.getProgram())); return false; } if (menu) { monitor.setPhase(droidmony.Stage.STOPPING); orderly(); return false; } command(); changed(); knob();
+    int few = 0, dark = 0; boolean drawn = false; for (int k = 0; mine(me); k++) { if (!drawn && frames() > 0) { drawn = true; logo(false); show(""); h.post(() -> { pip(); grip(); }); h.postDelayed(() -> Second.follow(this), 3000); } if (!init.isAlive()) { int e = init.exitValue(); droidmony.Fault x = mine(me) && !menu ? monitor.over(e) : null; if (x != null) bad = Refusal.of(this, x, monitor.report(x.getProgram())); return e == 43; } droidmony.Fault x = monitor.fault(); if (x != null) { bad = Refusal.of(this, x, monitor.report(x.getProgram())); return false; } if (menu) { monitor.setPhase(droidmony.Stage.STOPPING); orderly(); return false; } command(); changed(); knob();
       boolean off = asleep() != 0 && frames() > 0; dark = off ? dark + 1 : 0; boolean z = dark > 4 && !inPip; /* not while it switches off */
       if (z != sleeping) setSleeping(z);
       if (net != null) { if (!z || k % 2 == 0) net.traffic(); if (k % (z ? 16 : 8) == 0) net.radio(); }
