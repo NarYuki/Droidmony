@@ -2,13 +2,13 @@ package moe.n4tsu.ash;
 import android.app.Presentation; import android.graphics.Point; import android.graphics.drawable.ColorDrawable; import android.hardware.display.DisplayManager; import android.os.*; import android.view.*; import java.io.*;
 
 /** HarmonyOS' second screen (the computer's HarmonyOS only): a monitor on the phone shows it, with the monitor's own size, while the phone goes on showing the first one.
-    A Presentation: some phones (Xiaomi) keep monitors for mirroring and let no activity start there. Where Android has a desktop of its own on the monitor (Samsung DeX), an activity (Desktop): only that can hide Android's taskbar. */
+    A Presentation: some phones (Xiaomi) keep monitors for mirroring and let no activity start there. Where Android has a desktop of its own on the monitor (Samsung DeX), it is one of the windows there (Desktop), and HarmonyOS' screen is as large as the window. */
 final class Second implements SurfaceHolder.Callback, View.OnTouchListener {
-  static Second now; static int wide, high, dots; // the size HarmonyOS knows; 0: no screen
-  static FileDescriptor touch; int down; SurfaceView view; droidmony.Panel panel; final Main main; final Display screen; final int display; Presentation shown; Desktop desktop; boolean bars;
+  static Second now; static int wide, high, dots, closed = -1; // the size HarmonyOS knows; 0: no screen
+  static FileDescriptor touch; int down; SurfaceView view; final Runnable later = this::fit; droidmony.Panel panel; final Main main; final Display screen; final int display; Presentation shown; Desktop desktop; boolean bars;
 
   /** Opens it where there is a monitor, closes it where there is none any more. On the main thread. */
-  static void follow(Main m) { if (!m.conf.getPc()) return; Display d = !m.isFinishing() && !m.refused && Main.frames() > 0 && m.conf.on("pc.external") && (m.rec == null || !m.rec.official) ? found(m) : null; Second s = now;
+  static void follow(Main m) { if (!m.conf.getPc()) return; Display d = !m.isFinishing() && !m.refused && Main.frames() > 0 && m.conf.on("pc.external") && (m.rec == null || !m.rec.official) ? found(m) : null; Second s = now; if (d == null || d.getDisplayId() != closed) closed = -1; else return;
     if (s != null && (d == null || d.getDisplayId() != s.display)) { s.gone(); s = null; }
     if (s == null && d != null) { s = now = new Second(m, d); if (s.show()) android.util.Log.i("msh", "monitor " + d.getDisplayId()); else now = null; } }
   /** A display that is meant for showing something else than the phone's own screen. Other apps' private ones are none. */
@@ -26,26 +26,32 @@ final class Second implements SurfaceHolder.Callback, View.OnTouchListener {
     Window w = p.getWindow(); w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE); p.setContentView(fill(p.getContext(), w));
     view.setOnApplyWindowInsetsListener((v, i) -> { if (!bars && !i.getInsets(WindowInsets.Type.systemBars()).equals(android.graphics.Insets.NONE)) { bars = true; main.h.post(this::over); } return i; });
     try { shown = p; p.show(); return true; } catch (RuntimeException e) { shown = null; android.util.Log.w("msh", "monitor " + display, e); return false; } }
-  /** Android has bars of its own here: the picture goes over to an activity. Not below the Presentation, where Android stops activities. */
-  void over() { if (now != this || shown == null) return; Presentation p = shown; shown = null; p.dismiss();
+  /** Android has a desktop of its own here: HarmonyOS becomes a window on it. Not below the Presentation, where Android stops activities. */
+  void over() { if (now != this || shown == null) return; Presentation p = shown; shown = null; p.dismiss(); unplug();
     try { main.startActivity(new android.content.Intent(main, Desktop.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION), android.app.ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()); } catch (RuntimeException e) { android.util.Log.w("msh", "monitor " + display, e); }
     main.h.postDelayed(() -> { if (now == this && desktop == null && shown == null && !show()) gone(); }, 3000); }
   SurfaceView fill(android.content.Context c, Window w) { view = new SurfaceView(c); view.getHolder().addCallback(this); view.setOnTouchListener(this); view.setPointerIcon(PointerIcon.getSystemIcon(c, PointerIcon.TYPE_NULL)); /* HarmonyOS draws its own */
     view.setOnGenericMotionListener((v, e) -> panel != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && main.mouse(e, 1, panel));
-    w.setBackgroundDrawable(new ColorDrawable(0xff000000)); w.setLayout(-1, -1); if (main.conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); w.setDecorFitsSystemWindows(false);
-    WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; w.setAttributes(p); return view; }
-  static void hide(Window w) { WindowInsetsController c = w.getInsetsController(); if (c != null) { c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); c.hide(WindowInsets.Type.systemBars()); } }
+    w.setBackgroundDrawable(new ColorDrawable(0xff000000)); if (main.conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (desktop != null) return view;
+    w.setLayout(-1, -1); w.setDecorFitsSystemWindows(false); WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; w.setAttributes(p); return view; }
   /** The window or the monitor is gone. If only the window is, it comes again. */
   void gone() { if (now != this) return; now = null; Presentation p = shown; shown = null; if (p != null) p.dismiss(); Desktop u = desktop; desktop = null; if (u != null) u.finishAndRemoveTask(); unplug(); main.grip(); main.syncBackground(); main.h.postDelayed(() -> follow(main), 1500); }
 
   public void surfaceCreated(SurfaceHolder h) { }
   public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { if (w <= 0 || ht <= 0) return;
-    boolean first = wide == 0; if (first) { Point s = new Point(); screen.getRealSize(s); wide = s.x & ~1; high = s.y & ~1; dots = dots(screen, wide, high); } panel = new droidmony.Panel(wide, high, w, ht, 0); int hz = Math.max(30, Math.round(screen.getMode().getRefreshRate()));
-    Main.surface(2, h.getSurface(), w, ht, hz, dots(), wide, high, 0); if (first) plug(hz); }
+    boolean first = wide == 0; if (first) { Point s = new Point(); screen.getRealSize(s); dots = dots(screen, s.x, s.y); if (desktop != null) s = size(w, ht); wide = s.x & ~1; high = s.y & ~1; }
+    draw(w, ht); if (first) plug(hz()); else if (desktop != null) { main.h.removeCallbacks(later); main.h.postDelayed(later, 400); } }
+  int hz() { return Math.max(30, Math.round(screen.getMode().getRefreshRate())); }
+  void draw(int w, int h) { panel = new droidmony.Panel(wide, high, w, h, 0); Main.surface(2, view.getHolder().getSurface(), w, h, hz(), dots(), wide, high, 0); }
+  /** HarmonyOS' screen in a window of this size: as large, in a small one larger, as its desktop needs some room. */
+  static Point size(int w, int h) { double k = Math.max(1, Math.max(960.0 / w, 600.0 / h)); return new Point((int) Math.round(w * k) & ~1, (int) Math.round(h * k) & ~1); }
+  /** The window has another size and keeps it: for HarmonyOS the monitor is changed for another one. */
+  void fit() { int w = view.getWidth(), h = view.getHeight(); if (now != this || desktop == null || wide == 0 || w <= 0 || h <= 0 || !view.getHolder().getSurface().isValid()) return; Point s = size(w, h); if (s.x == wide && s.y == high) return;
+    if (touch != null) main.away(4); shut(); down = 0; wide = s.x; high = s.y; plug(hz()); }
   public void surfaceDestroyed(SurfaceHolder h) { if (view == null || h != view.getHolder()) return; Main.surface(2, null, 0, 0, 0, 0, 0, 0, 0); }
 
   /** Its touch panel first: HarmonyOS looks for it when the screen comes (input_device_name.cfg, Main.panels()). */
-  void plug(int hz) { panel(main); int w = wide, h = high; main.h.postDelayed(() -> { if (now != this) return; double gain = droidmony.Mouse.INSTANCE.gain(w, h, dots(), Main.standard); Main.desk.external(w, h, gain); Main.stride = (float) (h / 1080.0 / gain); Main.plug(w, h, hz, dots()); Main.lost = SystemClock.uptimeMillis() + 8000; main.grip(); main.syncBackground(); }, 800); }
+  void plug(int hz) { panel(main); int w = wide, h = high; main.h.postDelayed(() -> { if (now != this || wide != w || high != h) return; double gain = droidmony.Mouse.INSTANCE.gain(w, h, dots(), Main.standard); Main.desk.external(w, h, gain); Main.stride = (float) (h / 1080.0 / gain); if (desktop != null && view.getWidth() > 0) { Main.surface(2, null, 0, 0, 0, 0, 0, 0, 0); draw(view.getWidth(), view.getHeight()); /* the new size only with a surface that is new */ } Main.plug(w, h, hz, dots()); Main.lost = SystemClock.uptimeMillis() + 8000; main.grip(); main.syncBackground(); }, 800); }
   static void panel(Main m) { if (wide == 0 || touch != null) return; try { File f = new File(m.root, "sys/devices/virtual/input/input4"); f.mkdirs(); Main.put(new File(f, "size"), wide + " " + high); touch = m.device(4, "msh touch screen 2", Main.PANEL); } catch (Exception e) { android.util.Log.w("msh", "second touch panel", e); } }
   /** HarmonyOS starts again: the old panel went with it. The screen itself is told to its display driver when that connects (native/screen.cc). */
   static void again(Main m) { shut(); panel(m); }
