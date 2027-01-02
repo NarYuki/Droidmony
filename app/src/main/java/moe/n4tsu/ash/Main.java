@@ -12,7 +12,7 @@ import java.util.*;
 /** Starts HarmonyOS' init in the runtime (libmsh.so, an ordinary program in the app's library folder) and shows its screen (libscreen.so). */
 public class Main extends Activity implements SurfaceHolder.Callback, View.OnTouchListener {
   static { System.loadLibrary("screen"); System.loadLibrary("cam"); }
-  static native int listen(long magic); static native int chipNext(int chip); static native void btVolume(int v); static native void screen(int which, int w, int h, int hz, int dpi); static native void surface(int which, Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees, boolean tablet); static native boolean filming(); static native long hold(boolean asleep); static native long layer(long held, int i, int[] to); static native boolean drop(long held); static native long shown(); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native void quiet(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senFold(long ts, int hall, float angle); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count); static native int wifiNext(byte[] out, int cap); static native void wifiDone(int id, int res); static native int gpsNext(int[] out); static native void gpsFix(int flags, int sats, double lat, double lon, double alt, float speed, float bearing, float hacc, float vacc, float sacc, float bacc, long timeMs, long bootNs);
+  static native int listen(long magic); static native int chipNext(int chip); static native void btVolume(int v); static native void screen(int which, int w, int h, int hz, int dpi); static native void surface(int which, Object surface, int w, int h, int hz, int dpi, int panelW, int panelH, int rotation, int mode); static native long frames(); static native int asleep(); static native int brightness(); static native void cameras(String look); static native void forget(); static native void lies(int degrees, boolean tablet); static native boolean filming(); static native long hold(boolean asleep); static native long layer(long held, int i, int[] to); static native boolean drop(long held); static native long shown(); static native void shot(long held, int[] to, int w, int h); static native long pulse(); static native void unseen(boolean on); static native void quiet(boolean on); static native int vibNext(int[] out, int cap); static native void senCatalog(int[] types, float[] ranges, float[] res, float[] powers, int[] minUs, int[] maxUs, int count); static native int senNext(int[] out); static native void senFold(long ts, int hall, float angle); static native void senEvent(int type, long ts, int acc, float v0, float v1, float v2, float v3, int count); static native int wifiNext(byte[] out, int cap); static native void wifiDone(int id, int res); static native int gpsNext(int[] out); static native void gpsFix(int flags, int sats, double lat, double lon, double alt, float speed, float bearing, float hacc, float vacc, float sacc, float bacc, long timeMs, long bootNs);
   static android.content.Context appCtx;
   static int torch(int cam, float level) {
     try {
@@ -48,7 +48,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void nudge() { synchronized (napLock) { nudged = true; napLock.notifyAll(); } }
   protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getBooleanExtra("menu", false)) { menu = true; nudge(); } int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
   /** Settings that count at once: the overlay, the volume keys, what HarmonyOS is told about the network, the time zone. */
-  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); h.post(() -> { plate(); pip(); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
+  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); h.post(() -> { plate(); pip(); refitDisplay(); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
   /** How the menu is opened is the same for all containers: looked up whenever this window comes to the front. The button is there as long as HarmonyOS has a picture. */
   volatile String way = "swipe"; Knob knob; void way() { way = Store.INSTANCE.app(this).get("menu"); knob(); }
   void knob() { h.post(() -> { if (knob != null) knob.setVisibility(!inPip && !way.equals("swipe") && frames() > 0 && (rec == null || !rec.official) ? View.VISIBLE : View.GONE); }); }
@@ -322,23 +322,29 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     super.onStop(); boolean current; synchronized (turnOf) { seen = false; current = now == this; } if (current) syncBackground();
   }
   static boolean inFront() { synchronized (turnOf) { return seen; } }
-  static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(which(), null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(which(), s, upW(), upH(), 30, dots, panelW, panelH, mount()); whose = 2; return true; } }
+  static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(which(), null, 0, 0, 0, 0, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(which(), s, upW(), upH(), 30, dots, panelW, panelH, mount(), 0); whose = 2; return true; } }
   public void surfaceCreated(SurfaceHolder h) { }
+  droidmony.DisplayMode displayMode() { return droidmony.DisplayMode.Companion.of(conf.get(droidmony.Settings.DISPLAY_MODE)); }
+  void refitDisplay() {
+    if (now != this || !seen || whose != 1 || panel == null || panel.getMode() == displayMode() || !view.getHolder().getSurface().isValid()) return;
+    forgetFingers();
+    surfaceChanged(view.getHolder(), 0, width, height);
+  }
   public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
     if (w <= 0 || h <= 0 || pc && w < h && (!pad || panelW == 0)) return;
     follows(); int r = rotation();
     lie(); if ((!pc || pad) && (pose < 0 || panel != null && panel.getRotation() != r)) posture(pose());
     synchronized (turnOf) {
       if (pc && panelW == 0) { panelW = w; panelH = h; }
-      width = w; height = h; if (pad) side = r; panel = new Panel(panelW, panelH, w, h, r); mknown = false;
+      width = w; height = h; if (pad) side = r; panel = new Panel(panelW, panelH, w, h, r, displayMode()); mknown = false;
       android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
       dots = pc ? Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi) : dm.densityDpi; whose = 1;
-      surface(which(), holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);
+      surface(which(), holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r, panel.getMode().ordinal());
     }
     sized.countDown();
     this.h.post(this::pip);
   }
-  public void surfaceDestroyed(SurfaceHolder h) { synchronized (turnOf) { if (whose == 1) { surface(which(), null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } } }
+  public void surfaceDestroyed(SurfaceHolder h) { synchronized (turnOf) { if (whose == 1) { surface(which(), null, 0, 0, 0, 0, 0, 0, 0, 0); whose = 0; } } }
   volatile boolean refused; // the container could not be started and says why: back leaves
   Report report;
   /** The same start again, after one that was refused. */

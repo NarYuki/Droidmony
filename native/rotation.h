@@ -4,12 +4,19 @@ struct ARect{ int l,t,r,b; };
 // HarmonyOS reports rectangles on its fixed physical panel. Only Android's surface turns.
 struct Viewport {
   int w,h,rotation;
-  double scale,left,top;
-  void fit(int panelW,int panelH,int surfaceW,int surfaceH,int r){
+  enum Mode { Fit, Native, Stretch, Fill }; // shared DisplayMode
+  double scaleX,scaleY,left,top;
+  void fit(int panelW,int panelH,int surfaceW,int surfaceH,int r,int mode=Fit){
     w=panelW; h=panelH; rotation=r&3;
     int width=rotation&1?h:w,height=rotation&1?w:h;
     double sx=(double)surfaceW/width,sy=(double)surfaceH/height;
-    scale=sx<sy?sx:sy; left=(surfaceW-width*scale)/2; top=(surfaceH-height*scale)/2;
+    switch(mode){
+      case Native: scaleX=scaleY=1; break;
+      case Stretch: scaleX=sx; scaleY=sy; break;
+      case Fill: scaleX=scaleY=sx>sy?sx:sy; break;
+      default: scaleX=scaleY=sx<sy?sx:sy;
+    }
+    left=(surfaceW-width*scaleX)/2; top=(surfaceH-height*scaleY)/2;
   }
   // The ANativeWindowTransform of a picture that HarmonyOS itself wants turned clockwise by so many quarters (a page on its side).
   // Display.getRotation() counts counterclockwise turns from panel to surface.
@@ -22,7 +29,7 @@ struct Viewport {
     }
     // Round shared edges, not widths, so adjacent layers still meet after a resize.
     auto edge=[](double v){ return (int)__builtin_floor(v+.5); };
-    return {edge(left+d.l*scale),edge(top+d.t*scale),edge(left+d.r*scale),edge(top+d.b*scale)};
+    return {edge(left+d.l*scaleX),edge(top+d.t*scaleY),edge(left+d.r*scaleX),edge(top+d.b*scaleY)};
   }
 };
 

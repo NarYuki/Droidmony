@@ -748,4 +748,9 @@
     <string name="sync_hotspot_config">双向同步热点配置</string>
     <string name="sync_hotspot_config_note">在鸿蒙中修改名称、密码或频段也会更改 Android 热点。热点重启会断开已连接的设备。启动时或两边同时修改时以 Android 为准。鸿蒙可显示并保存密码，关闭同步后仍会保留。</string>
     <string name="sync_hotspot_note">允许此容器开关 Android 的真实热点，并在可用时查看已连接设备的名称、IP 地址和 MAC 地址。热点配置沿用 Android 设置。关闭热点将断开已连接的设备。</string>
+    <string name="display_mode">显示方式</string>
+    <string name="mode_fit">等比适配</string>
+    <string name="mode_native">原生（1:1）</string>
+    <string name="mode_stretch">拉伸</string>
+    <string name="mode_fill">填充裁剪</string>
 </resources>

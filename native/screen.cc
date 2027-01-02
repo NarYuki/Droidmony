@@ -292,13 +292,13 @@ J long Java_moe_n4tsu_ash_Main_pulse(void*,void*){ return (long)__atomic_load_n(
 static void leave(Scr&z){ z.visible=false; if(z.root){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_reparent(t,z.root,nullptr); ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); for(int i=0;i<D_MAXL;i++){ if(z.sc[i])ASurfaceControl_release(z.sc[i]); z.sc[i]=nullptr; if(z.onsc[i])buf_drop(z.onsc[i],1,false); z.onsc[i]=0; z.shown[i]=false; z.over[i]=0; } ASurfaceControl_release(z.root); z.root=nullptr; } if(z.win){ ANativeWindow_release(z.win); z.win=nullptr; } }
 // The size of a screen, before HarmonyOS starts: it stays as long as the app runs.
 J void Java_moe_n4tsu_ash_Main_screen(void*,void*,int which,int w,int h,int hz,int dpi){ Scr&z=S[which==1]; z.sl.lock(); if(!z.W){ z.H=h; z.HZ=hz; z.DPI=dpi; __atomic_store_n(&z.W,w,__ATOMIC_RELEASE); } z.sl.unlock(); LOG("screen %d: %dx%d, %d dots an inch",which,z.W,z.H,z.DPI); }
-J void Java_moe_n4tsu_ash_Main_surface(void*env,void*,int which,void*surface,int w,int h,int hz,int dpi,int panelW,int panelH,int rotation){
+J void Java_moe_n4tsu_ash_Main_surface(void*env,void*,int which,void*surface,int w,int h,int hz,int dpi,int panelW,int panelH,int rotation,int mode){
   Scr&z=S[which==1],&other=S[which!=1]; other.sl.lock(); leave(other); other.sl.unlock(); if(front!=(which==1)){ front=which==1; if(z.light>=0)lit(z.light); }
   z.sl.lock();
   Win*n=(surface&&w>0&&h>0&&panelW>0&&panelH>0)?ANativeWindow_fromSurface(env,surface):nullptr;
   if(n&&n==z.win&&z.root){
     ANativeWindow_release(n);
-    z.viewport.fit(z.W,z.H,w,h,rotation); z.pace=hz; z.visible=true; refit(z);
+    z.viewport.fit(z.W,z.H,w,h,rotation,mode); z.pace=hz; z.visible=true; refit(z);
     LOG("screen %d: refit %dx%d %d Hz, panel %dx%d rotation %d",which,w,h,hz,z.W,z.H,rotation);
     z.sl.unlock(); return;
   }
@@ -307,7 +307,7 @@ J void Java_moe_n4tsu_ash_Main_surface(void*env,void*,int which,void*surface,int
     z.root=ASurfaceControl_createFromWindow(n,"msh"); if(z.root)for(auto&s:z.sc)s=ASurfaceControl_create(z.root,"msh layer");
     if(z.root)z.win=n; else ANativeWindow_release(n);
     if(!z.W){ z.W=panelW; z.H=panelH; z.HZ=hz; z.DPI=dpi; }
-    z.viewport.fit(z.W,z.H,w,h,rotation); z.pace=hz; z.visible=z.root!=nullptr; if(z.root)again(z);
+    z.viewport.fit(z.W,z.H,w,h,rotation,mode); z.pace=hz; z.visible=z.root!=nullptr; if(z.root)again(z);
     LOG("screen %d: surface %dx%d %d Hz, panel %dx%d rotation %d",which,w,h,hz,z.W,z.H,rotation);
   }
   z.sl.unlock();

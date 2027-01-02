@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.*
 import moe.n4tsu.ash.ui.*
 import droidmony.*
+import droidmony.DisplayMode
 import kotlinx.coroutines.*
 
 /** What three fingers bring over HarmonyOS' screen: from above when it stands upright, from the left when it lies on its side. HarmonyOS goes on behind it. */
@@ -58,6 +59,14 @@ class Menu : ComponentActivity() {
             Quick(R.drawable.ic_visibility, t(R.string.stay_on), d.conf.on(Settings.AWAKE), size = 48.dp) { l.set(d.id, Settings.AWAKE, if (d.conf.on(Settings.AWAKE)) "0" else "1") }
             Quick(R.drawable.ic_picture_in_picture, t(R.string.pip_short), pip, size = 48.dp) { pip = !pip; Store.app(appCtx, Settings.PIP, if (pip) "1" else "0") }
         }
+        val mode = DisplayMode.of(d.conf[Settings.DISPLAY_MODE])
+        val label = when (mode) {
+            DisplayMode.FIT -> R.string.mode_fit
+            DisplayMode.NATIVE -> R.string.mode_native
+            DisplayMode.STRETCH -> R.string.mode_stretch
+            DisplayMode.FILL -> R.string.mode_fill
+        }
+        Group { page(R.drawable.ic_fullscreen, l.t(R.string.display_mode), l.t(label)) { l.set(d.id, Settings.DISPLAY_MODE, mode.next().key) } }
         Group { page(R.drawable.ic_terminal, l.t(R.string.root_shell), l.t(R.string.type_commands)) { close { l.page("device/${d.id}/shell") } }; page(R.drawable.ic_description, l.t(R.string.logs), "hilog · kernel · init · runtime") { close { l.page("device/${d.id}/logs") } }; page(R.drawable.ic_tune, l.t(R.string.all_about_this_container), l.t(R.string.apps_files_system)) { close { l.page("device/${d.id}") } } }
         val h = ButtonDefaults.MediumContainerHeight; var sure by remember { mutableStateOf(false) }; if (sure) Sure(t(R.string.switch_harmonyos_off), t(R.string.it_is_shut_down_in), t(R.string.switch_off), close = { sure = false }) { close { l.stop(d.id) } }
         Button({ sure = true }, shapes = ButtonDefaults.shapesFor(h), modifier = Modifier.fillMaxWidth().heightIn(h), contentPadding = ButtonDefaults.contentPaddingFor(h)) { Sign(R.drawable.ic_power_settings_new); Spacer(Modifier.width(8.dp)); Text(t(R.string.switch_off)) }

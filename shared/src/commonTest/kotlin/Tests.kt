@@ -56,6 +56,27 @@ class Tests {
         assertEquals(0, Mouse.step(0, 0, 1919)); assertEquals(0, Mouse.step(1919, 1919, 1919)); assertEquals(-5, Mouse.step(10, 5, 1919))
     }
 
+    @Test fun displayModes() {
+        assertEquals(DisplayMode.FIT, DisplayMode.of("unknown"))
+        assertEquals(DisplayMode.entries.toList(), generateSequence(DisplayMode.FIT) { it.next() }.take(4).toList())
+        assertEquals(DisplayMode.FIT, DisplayMode.FILL.next())
+        for (r in 0..3) {
+            fun panel(mode: DisplayMode) = Panel(if (r % 2 == 0) 200 else 100, if (r % 2 == 0) 100 else 200, 300, 300, r, mode)
+            assertFalse(panel(DisplayMode.FIT).contains(150f, 74f))
+            assertTrue(panel(DisplayMode.FIT).contains(150f, 75f))
+            assertFalse(panel(DisplayMode.NATIVE).contains(49f, 100f))
+            assertEquals(1, panel(DisplayMode.NATIVE).column(51f))
+            assertEquals(50, panel(DisplayMode.STRETCH).column(75f))
+            assertEquals(25, panel(DisplayMode.STRETCH).row(75f))
+            assertEquals(50, panel(DisplayMode.FILL).column(0f))
+            for (mode in DisplayMode.entries) {
+                val p = panel(mode)
+                assertEquals(listOf(100, 49, 99, 50)[r], p.x(150f, 150f))
+                assertEquals(listOf(50, 100, 49, 99)[r], p.y(150f, 150f))
+            }
+        }
+    }
+
     @Test fun panel() {
         val corners = listOf(0 to 0, 1199 to 0, 1199 to 2669, 0 to 2669)
         for (r in 0..3) {

@@ -15,6 +15,14 @@ int main(){
     check(v.place(panel),{0,0,w,h});
     check(v.place(part),expected[r]);
   }
+  for(int r=0;r<4;r++){
+    int w=r&1?100:200,h=r&1?200:100;
+    ARect full={0,0,w,h};
+    v.fit(w,h,300,300,r,Viewport::Fit); check(v.place(full),{0,75,300,225});
+    v.fit(w,h,300,300,r,Viewport::Native); check(v.place(full),{50,100,250,200});
+    v.fit(w,h,300,300,r,Viewport::Stretch); check(v.place(full),{0,0,300,300});
+    v.fit(w,h,300,300,r,Viewport::Fill); check(v.place(full),{-150,0,450,300});
+  }
   // a page on its side on an upright surface is turned by Android; on a surface turned the same way it needs no turn
   v.fit(1200,2672,1200,2672,0);
   assert(v.turned(1)==4&&v.turned(2)==3&&v.turned(3)==7);
