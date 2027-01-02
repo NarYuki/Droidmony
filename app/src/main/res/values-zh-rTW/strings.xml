@@ -443,6 +443,9 @@
     <string name="saved_most_files_are_read">已儲存。大多數檔案會在下次啟動時生效。</string>
     <string name="save">儲存</string>
     <string name="save_to_android">匯出至 Android</string>
+    <string name="save_empty_file">要匯出空白檔案嗎？</string>
+    <string name="empty_file_note">此檔案為 0 B。若仍在寫入，請稍後再試。</string>
+    <string name="export_incomplete">無法確認檔案已完整匯出，請檢查目標檔案。</string>
     <string name="back_to_the_original">還原原始檔案</string>
     <string name="restored">已還原</string>
     <string name="shared_with_another_container_saving">此檔案與其他容器共用。儲存後，「%1$s」將使用自己的副本。</string>

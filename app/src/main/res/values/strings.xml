@@ -483,6 +483,9 @@
     <string name="saved_most_files_are_read">Saved; most files are read at the next start.</string>
     <string name="save">Save</string>
     <string name="save_to_android">Save to Android</string>
+    <string name="save_empty_file">Save an empty file?</string>
+    <string name="empty_file_note">This file is 0 B. If it is still being written, wait and try again.</string>
+    <string name="export_incomplete">Could not verify the saved file. It may be incomplete.</string>
     <string name="back_to_the_original">Back to the original</string>
     <string name="restored">Restored</string>
     <!-- %1$s: name of the container -->
