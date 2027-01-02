@@ -17,14 +17,6 @@
    "value": "ファイル"
   },
   {
-   "name": "running_in",
-   "value": "Droidmony %sで動作中"
-  },
-  {
-   "name": "system",
-   "value": "HarmonyOS"
-  },
-  {
    "name": "android",
    "value": "Android"
   },
@@ -45,20 +37,8 @@
    "value": "変更したファイル"
   },
   {
-   "name": "changes_none",
-   "value": "変更したシステムファイルはありません"
-  },
-  {
-   "name": "changes_some",
-   "value": "%d件を変更。元のファイルは保管してあります"
-  },
-  {
    "name": "restart",
    "value": "HarmonyOSを再起動"
-  },
-  {
-   "name": "restart_note",
-   "value": "システムファイルの変更の多くは、再起動後に反映されます"
   },
   {
    "name": "restart_ask",
@@ -227,10 +207,6 @@
   {
    "name": "too_long",
    "value": "ここで編集できるのは1 MBまでのテキストファイルです"
-  },
-  {
-   "name": "in_front",
-   "value": "上の階層へ"
   },
   {
    "name": "step_0",
@@ -545,12 +521,24 @@
    "value": "並べ替え"
   },
   {
-   "name": "new",
-   "value": "新規作成"
-  },
-  {
    "name": "choose_app",
    "value": "アプリを選んでください"
+  },
+  {
+   "name": "none",
+   "value": "すべて解除"
+  },
+  {
+   "name": "as_grid",
+   "value": "グリッド表示"
+  },
+  {
+   "name": "as_list",
+   "value": "リスト表示"
+  },
+  {
+   "name": "droidmony",
+   "value": "Droidmony"
   }
  ]
 }

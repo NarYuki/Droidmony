@@ -191,6 +191,7 @@ object Installer {
         val bundle get() = modules.map { it.bundle }.distinct().joinToString()
         val signed get() = modules.isNotEmpty() && modules.all { it.signed }
         val anyUnsigned get() = modules.any { !it.signed }
+        val icon get() = (modules.firstOrNull { it.icon.isNotEmpty() && it.name.endsWith(".hap", true) } ?: modules.firstOrNull { it.icon.isNotEmpty() })?.icon ?: emptyList()
         val permissions get() = modules.flatMap { it.permissions }.distinct()
     }
     private class PkgSource(val name: String, val open: () -> java.io.InputStream)
@@ -292,13 +293,15 @@ object Installer {
     fun type(d: Device) = type(d.conf[Settings.KIND])
     fun type(kind: String) = when (kind) { "pc" -> "2in1"; "tablet" -> "tablet"; else -> "phone" }
 
-    private var tried = ""
+    private var tried = ""; private var tools = ""
     /** Installs what was chosen when the container was made, once a start, as soon as HarmonyOS runs and the network costs nothing. On the main thread. */
-    fun first(c: Context, id: String, say: Say) { val d = Device(id, Store.conf(c, id)); val want = d.conf[Settings.APPS].split(',').filter { it.isNotEmpty() }; val s = Store.state(c, id)
-        if (want.isEmpty() || s.stage != Stage.READY || tried == "$id ${s.since}" || jobs.any { it.apps && it.running } || c.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered) return
-        tried = "$id ${s.since}"; val l = Updates.preload(c).of(type(d), d.conf[Fleet.VERSION]).filter { it.bundle in want }; settled(c, id, want - l.map { it.bundle }.toSet()); if (l.isNotEmpty()) addPreload(c, id, l, emptyMap(), say) }
+    fun first(c: Context, id: String, say: Say) { val d = Device(id, Store.conf(c, id)); val want = d.conf[Settings.APPS].split(',').filter { it.isNotEmpty() }; val s = Store.state(c, id); val now = "$id ${s.since}"
+        if (want.isEmpty() || s.stage != Stage.READY) return
+        if (Inside.BUNDLE in want && tools != now) { tools = now; if (Inside.about(c) == null || Inside.installed(c, id)) settled(c, id, listOf(Inside.BUNDLE)) else Inside.install(c, id, say) } // small enough for mobile data
+        val rest = want - Inside.BUNDLE; if (rest.isEmpty() || tried == now || jobs.any { it.apps && it.running } || c.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered) return
+        tried = now; val l = Updates.preload(c).of(type(d), d.conf[Fleet.VERSION]).filter { it.bundle in rest }; settled(c, id, rest - l.map { it.bundle }.toSet()); if (l.isNotEmpty()) addPreload(c, id, l, emptyMap(), say) }
     /** These need not be installed by themselves any more. */
-    private fun settled(c: Context, id: String, apps: List<String>) { val was = Store.conf(c, id)[Settings.APPS]; val now = was.split(',').filter { it !in apps }.joinToString(","); if (now != was) Store.change(c, id, Settings.APPS, now) }
+    fun settled(c: Context, id: String, apps: List<String>) { val was = Store.conf(c, id)[Settings.APPS]; val now = was.split(',').filter { it !in apps }.joinToString(","); if (now != was) Store.change(c, id, Settings.APPS, now) }
     private class Refused(m: String) : IOException(m)
 
     /** Fetches these apps and has HarmonyOS install them, each as its maker signed it. `zips`: packages the user has, by their address. One that fails does not keep the others back. */

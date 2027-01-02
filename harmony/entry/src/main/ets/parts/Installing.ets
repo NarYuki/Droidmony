@@ -1,7 +1,7 @@
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { uiMaterial } from '@kit.ArkUI';
 import { App, Apps, Door, Pack, Packs, Way, size, Started, why } from './Door';
-import { Back, Card, glass, Item, Wide } from './Glass';
+import { Back, Card, glass, Sign, Wide } from './Glass';
 
 /** Choosing packages, looking into them, and the installation: a sheet over all pages. */
 export class Install {
@@ -9,6 +9,24 @@ export class Install {
   static take(f: string[]): void { AppStorage.setOrCreate('packages', f); }
   static async pick(c: UIContext): Promise<void> {
     try { const f = await Door.choose(20, ['.hap,.hsp,.app']); if (f.length === 0) { return; } AppStorage.setOrCreate('packages', f); } catch (e) { c.getPromptAction().showToast({ message: why(e as Error) }); }
+  }
+}
+/** A package: its own icon, if it has one. */
+@Component struct Parcel {
+  @Prop pack: Pack; @Prop last: boolean; icon(): string[] { return this.pack.icon ?? []; }
+  build() {
+    Column() {
+      Row({ space: 14 }) {
+        if (this.icon().length > 0) { Stack() { ForEach(this.icon(), (f: string) => { Image(Door.uri(f)).width('100%').height('100%').draggable(false) }, (f: string) => f) }.width(48).height(48).borderRadius(12).clip(true) }
+        else { Sign({ symbol: this.pack.error ? $r('sys.symbol.xmark_circle') : $r('sys.symbol.cube_and_arrow_down'), color: this.pack.error ? $r('app.color.warn') : $r('app.color.accent'), side: 48 }) }
+        Column({ space: 2 }) {
+          Text(Door.shown(this.pack.name)).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).wordBreak(WordBreak.BREAK_ALL)
+          Text(this.pack.error ? this.pack.error : `${this.pack.bundle}\n${size(this.pack.size)}`).fontSize(13).fontColor($r('sys.color.font_secondary')).maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        if (!this.pack.error && this.pack.signed) { Text($r('app.string.signed')).fontSize(11).fontWeight(FontWeight.Medium).fontColor($r('app.color.accent')).padding({ left: 8, right: 8, top: 3, bottom: 3 }).borderRadius(10).backgroundColor($r('app.color.tint')) }
+      }.width('100%').constraintSize({ minHeight: 64 }).padding({ left: 16, right: 16, top: 10, bottom: 10 })
+      if (!this.last) { Divider().color($r('app.color.line')).margin({ left: 78, right: 16 }) }
+    }.width('100%')
   }
 }
 @Component export struct Installing {
@@ -30,7 +48,7 @@ export class Install {
     catch (e) { this.p = { step: 0, whole: 0, detail: '', error: (e as Error).message || '?', done: false }; }
     if (this.p?.done) { this.installed++; }
   }
-  leave(): void { this.turn++; for (const f of this.files) { Door.drop(f); } this.files = []; this.open = false; }
+  leave(): void { this.turn++; for (const f of this.files) { Door.drop(f); } for (const x of this.packs) { for (const f of x.icon ?? []) { Door.drop(f); } } this.files = []; this.open = false; }
 
   @Builder sheet() {
     Scroll() {
@@ -42,7 +60,7 @@ export class Install {
         else if (this.p?.done) { this.said($r('sys.symbol.checkmark_circle_fill'), $r('app.color.good'), $r('app.string.installed'), this.packs.filter((x: Pack) => !x.error).map((x: Pack) => x.bundle).join('\n')) }
         else if (this.p?.error) { this.said($r('sys.symbol.xmark_circle_fill'), $r('app.color.warn'), $r('app.string.failed'), this.p.error) }
         else {
-          Card() { ForEach(this.packs, (x: Pack, i: number) => { Item({ symbol: x.error ? $r('sys.symbol.xmark_circle') : $r('sys.symbol.cube_and_arrow_down'), color: x.error ? $r('app.color.warn') : $r('app.color.accent'), title: Door.shown(x.name), note: x.error ? x.error : `${x.bundle}\n${size(x.size)}`, mark: x.error ? '' : x.signed ? $r('app.string.signed') : '', last: i === this.packs.length - 1 }) }, (x: Pack) => x.name) }
+          Card() { ForEach(this.packs, (x: Pack, i: number) => { Parcel({ pack: x, last: i === this.packs.length - 1 }) }, (x: Pack) => x.name) }
           if (this.packs.some((x: Pack) => !x.error && !x.signed)) { Text($r('app.string.unsigned')).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%').padding({ left: 8, right: 8 }) }
           if (this.wants().length > 0) {
             Card() {

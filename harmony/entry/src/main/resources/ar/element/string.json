@@ -17,14 +17,6 @@
    "value": "الملفات"
   },
   {
-   "name": "running_in",
-   "value": "يعمل داخل Droidmony %s"
-  },
-  {
-   "name": "system",
-   "value": "HarmonyOS"
-  },
-  {
    "name": "android",
    "value": "Android"
   },
@@ -45,20 +37,8 @@
    "value": "الملفات المعدّلة"
   },
   {
-   "name": "changes_none",
-   "value": "لم يُعدَّل أي ملف نظام"
-  },
-  {
-   "name": "changes_some",
-   "value": "عُدّل %d، والنسخ الأصلية محفوظة"
-  },
-  {
    "name": "restart",
    "value": "إعادة تشغيل HarmonyOS"
-  },
-  {
-   "name": "restart_note",
-   "value": "تسري معظم تعديلات ملفات النظام بعد إعادة التشغيل"
   },
   {
    "name": "restart_ask",
@@ -227,10 +207,6 @@
   {
    "name": "too_long",
    "value": "يمكن هنا تعديل الملفات النصية حتى 1 ميغابايت فقط"
-  },
-  {
-   "name": "in_front",
-   "value": "مستوى أعلى"
   },
   {
    "name": "step_0",
@@ -545,12 +521,24 @@
    "value": "الترتيب حسب"
   },
   {
-   "name": "new",
-   "value": "جديد"
-  },
-  {
    "name": "choose_app",
    "value": "اختر تطبيقًا"
+  },
+  {
+   "name": "none",
+   "value": "إلغاء تحديد الكل"
+  },
+  {
+   "name": "as_grid",
+   "value": "عرض كشبكة"
+  },
+  {
+   "name": "as_list",
+   "value": "عرض كقائمة"
+  },
+  {
+   "name": "droidmony",
+   "value": "Droidmony"
   }
  ]
 }

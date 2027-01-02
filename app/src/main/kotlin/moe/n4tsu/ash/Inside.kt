@@ -31,7 +31,7 @@ object Inside {
     fun install(c: Context, id: String, say: Say): Job { val t = about(c)!!; return Installer.tools(c, id, say) { Tools.hap(parts(c, t), Installer.version(c), code(c)).inputStream() } }
     private fun code(c: Context) = c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode
     /** From Installer, once HarmonyOS has taken it. */
-    fun arrived(c: Context, id: String) { about(c)?.let { Store.change(c, id, Settings.INSIDE, stamp(c, it)) } }
+    fun arrived(c: Context, id: String) { Installer.settled(c, id, listOf(BUNDLE)); about(c)?.let { Store.change(c, id, Settings.INSIDE, stamp(c, it)) } }
     /** What tells one build of the app from another. */
     private fun stamp(c: Context, t: Tools) = "${t.sum.take(16)}-${code(c)}"
 
@@ -55,7 +55,7 @@ object Inside {
 
     private fun work(c: Context, id: String, data: File, q: Map<String, Any?>): Map<String, Any?> { val tree = Tree(c, id); val path = (q["path"] as? String ?: "").trim('/'); val say = Store.say(c); val chores = Chores(c, id); val door = data.parentFile!!; fun file(x: Any?) = plain(File(data, name(x)), door)
         return when (val what = q["do"]) {
-            "hello" -> { val d = Store.all(c).first { it.id == id }; mapOf("container" to d.name, "droidmony" to Installer.version(c), "system" to Store.conf(c, id)["firmware.version"], "model" to Store.conf(c, id)["firmware.model"], "free" to Installer.free(c), "android" to android.os.Build.VERSION.RELEASE) }
+            "hello" -> { val d = Store.all(c).first { it.id == id }; mapOf("container" to d.name, "droidmony" to Installer.version(c), "system" to Store.conf(c, id)["firmware.version"], "model" to Store.conf(c, id)["firmware.model"], "free" to Installer.free(c), "whole" to android.os.StatFs(c.filesDir.path).totalBytes, "android" to android.os.Build.VERSION.RELEASE) }
             "list" -> mapOf("path" to tree.name(path), "files" to tree.list(path).map(chores::line))
             "read" -> { val f = tree.real(path); if (!f.isFile) throw IOException(path); if (Installer.free(c) < f.length() + (256L shl 20)) throw IOException(say(R.string.android_has_too_little_free)); val o = File(data, name(q["as"])); if (o.exists()) plain(o, door); f.inputStream().use { i -> o.outputStream().use { i.copyTo(it) } }; Os.chmod(o.path, 420)
                 val b = if (f.length() <= TEXT) f.readBytes() else null; mapOf("size" to f.length(), "text" to (b != null && b.none { it == 0.toByte() } && String(b).toByteArray().contentEquals(b)), "mode" to (Os.stat(f.path).st_mode and 4095), "changed" to (tree.backup(path) != null)) }
@@ -78,7 +78,7 @@ object Inside {
                 mapOf("bundle" to a.bundle, "name" to (x?.name ?: a.bundle), "icon" to if (x?.icon != null) i else "", "system" to Installer.system(a.bundle)) }) }
             "open" -> mapOf("text" to Installer.open(c, id, q["bundle"] as String))
             "remove" -> mapOf("text" to Installer.uninstall(c, id, q["bundle"] as String))
-            "inspect" -> mapOf("packages" to Installer.inspectFiles(c, (q["files"] as List<*>).map(::file)).map { mapOf("name" to it.name, "size" to it.size, "bundle" to it.bundle, "signed" to it.signed, "permissions" to it.permissions, "error" to (it.error ?: "")) })
+            "inspect" -> mapOf("packages" to Installer.inspectFiles(c, (q["files"] as List<*>).map(::file)).map { mapOf("name" to it.name, "size" to it.size, "bundle" to it.bundle, "signed" to it.signed, "permissions" to it.permissions, "error" to (it.error ?: ""), "icon" to it.icon.mapIndexed { k, b -> "face-${System.nanoTime()}-$k".also { n -> val o = File(data, n); o.writeBytes(b); Os.chmod(o.path, 420) } }) })
             "install" -> { val f = (q["files"] as List<*>).map(::file); val j = Installer.hapFiles(c, id, f, say, resign = !Store.conf(c, id).on(Settings.KEEP_SIG), grantAcls = q["grant"] != false, deleteAfter = true); jobs[j.number] = j; mapOf("job" to j.number) }
             "job" -> { val j = jobs[number(q["job"])] ?: throw IOException("job"); mapOf("step" to j.step, "whole" to j.whole, "detail" to j.detail, "error" to (j.error ?: ""), "done" to j.done) }
             "restart" -> { Thread { Thread.sleep(400); Store.shell(c, id, "reboot", 20) }.start(); emptyMap() }
