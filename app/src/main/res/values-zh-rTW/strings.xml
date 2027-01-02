@@ -24,6 +24,7 @@
     <string name="free_space">可用空間</string>
     <string name="needs">%1$s（需要：至少 %2$s）</string>
     <string name="only_adreno_and_mali_are_supported">只有 Adreno（Snapdragon）、Mali-G76（麒麟 990）以及 Mali-G310、G610、G710 及更新的 Mali、Immortalis GPU 才能顯示 HarmonyOS 的畫面。</string>
+    <string name="cpu_phone_firmware_unsupported">此處理器缺少 ARMv8.1/8.3 指令（atomics 與 lrcpc），手機韌體（Pura、Mate）無法啟動；但 MatePad Air 等平板或電腦韌體仍可嘗試執行。</string>
     <string name="linux_4_19_or_newer">需要 4.19 或更新版本的核心。</string>
     <string name="not_enough_memory">記憶體不足</string>
     <string name="memory_too_low">至少需要 6 GB 記憶體。記憶體低於此容量的裝置在啟動 HarmonyOS 時會被 Android 強制結束。</string>
@@ -749,4 +750,6 @@
     <string name="sync_hotspot_config">雙向同步熱點設定</string>
     <string name="sync_hotspot_config_note">在鴻蒙中修改名稱、密碼或頻段也會變更 Android 熱點。熱點重新啟動會中斷已連線裝置的連線。啟動時或兩邊同時修改時以 Android 為準。鴻蒙可顯示並儲存密碼，關閉同步後仍會保留。</string>
     <string name="sync_hotspot_note">允許此容器開關 Android 的實際熱點，並在可用時查看已連線裝置的名稱、IP 位址和 MAC 位址。熱點設定沿用 Android 設定。關閉熱點將中斷已連線的裝置。</string>
+    <string name="external_display">外接顯示器</string>
+    <string name="external_display_shows_second">連接期間，在上面顯示HarmonyOS的第二個螢幕</string>
 </resources>

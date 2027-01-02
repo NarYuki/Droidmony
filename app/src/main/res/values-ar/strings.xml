@@ -29,6 +29,7 @@
     <!-- %1$s: free space, like 20 GB; %2$s: space that is needed -->
     <string name="needs">%1$s · المطلوب %2$s</string>
     <string name="only_adreno_and_mali_are_supported">لا يستطيع HarmonyOS رسم شاشته إلا على معالجات الرسوميات Adreno (Snapdragon) وMali-G76 (Kirin 990) ومعالجات Mali أو Immortalis الأحدث، بدءًا من Mali-G310 وG610 وG710.</string>
+    <string name="cpu_phone_firmware_unsupported">يفتقر هذا المعالج إلى تعليمات ARMv8.1/8.3 (atomics وlrcpc). لن تعمل برامج الهواتف (Pura وMate)، بينما قد تعمل برامج الأجهزة اللوحية أو الحواسيب مثل MatePad Air.</string>
     <string name="linux_4_19_or_newer">مطلوب Linux 4.19 أو أحدث.</string>
     <string name="not_enough_memory">الذاكرة غير كافية</string>
     <string name="memory_too_low">يلزم توفر 6 GB من الذاكرة على الأقل. في الأجهزة ذات الذاكرة الأقل، يغلق Android تطبيق Droidmony أثناء تشغيل HarmonyOS.</string>
@@ -796,4 +797,6 @@
     <string name="droidmony_in_harmonyos_there">مثبّت، انقر للفتح</string>
     <string name="this_name_is_reserved">%1$s هو اسم تطبيق Droidmony نفسه</string>
     <string name="there_is_already_one">يوجد عنصر بهذا الاسم</string>
+    <string name="external_display">شاشة خارجية</string>
+    <string name="external_display_shows_second">أثناء توصيلها يعرض HarmonyOS شاشته الثانية عليها</string>
 </resources>

@@ -68,6 +68,7 @@ fun askWifi(h: Home?) = h?.ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifes
                 line(R.drawable.ic_storage, l.t(R.string.free_space), l.t(R.string.needs, Meter.size(l.free), Meter.size(room))) { State(much) }
             }
             if (!Limits.gpu) Notice(R.drawable.ic_error, t(R.string.only_adreno_and_mali_are_supported), true)
+            if (!Limits.cpuPhoneGood) Notice(R.drawable.ic_warning, t(R.string.cpu_phone_firmware_unsupported), false)
             if (!Limits.kernelGood) Notice(R.drawable.ic_error, t(R.string.linux_4_19_or_newer), true)
             if (!ramOk) Notice(R.drawable.ic_error, t(R.string.memory_too_low), true)
             else if (!ramGood) Notice(R.drawable.ic_warning, t(R.string.memory_tight), false)
