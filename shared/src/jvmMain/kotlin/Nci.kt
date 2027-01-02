@@ -15,19 +15,20 @@ interface Tags {
 
 /**
  * An NFC chip that does not exist: HarmonyOS talks NCI with it as with a real one (NFC Forum, NFC Controller Interface 2.0), and the phone's own NFC reads the tags.
- * Only reading and writing tags: Android has no way for an app to pass on card emulation as a whole, and the secure element stays closed to it.
+ * Reading and writing tags poll from Android; card emulation (a reader tapping this phone) is proxied through Android's HostApduService, with the secure elements left closed.
  */
 class Nci(private val tags: Tags, private val log: (String) -> Unit = {}, private val out: (ByteArray) -> Unit) {
     /** id: its number; a: the two bytes ATQA; sak; more: the historical bytes (A) or the answer to ATTRIB (B); answer: SENSB_RES or SENSF_RES without its first byte; flag, family: of a V tag. apdu: it understands ISO-DEP. */
     class Tag(val kind: Int, val id: ByteArray, val a: ByteArray = ByteArray(2), val sak: Int = 0, val apdu: Boolean = false, val more: ByteArray = ByteArray(0), val answer: ByteArray = ByteArray(0), val flag: Int = 0, val family: Int = 0)
     private enum class State { IDLE, LOOKING, ACTIVE, ASLEEP }
     private var state = State.IDLE; private var tag: Tag? = null; private var kinds = 0; private var protocol = 0; private var frame = false; private var rest = ByteArray(0)
+    private var listen = false; private var emulating = false; private var ce: ((ByteArray?) -> Unit)? = null
     private val config = HashMap<Int, ByteArray>(); private val unknown = HashSet<Int>(); private var asked: ((Boolean) -> Unit)? = null; private var answer: ((ByteArray?) -> Unit)? = null
 
     fun run(i: InputStream) { try { while (true) { val h = exact(i, 3) ?: return; val b = exact(i, h.u8(2)) ?: return; take(h.u8(0), h.u8(1), b) } } catch (_: EOFException) { } finally { synchronized(this) { stop(); config.clear() } } }
     private fun exact(i: InputStream, n: Int): ByteArray? { val b = ByteArray(n); var p = 0; while (p < n) { val k = i.read(b, p, n - p); if (k < 0) return null; p += k }; return b }
 
-    private fun stop() { if (state != State.IDLE) tags.look(0); rest(State.IDLE); tag = null }
+    private fun stop() { listen = false; emulating = false; ce?.invoke(null); ce = null; if (state != State.IDLE) tags.look(0); rest(State.IDLE); tag = null }
     private fun rest(s: State) { state = s; rest = ByteArray(0); asked = null; answer = null }
     private fun reply(g: Int, o: Int, b: ByteArray = bytes(0)) = out(Bytes().of(0x40 or g, o, b.size).raw(b).done())
     private fun tell(g: Int, o: Int, b: ByteArray) = out(Bytes().of(0x60 or g, o, b.size).raw(b).done())
@@ -42,9 +43,12 @@ class Nci(private val tags: Tags, private val log: (String) -> Unit = {}, privat
         0x009 -> reply(0, 9) // the screen and the lock
         // looking for tags
         0x100, 0x101 -> reply(1, o)
-        0x103 -> { kinds = 0; repeat(b.u8(0)) { kinds = kinds or when (b.u8(1 + 2 * it)) { 0, 3 -> A; 1 -> B; 2, 5 -> F; 6 -> V; else -> 0 } }; reply(1, 3); tag = null; rest(State.LOOKING); tags.look(kinds) }
+        0x103 -> { var p = 0; kinds = 0; listen = false; repeat(b.u8(0)) { val m = b.u8(1 + 2 * it); val k = when (m and 0x7f) { 0, 3 -> A; 1 -> B; 2, 5 -> F; 6 -> V; else -> 0 }; if (m and 0x80 != 0) listen = true else { kinds = kinds or k; p = p or k } }
+            if (emulating) { emulating = false; ce?.invoke(null); ce = null }; reply(1, 3); tag = null; rest(State.LOOKING); tags.look(p) }
         0x104 -> { val t = tag; if (state != State.ASLEEP || t == null) reply(1, 4, bytes(1)) else { reply(1, 4); protocol = b.u8(1); frame = b.u8(2) == FRAME; asked = { here -> if (here) begin(t) else { state = State.LOOKING; tell(0, 7, bytes(0xa1)); tags.look(kinds) } }; tags.ask() } }
-        0x106 -> { val was = state; val how = b.u8(0); reply(1, 6); when (how) { 0 -> stop(); 1, 2 -> if (was == State.ACTIVE) rest(State.ASLEEP); else -> { tag = null; rest(State.LOOKING); tags.look(kinds) } }; if (was == State.ACTIVE) tell(1, 6, bytes(how, 0)) }
+        0x106 -> { val was = state; val how = b.u8(0); reply(1, 6)
+            if (emulating) { emulating = false; ce?.invoke(null); ce = null; rest(State.LOOKING); tell(1, 6, bytes(how, 0)) }
+            else { when (how) { 0 -> stop(); 1, 2 -> if (was == State.ACTIVE) rest(State.ASLEEP); else -> { tag = null; rest(State.LOOKING); tags.look(kinds) } }; if (was == State.ACTIVE) tell(1, 6, bytes(how, 0)) } }
         0x108 -> { reply(1, 8); val t = tag; if (t?.kind == F && state == State.ACTIVE) tell(1, 8, Bytes().of(0, 1, t.answer.size).raw(t.answer).done()) else tell(1, 8, bytes(0xb2, 0)) }
         0x110 -> { reply(1, 0x10); asked = { here -> tell(1, 0x10, bytes(if (here) 0 else 3)) }; tags.ask() }
         // the secure elements: there are none
@@ -58,7 +62,7 @@ class Nci(private val tags: Tags, private val log: (String) -> Unit = {}, privat
         out(Bytes().of(1, 0, r.size + 1, 0x80 or pipe).raw(r).done()) }
 
     /** What is for the tag. */
-    private fun data(head: Int, b: ByteArray) { tell(0, 6, bytes(1, 0, 1)); if (state != State.ACTIVE) return; rest += b; if (head and 16 != 0) return; val m = rest; rest = ByteArray(0)
+    private fun data(head: Int, b: ByteArray) { tell(0, 6, bytes(1, 0, 1)); if (emulating && state == State.ACTIVE) { rest += b; if (head and 16 != 0) return; val m = rest; rest = ByteArray(0); val f = ce; ce = null; f?.invoke(m); return }; if (state != State.ACTIVE) return; rest += b; if (head and 16 != 0) return; val m = rest; rest = ByteArray(0)
         if (!frame && m.isEmpty()) { asked = { here -> if (here) give(m) else lost() }; tags.ask(); return } // only whether it is there
         if (frame && tag?.kind == A && m.size == 2 && m.u8(0) == 0x50) return // HLTA: has no answer, and the phone keeps the tag awake
         answer = { r -> if (r != null) give(if (frame) r + 0 else r) else { asked = { here -> if (!here) lost() else if (!frame) tell(0, 8, bytes(0xb2, 0)) }; tags.ask() } }; tags.send(m) } // for bare frames HarmonyOS keeps the time itself
@@ -68,7 +72,16 @@ class Nci(private val tags: Tags, private val log: (String) -> Unit = {}, privat
     @Synchronized fun answered(b: ByteArray?) { val f = answer; answer = null; f?.invoke(b) }
     @Synchronized fun here(yes: Boolean) { val f = asked; asked = null; f?.invoke(yes) }
     /** The tag has been taken away. */
-    @Synchronized fun lost() { if (state == State.ACTIVE) { tag = null; rest(State.LOOKING); tell(1, 6, bytes(3, 2)); tags.look(kinds) } }
+    @Synchronized fun lost() { if (state == State.ACTIVE && !emulating) { tag = null; rest(State.LOOKING); tell(1, 6, bytes(3, 2)); tags.look(kinds) } }
+
+    /** Android's card emulation has a command for HarmonyOS: activate the listen link if needed, then pass the APDU through. */
+    @Synchronized fun card(apdu: ByteArray, answer: (ByteArray?) -> Unit): Boolean {
+        if (!listen || ce != null) return false
+        if (!emulating) { tag = null; protocol = 4; frame = false; rest(State.ACTIVE); emulating = true
+            tell(1, 5, bytes(1, ISO_DEP, 4, 0x80, DATA, 1, 0, 0, 0, 0, 0, 0)) }
+        ce = answer; give(apdu); return true }
+    /** Android's card emulation link is gone; HarmonyOS goes back to listening/polling. */
+    @Synchronized fun cardGone() { if (!emulating) return; emulating = false; ce?.invoke(null); ce = null; rest(State.LOOKING); tell(1, 6, bytes(0, 0)) }
 
     private fun begin(t: Tag) { rest(State.ACTIVE); val mode = when (t.kind) { A -> 0; B -> 1; F -> 2; else -> 6 }
         val p = Bytes(); when (t.kind) { A -> p.raw(t.a).u8(t.id.size).raw(t.id).of(1, t.sak, 0); B -> p.u8(t.answer.size).raw(t.answer); F -> p.of(1, t.answer.size).raw(t.answer); else -> p.of(t.flag, t.family).raw(t.id) }

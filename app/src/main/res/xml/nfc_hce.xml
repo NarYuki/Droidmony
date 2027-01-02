@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/nfc_hce_service">
+  <aid-group android:description="@string/nfc_hce_group" android:category="other">
+    <!-- NFC Forum Type 4 Tag (NDEF), used by HarmonyOS Share / 碰一碰 and NDEF-backed cards. -->
+    <aid-filter android:name="D2760000850101" />
+    <!-- Huawei/Honor Share tap-to-connect services. -->
+    <aid-filter android:name="D15600015101" />
+    <aid-filter android:name="A00000097801" />
+  </aid-group>
+</host-apdu-service>
