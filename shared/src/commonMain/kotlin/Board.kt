@@ -42,7 +42,7 @@ class Board(private val send: (Int, Boolean) -> Unit) {
     var fn = false; private set
     var signs = false; private set
     private val next = LinkedHashSet<Int>(); private var stays = false                       // tapped: for the next key; Shift for all that follow
-    private val fingers = LinkedHashMap<Int, Int>(); private val used = HashSet<Int>()       // held by a finger, and whether a key was typed with it
+    private val fingers = LinkedHashMap<Int, Int>(); private val used = HashSet<Int>()       // held by fingers, and which modifiers were used
     private val typed = LinkedHashMap<Int, Int>(); private val told = LinkedHashSet<Int>()   // the other keys that are down; the held ones HarmonyOS knows of
     private fun wanted() = LinkedHashSet<Int>().apply { addAll(fingers.values); addAll(next); if (stays) add(SHIFT) }
 
@@ -54,19 +54,20 @@ class Board(private val send: (Int, Boolean) -> Unit) {
             k.code == FN -> fn = !fn
             k.code == SIGNS -> signs = !signs
             k.code == LANGUAGE -> if (typed.isEmpty()) { drop(emptySet()); alone(SHIFT) }
-            k.code in HELD -> if (k.code !in fingers.values) fingers[finger] = k.code
-            k.code in typed.values -> { }
-            else -> { val w = wanted(); drop(w); for (m in w) if (told.add(m)) send(m, true); used.addAll(fingers.keys); next.clear(); typed[finger] = k.code; send(k.code, true) }
+            k.code in HELD -> fingers[finger] = k.code
+            k.code in typed.values -> typed[finger] = k.code // the key stays down until its last finger leaves
+            else -> { val w = wanted(); drop(w); for (m in w) if (told.add(m)) send(m, true); used.addAll(fingers.values); next.clear(); typed[finger] = k.code; send(k.code, true) }
         }
     }
     fun lift(finger: Int) {
-        typed.remove(finger)?.let { send(it, false); if (typed.isEmpty()) drop(fingers.values) }
+        typed.remove(finger)?.let { if (it !in typed.values) send(it, false); if (typed.isEmpty()) drop(fingers.values) }
         val m = fingers.remove(finger) ?: return
-        if (used.remove(finger)) { if (told.remove(m)) send(m, false); return }
+        if (m in fingers.values) return
+        if (used.remove(m)) { if (told.remove(m)) send(m, false); return }
         when { m == META -> alone(m); m == SHIFT -> if (stays) stays = false else if (next.remove(m)) stays = true else next.add(m); else -> if (next.remove(m)) alone(m) else next.add(m) } // Ctrl or Alt twice: the key by itself
     }
     /** Nothing is pressed any more. */
-    fun reset() { for (c in typed.values) send(c, false); typed.clear(); fingers.clear(); used.clear(); drop(emptySet()); next.clear(); stays = false }
+    fun reset() { for (c in typed.values.toSet()) send(c, false); typed.clear(); fingers.clear(); used.clear(); drop(emptySet()); next.clear(); stays = false }
     private fun alone(m: Int) { if (m in told) return; send(m, true); send(m, false) }
     private fun drop(but: Collection<Int>) { for (m in told.toList()) if (m !in but) { told.remove(m); send(m, false) } }
 }
