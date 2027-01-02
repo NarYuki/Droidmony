@@ -4,7 +4,7 @@ import android.app.Presentation; import android.graphics.Point; import android.g
 /** HarmonyOS' second screen (the computer's HarmonyOS only): a monitor on the phone shows it, with the monitor's own size, while the phone goes on showing the first one.
     A Presentation: some phones (Xiaomi) keep monitors for mirroring and let no activity start there. */
 final class Second extends Presentation implements SurfaceHolder.Callback, View.OnTouchListener {
-  static Second now; static int wide, high; // the size HarmonyOS knows; 0: no screen
+  static Second now; static int wide, high, dots; // the size HarmonyOS knows; 0: no screen
   static FileDescriptor touch; int down; SurfaceView view; droidmony.Panel panel; final Main main; final int display;
 
   /** Opens it where there is a monitor, closes it where there is none any more. On the main thread. */
@@ -13,8 +13,9 @@ final class Second extends Presentation implements SurfaceHolder.Callback, View.
     if (s == null && d != null) { s = new Second(m, d); try { s.show(); now = s; android.util.Log.i("msh", "monitor " + d.getDisplayId()); } catch (RuntimeException e) { android.util.Log.w("msh", "monitor " + d.getDisplayId(), e); } } }
   /** A display that is meant for showing something else than the phone's own screen. Other apps' private ones are none. */
   static Display found(Main m) { for (Display d : m.getSystemService(DisplayManager.class).getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) if (d.getDisplayId() != Display.DEFAULT_DISPLAY && d.isValid() && (d.getFlags() & Display.FLAG_PRIVATE) == 0 && d.getMode().getPhysicalWidth() >= 640) return d; return null; }
-  /** Text as on a monitor with 1080 lines: a monitor stands further away than a phone and rarely tells its size. */
-  static int dots() { return Math.max(100, Math.round(high * 160f / 1080)); }
+  /** Dots per inch, from which HarmonyOS chooses its scale: the monitor's own, or those of one with 24 inches if it does not tell. */
+  static int dots() { return dots; }
+  private static int dots(Display d, int w, int h) { android.util.DisplayMetrics m = new android.util.DisplayMetrics(); d.getRealMetrics(m); double inches = m.xdpi > 0 && m.ydpi > 0 ? Math.hypot(w / m.xdpi, h / m.ydpi) : 0; return inches >= 7 && inches <= 120 ? Math.max(20, Math.round(m.xdpi)) : Math.round(Math.min(w, h) * 92f / 1080); }
 
   Second(Main m, Display d) { super(m.getApplicationContext(), d); main = m; display = d.getDisplayId();
     // Android closes it when the monitor goes, and when its size changes
@@ -27,7 +28,7 @@ final class Second extends Presentation implements SurfaceHolder.Callback, View.
 
   public void surfaceCreated(SurfaceHolder h) { }
   public void surfaceChanged(SurfaceHolder h, int format, int w, int ht) { if (w <= 0 || ht <= 0) return;
-    boolean first = wide == 0; if (first) { Point s = new Point(); getDisplay().getRealSize(s); wide = s.x & ~1; high = s.y & ~1; } panel = new droidmony.Panel(wide, high, w, ht, 0); int hz = Math.max(30, Math.round(getDisplay().getMode().getRefreshRate()));
+    boolean first = wide == 0; if (first) { Point s = new Point(); getDisplay().getRealSize(s); wide = s.x & ~1; high = s.y & ~1; dots = dots(getDisplay(), wide, high); } panel = new droidmony.Panel(wide, high, w, ht, 0); int hz = Math.max(30, Math.round(getDisplay().getMode().getRefreshRate()));
     Main.surface(2, h.getSurface(), w, ht, hz, dots(), wide, high, 0); if (first) plug(hz); }
   public void surfaceDestroyed(SurfaceHolder h) { Main.surface(2, null, 0, 0, 0, 0, 0, 0, 0); }
 
