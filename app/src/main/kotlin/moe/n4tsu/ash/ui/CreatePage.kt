@@ -41,6 +41,7 @@ import kotlinx.coroutines.*
     val list = remember { Updates.preload(c) }; var want by rememberSaveable { mutableStateOf(listOf<String>()) }
     val fits = remember(way, net, cachedHit, file, source?.conf, data) { when (way) { "net" -> cachedHit?.pack?.let { p -> p.offer?.let { it.kind to p.offerVersion } } ?: net?.let { it.kind to it.version }; "file" -> file?.pack?.let { p -> p.offer?.let { it.kind to p.offerVersion } }; else -> source?.takeIf { !data }?.let { it.conf[Settings.KIND] to it.conf[Fleet.VERSION] } }?.let { (k, v) -> list.of(Installer.type(k), v) } ?: emptyList() }
     val chosen = fits.filter { it.bundle in want }
+    val tools = remember { Inside.about(c) }.takeIf { way != "share" || !data }; var inside by rememberSaveable { mutableStateOf(true) }
 
     val steps = (if (way == "share") listOf("way", "source", "contents", "name") else listOf("way", way, "name")) + (if (fits.isNotEmpty()) listOf("apps") else emptyList()) + "check"
     var step by rememberSaveable { mutableIntStateOf(if (from != null || preselectedKey != null) 2 else 0) }
@@ -91,7 +92,7 @@ import kotlinx.coroutines.*
     val enough = room == null || l.free == 0L || l.free > room.first
     val ready = ramOk && enough && when (way) { "net" -> net != null || NetSource.good(url); "file" -> file != null; else -> source != null && !(data && l.on(src)) }
     fun go() {
-        val n = name.trim().ifEmpty { hint }; val apps = chosen.map { it.bundle }
+        val n = name.trim().ifEmpty { hint }; val apps = chosen.map { it.bundle } + listOfNotNull(Inside.BUNDLE.takeIf { tools != null && inside })
         if (way != "share") home?.ask(Manifest.permission.POST_NOTIFICATIONS)
         made(when (way) {
             "net" -> if (cachedHit != null) Installer.install(c, cachedHit.toFirm(), n, cachedHit.pack.offer?.kind ?: net?.kind ?: "phone", l.say, apps = apps)
@@ -165,6 +166,7 @@ import kotlinx.coroutines.*
                     if (way == "share") info(R.drawable.ic_content_copy, l.t(R.string.copied), if (data) l.t(R.string.with_apps_and_data) else l.t(R.string.system_only))
                     if (chosen.isNotEmpty()) info(R.drawable.ic_apps, l.t(R.string.preload_apps), "${chosen.size} · ${Meter.size(chosen.sumOf { it.load })}")
                 }
+                if (tools != null) Group { tick(l.t(R.string.droidmony_in_harmonyos), l.t(R.string.droidmony_in_harmonyos_note, Meter.size(tools.size)), inside) { inside = it } }
                 if (room != null) Room(room, l.free, enough)
                 if (!ramOk) Notice(R.drawable.ic_error, t(R.string.memory_too_low), true)
                 else if (!ramGood) Notice(R.drawable.ic_warning, t(R.string.memory_tight), false)

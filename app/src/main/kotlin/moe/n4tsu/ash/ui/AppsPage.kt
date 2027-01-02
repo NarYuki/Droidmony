@@ -57,7 +57,7 @@ import kotlinx.coroutines.*
         for (j in Installer.jobs.filter { it.device == d.id }) key(System.identityHashCode(j)) { JobCard(j) }
         Group {
             if (up && inside != null) tap(R.drawable.ic_apps, t(R.string.droidmony_in_harmonyos), if (Inside.installed(c, d.id)) t(R.string.droidmony_in_harmonyos_there) else t(R.string.droidmony_in_harmonyos_note, Meter.size(inside.size))) { if (Inside.installed(c, d.id)) scope.launch { val r = withContext(Dispatchers.IO) { Installer.open(c, d.id, Inside.BUNDLE) }; if ("successfully" in r) l.show(d.id) else say = r.take(200) } else if (Installer.jobs.none { it.device == d.id && it.running }) Inside.install(c, d.id, l.say) }
-            tap(R.drawable.ic_download, t(R.string.preload_apps), d.conf[Settings.APPS].let { if (it.isEmpty()) t(R.string.preload_apps_note) else t(R.string.preload_waiting, "${it.split(',').size}") }, onClick = more)
+            tap(R.drawable.ic_download, t(R.string.preload_apps), d.conf[Settings.APPS].split(',').count { it.isNotEmpty() && it != Inside.BUNDLE }.let { if (it == 0) t(R.string.preload_apps_note) else t(R.string.preload_waiting, "$it") }, onClick = more)
             if (up) tap(R.drawable.ic_lan, t(R.string.send_from_browser), t(R.string.send_from_browser_note)) { lanOpen = true }
             switch(R.drawable.ic_key, t(R.string.keep_original_signature), t(R.string.keep_original_signature_note), d.conf.on(Settings.KEEP_SIG)) { l.set(d.id, Settings.KEEP_SIG, if (it) "1" else "0") }
             tap(R.drawable.ic_lock, t(R.string.import_trusted_ca), t(R.string.import_trusted_ca_note)) { pickCa.launch(arrayOf("*/*")) }
