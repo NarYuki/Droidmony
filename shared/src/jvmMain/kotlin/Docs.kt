@@ -25,8 +25,28 @@ class Docs(folder: File) {
     fun free(folder: String, name: String): String {
         if (!file(folder).isDirectory) throw FileNotFoundException(folder)
         val n = clean(name); val dot = n.lastIndexOf('.').takeIf { it > 0 } ?: n.length; var i = 0
-        while (true) { val p = (if (folder.isEmpty()) "" else "$folder/") + if (i == 0) n else "${n.substring(0, dot)} ($i)${n.substring(dot)}"; i++
+        val stem = n.substring(0, dot); val ext = n.substring(dot)
+        while (true) {
+            val suffix = if (i == 0) "" else " ($i)"; i++
+            // Android's filesystems allow at most 255 UTF-8 bytes per name.
+            // Reserve space for the collision suffix and keep the extension where possible.
+            val room = 255 - suffix.toByteArray().size
+            val first = String(Character.toChars(stem.codePointAt(0))).toByteArray().size
+            val tail = utf8Prefix(ext, room - first)
+            val basename = utf8Prefix(stem, room - tail.toByteArray().size) + suffix + tail
+            val p = (if (folder.isEmpty()) "" else "$folder/") + basename
             val f = File(top, p); if (!f.exists() && !Files.isSymbolicLink(f.toPath())) { file(p); return p } }
+    }
+
+    private fun utf8Prefix(s: String, bytes: Int): String {
+        var end = 0; var left = bytes
+        while (end < s.length) {
+            val cp = s.codePointAt(end)
+            val width = when { cp < 0x80 -> 1; cp < 0x800 -> 2; cp < 0x10000 -> 3; else -> 4 }
+            if (width > left) break
+            left -= width; end += Character.charCount(cp)
+        }
+        return s.substring(0, end)
     }
 
     companion object {

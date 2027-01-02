@@ -21,5 +21,26 @@ class DocsTest {
         for ((n, c) in listOf("." to "_", ".." to "_.", "" to "_", " " to "_", "../x" to "_._x", "a/b" to "a_b", "a\nb" to "a_b", ".hidden" to "_hidden", " a b " to "a b")) assertEquals(c, Docs.clean(n))
         assertFailsWith<FileNotFoundException> { docs.free("Download/a.txt", "b") }; assertFailsWith<FileNotFoundException> { docs.free("Download/out", "b") }; assertFailsWith<FileNotFoundException> { docs.free("", "HO_DATA_EXT_MISC") }
     }
+    @Test fun longNames() {
+        for (name in listOf("a".repeat(251) + ".txt", "你".repeat(83) + ".txt", "😀".repeat(62) + "abc.txt", "x." + "z".repeat(253))) {
+            assertEquals("Download/$name", docs.free("Download", name))
+            docs.file("Download/$name").writeText("original")
+            val paths = mutableListOf<String>()
+            repeat(2) {
+                val next = docs.free("Download", name)
+                assertTrue(docs.file(next).createNewFile())
+                assertTrue(next.substringAfterLast('/').toByteArray().size <= 255)
+                assertFalse(next.contains('\uFFFD'))
+                assertFalse(next in paths)
+                paths.add(next)
+                if (name.endsWith(".txt")) assertTrue(next.endsWith(".txt"))
+            }
+            assertEquals("original", docs.file("Download/$name").readText())
+        }
+        val longer = docs.free("Download", "😀".repeat(100) + ".txt")
+        assertTrue(longer.substringAfterLast('/').toByteArray().size <= 255)
+        assertTrue(longer.endsWith(".txt"))
+        assertTrue(docs.file(longer).createNewFile())
+    }
     @Test fun kept() { for (p in listOf("", "Download", "Documents", "Desktop")) assertTrue(docs.fixed(p)); for (p in listOf("Download/a.txt", "Documents/Download", "Mine")) assertFalse(docs.fixed(p)) }
 }
