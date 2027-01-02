@@ -154,6 +154,15 @@ object Firmware {
         return "Droidmony_${safe}_update_full_base.zip"
     }
 
+    /** True only for a saved checkpoint belonging to this private fallback file. */
+    fun hasPrivatePartial(saved: Settings, part: File): Boolean {
+        val uri = saved["uri"]
+        return (uri.isEmpty() || uri == part.path) &&
+            (saved["written"].toLongOrNull() ?: 0L) > 0L &&
+            (saved["size"].toLongOrNull() ?: 0L) > 0L &&
+            part.isFile && part.length() > 0L
+    }
+
     private fun writeMeta(metaFile: File, url: String, size: Long, etag: String, written: Long, uri: String) {
         metaFile.parentFile?.mkdirs()
         val s = Settings()
