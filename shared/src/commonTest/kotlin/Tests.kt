@@ -62,6 +62,16 @@ class Tests {
         assertEquals(0, Mouse.step(0, 0, 1919)); assertEquals(0, Mouse.step(1919, 1919, 1919)); assertEquals(-5, Mouse.step(10, 5, 1919))
     }
 
+    @Test fun startRefreshRate() {
+        // OnePlus Pad 3 Pro (OPD2513) can be at 60 Hz when the window is created.
+        val tabletModes = intArrayOf(120, 30, 48, 50, 60, 90, 144)
+        assertEquals(120, Panel.startRefreshRate(60, tabletModes))
+        assertEquals(120, Panel.startRefreshRate(120, tabletModes))
+        assertEquals(90, Panel.startRefreshRate(60, intArrayOf(60, 90)))
+        assertEquals(60, Panel.startRefreshRate(60, intArrayOf(60)))
+        assertEquals(60, Panel.startRefreshRate(60, intArrayOf()))
+    }
+
     @Test fun panel() {
         val corners = listOf(0 to 0, 1199 to 0, 1199 to 2669, 0 to 2669)
         for (r in 0..3) {
