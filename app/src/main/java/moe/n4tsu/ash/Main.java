@@ -474,6 +474,36 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   /** The middle of what stands in Android's status bar: Samsung and Xiaomi have margins in there, so that it is at the height of the camera hole. Without them only if the status bar ends where the cutout does. */
   Integer statusLine(int bottom) { try { android.content.res.Resources r = createPackageContext("com.android.systemui", 0).getResources(); int h = size(r, "android", "status_bar_height"), a = size(r, "android", "status_bar_camera_top_margin"), b = size(r, "android", "status_bar_camera_bottom_margin");
       if (a + b == 0) { a = size(r, "com.android.systemui", "status_bar_padding_top"); b = size(r, "com.android.systemui", "status_bar_padding_bottom"); } return h > a + b && (a + b > 0 || bottom >= h) ? (a + h - b) / 2 : null; } catch (Exception e) { return null; } }
+  static java.lang.reflect.Method propGet;
+  static String sysProp(String name) {
+    try {
+      if (propGet == null) propGet = Class.forName("android.os.SystemProperties").getMethod("get", String.class);
+      String v = (String) propGet.invoke(null, name);
+      if (v != null && !v.isEmpty()) return v;
+    } catch (Throwable ignored) { }
+    java.lang.Process p = null;
+    try {
+      p = new ProcessBuilder("/system/bin/getprop", name).redirectErrorStream(true).start();
+      String s;
+      try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) { s = br.readLine(); }
+      if (!p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); return ""; }
+      return s == null ? "" : s.trim();
+    } catch (Exception e) { return ""; } finally { if (p != null && p.isAlive()) p.destroyForcibly(); }
+  }
+  /** Physical lens rectangle published on OPlus ROMs (`ro.oplus.display.screenhole.positon`, exported_system_prop). An OEM global setting value wins when present. Other brands are left to statusLine/cutout paths. */
+  droidmony.Cutout opticalHole() { try {
+    String brand = String.valueOf(android.os.Build.BRAND).toLowerCase(java.util.Locale.ROOT);
+    String maker = String.valueOf(android.os.Build.MANUFACTURER).toLowerCase(java.util.Locale.ROOT);
+    boolean oplus = false;
+    for (String b : new String[]{"oppo", "oneplus", "realme", "oplus"}) if (brand.contains(b) || maker.contains(b)) oplus = true;
+    if (!oplus) return null;
+    String settings = null;
+    try { settings = android.provider.Settings.Global.getString(getContentResolver(), "OPLUS_SCREENHOLE_POSITION"); } catch (Throwable ignored) { }
+    for (String s : new String[]{settings, sysProp("ro.oplus.display.screenhole.positon"), sysProp("ro.oppo.screenhole.positon")}) {
+      droidmony.Cutout c = Panel.Companion.parseHoleRegion(s);
+      if (c != null) return c;
+    }
+  } catch (Throwable ignored) { } return null; }
   static int size(android.content.res.Resources r, String of, String name) { int id = r.getIdentifier(name, "dimen", of); return id == 0 ? 0 : r.getDimensionPixelSize(id); }
   /** HarmonyOS' own description of the screen belongs to the phone the ROM was made for: size of things (a phone is 360 units wide) and the place of the camera hole come from this one. */
   void screen() throws IOException { File f = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml"), o = new File(base, "display_manager_config.xml"); if (!f.exists()) return; if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath());
@@ -490,7 +520,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
         if (p != null) { android.graphics.Region in = new android.graphics.Region(); in.setPath(p, new android.graphics.Region(t)); android.graphics.Rect r = in.getBounds(); // what is really cut out: the path's own bounds also hold the points it only starts from
           if (!r.isEmpty()) path = Panel.Companion.unrotateCutout(new droidmony.Cutout(r.left, r.top, r.width(), r.height()), w, h, rot); }
       }
-      cutout = Panel.Companion.cutout(conf.get(droidmony.Settings.CUTOUT), w, top, path, top == null ? null : statusLine(top.getBottom()));
+      cutout = Panel.Companion.cutout(conf.get(droidmony.Settings.CUTOUT), w, top, path, top == null ? null : statusLine(top.getBottom()), top != null && fold == null ? opticalHole() : null);
       android.util.Log.i("msh", "camera hole: Android names " + top + ", its outline " + path + ", HarmonyOS gets " + cutout);
     }
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);

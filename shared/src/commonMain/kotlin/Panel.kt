@@ -97,8 +97,9 @@ class Panel(private val width: Int, private val height: Int, w: Int, h: Int, val
          * - "center" (opt-in): keeps an existing centered floating punch-hole (or recovers `top = bottom - width` when a ROM clamps a single punch-hole's top to 0), otherwise synthesizes a screen-scaled centered punch-hole (`top > 0`) so HarmonyOS centers Live View.
          * - "none": clears the cutout.
          * `line` is the middle of what stands in Android's status bar: manufacturers put it at the height of the hole. Needed where a strip is as high as the status bar and says nothing about the hole's height.
+         * `optical` is an OEM-published physical hole rectangle (`parseHoleRegion`); when it matches the strip it gives the hole's vertical center directly.
          */
-        fun cutout(mode: String, screenWidth: Int, boundingTop: Cutout?, pathBounds: Cutout?, line: Int? = null): Cutout? {
+        fun cutout(mode: String, screenWidth: Int, boundingTop: Cutout?, pathBounds: Cutout?, line: Int? = null, optical: Cutout? = null): Cutout? {
             if (mode == "none" || screenWidth <= 0) return null
             val validTop = boundingTop?.takeIf { it.width > 0 && it.height > 0 && it.left >= 0 && it.top >= 0 && it.right <= screenWidth }
             val named = if (validTop != null && pathBounds != null &&
@@ -107,7 +108,7 @@ class Panel(private val width: Int, private val height: Int, w: Int, h: Int, val
                 pathBounds.left >= validTop.left - 2 && pathBounds.top >= validTop.top - 2 &&
                 pathBounds.right <= validTop.right + 2 && pathBounds.bottom <= validTop.bottom + 2
             ) pathBounds else validTop
-            val detected = named?.let { hole(it, screenWidth, line) ?: it }
+            val detected = named?.let { hole(it, screenWidth, line, optical) ?: it }
 
             if (mode != "center") return detected
 
@@ -127,9 +128,34 @@ class Panel(private val width: Int, private val height: Int, w: Int, h: Int, val
         }
 
         /** Some phones name a strip from the upper edge down instead of their round hole. HarmonyOS takes that for a notch and puts its live capsule beside it, not around it. The hole is as wide as the strip. */
-        private fun hole(c: Cutout, screenWidth: Int, line: Int?): Cutout? {
+        private fun hole(c: Cutout, screenWidth: Int, line: Int?, optical: Cutout?): Cutout? {
             val d = c.width; if (c.top != 0 || d !in screenWidth / 30..screenWidth / 6 || c.height !in d + 1..d * 3) return null
-            return Cutout(c.left, if (line != null) (line - d / 2).coerceIn(1, c.height - d) else c.height - d, d, d)
+            val cy = opticalLine(c, optical) ?: line
+            return Cutout(c.left, if (cy != null) (cy - d / 2).coerceIn(1, c.height - d) else c.height - d, d, d)
+        }
+
+        /** Parses an OEM physical hole rectangle written as `left,top:right,bottom` (for example OPlus' `ro.oplus.display.screenhole.positon`). */
+        fun parseHoleRegion(s: String?): Cutout? {
+            if (s == null) return null
+            val m = Regex("""(\d+),(\d+):(\d+),(\d+)""").matchEntire(s.trim()) ?: return null
+            val l = m.groupValues[1].toIntOrNull() ?: return null
+            val t = m.groupValues[2].toIntOrNull() ?: return null
+            val r = m.groupValues[3].toIntOrNull() ?: return null
+            val b = m.groupValues[4].toIntOrNull() ?: return null
+            if (r <= l || b <= t) return null
+            return Cutout(l, t, r - l, b - t)
+        }
+
+        /** Vertical center of an OEM physical hole rectangle when it is the same single round hole as strip `c` (square, similar size, aligned horizontally, center inside the strip). */
+        private fun opticalLine(c: Cutout, optical: Cutout?): Int? {
+            if (optical == null || optical.width <= 0 || optical.height <= 0) return null
+            val w = optical.width; val h = optical.height; val d = c.width
+            if (h * 20 < w * 17 || h * 20 > w * 23) return null
+            if (w * 10 < d * 6 || w * 10 > d * 16) return null
+            val cy = (optical.top + optical.bottom) / 2
+            if (cy < 1 || cy >= c.height) return null
+            if (abs(optical.left + w / 2f - (c.left + d / 2f)) > maxOf(16f, d * 0.4f)) return null
+            return cy
         }
 
         /** Writes `cutout` into display_manager_config.xml, normalizing any whitespace or self-closing tag variants. */

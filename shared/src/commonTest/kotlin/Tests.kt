@@ -483,6 +483,30 @@ class Tests {
         // a hole that is named exactly, and a notch, stay as they are
         assertEquals(realHole, Panel.cutout("auto", 1220, topRect, realHole, 40)); val notch = Cutout(460, 0, 300, 98); assertEquals(notch, Panel.cutout("auto", 1220, notch, null, 40))
 
+        // OEM physical hole rectangle ("left,top:right,bottom"): parsed strictly, gives the hole center for matching strips
+        assertEquals(Cutout(599, 46, 74, 74), Panel.parseHoleRegion("599,46:673,120"))
+        assertEquals(Cutout(65, 38, 66, 66), Panel.parseHoleRegion(" 65,38:131,104 "))
+        assertNull(Panel.parseHoleRegion(null)); assertNull(Panel.parseHoleRegion(""))
+        assertNull(Panel.parseHoleRegion("599,46,673,120")); assertNull(Panel.parseHoleRegion("673,46:599,120"))
+        assertNull(Panel.parseHoleRegion("[599,46:673,120]")); assertNull(Panel.parseHoleRegion("0,0:0,0"))
+
+        val oplusStrip = Cutout(597, 0, 78, 141)
+        val x9pOpt = Cutout(599, 46, 74, 74) // Find X9 Pro: optical center (636, 83), matching the strip's horizontal center 636
+        assertEquals(Cutout(597, 44, 78, 78), Panel.cutout("auto", 1272, oplusStrip, oplusStrip, 81, x9pOpt))
+        assertEquals(Cutout(597, 44, 78, 78), Panel.cutout("center", 1272, oplusStrip, oplusStrip, 81, x9pOpt))
+        assertEquals(Cutout(597, 44, 78, 78), Panel.cutout("auto", 1272, oplusStrip, oplusStrip, null, x9pOpt)) // works even when statusLine is null
+        // OnePlus 12 optical rect: center cy=80 (where line=96 alone would give top=53)
+        assertEquals(Cutout(677, 37, 86, 86), Panel.cutout("auto", 1440, Cutout(677, 0, 86, 141), Cutout(677, 0, 86, 141), 96, Cutout(679, 39, 82, 82)))
+        assertEquals(Cutout(677, 53, 86, 86), Panel.cutout("auto", 1440, Cutout(677, 0, 86, 141), Cutout(677, 0, 86, 141), 96, null)) // without optical rect, line is unchanged
+        // optical rect never overrides a real cutout path circle or a corner cutout
+        assertEquals(realHole, Panel.cutout("auto", 1220, topRect, realHole, 40, Cutout(580, 20, 60, 60)))
+        // guard rejections fall back to `line` (and keep `c.height - d` when line is null)
+        assertEquals(Cutout(597, 42, 78, 78), Panel.cutout("auto", 1272, oplusStrip, oplusStrip, 81, Cutout(597, 40, 100, 40))) // non-square
+        assertEquals(Cutout(597, 42, 78, 78), Panel.cutout("auto", 1272, oplusStrip, oplusStrip, 81, Cutout(60, 40, 74, 74))) // mismatched x
+        assertEquals(Cutout(597, 42, 78, 78), Panel.cutout("auto", 1272, oplusStrip, oplusStrip, 81, Cutout(400, 40, 300, 300))) // wide pill
+        assertEquals(Cutout(597, 42, 78, 78), Panel.cutout("auto", 1272, oplusStrip, oplusStrip, 81, Cutout(597, 130, 74, 74))) // center outside strip
+        assertEquals(Cutout(597, 63, 78, 78), Panel.cutout("auto", 1272, oplusStrip, oplusStrip, null, null))
+
         // center: preserves an already centered floating hole, or recovers top = bottom - width for single punch-hole ROMs without getCutoutPath()
         val realWideHole = Cutout(560, 28, 100, 64)
         assertEquals(realWideHole, Panel.cutout("center", 1220, Cutout(560, 0, 100, 92), realWideHole))
