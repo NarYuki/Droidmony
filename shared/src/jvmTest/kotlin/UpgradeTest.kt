@@ -143,6 +143,16 @@ class UpgradeTest {
         val c = firmware("scale-one"); c.put("root/$p", "").writeBytes(one); Firmware.adjust(c, "pc", old); assertContentEquals(one, File(c, "root/$p").readBytes()); assertFalse(Firmware.monitorScale(ByteArray(3)))
     }
 
+    @Test fun pointerSize() {
+        fun code(vararg x: Long) = java.nio.ByteBuffer.allocate(4 * x.size).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply { x.forEach { putInt(it.toInt()) } }.array()
+        val nop = 0xd503201f; val pad = code(nop, nop, nop, nop, nop, nop, nop, nop); val asks = code(0x39405ec9, 0x35000949, 0x910062c8, 0x08dffd08)
+        fun moves(log: Long) = code(0x52800081, 0xf90007e8, 0xb90003e9, log, 0xb9401315, 0xf900d674)
+        val theirs = pad + moves(0x94015736) + asks + pad; val ours = pad + moves(0x39005e61) + asks + pad
+        val p = "system/lib64/libcursor_drawing_adapter.z.so"
+        for (kind in listOf("phone", "tablet", "pc")) { val c = firmware("pointer-$kind"); c.put("root/$p", "").writeBytes(theirs); Firmware.adjust(c, kind, old); repeat(2) { assertContentEquals(if (kind == "pc") ours else theirs, File(c, "root/$p").readBytes()); Firmware.overlay(c, kind, null, false, mine = old) } }
+        for (x in listOf(pad + asks + pad, pad + moves(0x94015736) + pad, theirs + theirs, ByteArray(3))) { val b = x.copyOf(); assertFalse(Firmware.pointerSize(b)); assertContentEquals(x, b) }
+    }
+
     @Test fun tablet() {
         fun of(name: String, type: String): String { val r = File(d, "kind-$name"); r.put("sys_prod/etc/param/hw_defaults.para", "const.a=1\nconst.product.devicetype=$type\n"); r.put("system/etc/param/ohos.para", "const.product.devicetype=default\n"); return Firmware.kind(r) }
         assertEquals(listOf("tablet", "phone", "pc", "phone"), listOf(of("t", "tablet"), of("p", "phone"), of("c", "2in1"), of("x", "tv")))
