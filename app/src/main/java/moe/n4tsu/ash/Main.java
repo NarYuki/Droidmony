@@ -46,9 +46,9 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   Monitor monitor; Overlay overlay;
   final Object napLock = new Object(); boolean nudged; volatile long wakeUntil;
   void nudge() { synchronized (napLock) { nudged = true; napLock.notifyAll(); } }
-  protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getExtras() != null && i.getExtras().size() == 1) { /* only "device": opened again */ Second.closed = -1; h.post(() -> Second.follow(this)); } if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getBooleanExtra("menu", false)) { menu = true; nudge(); } int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
+  protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getExtras() != null && i.getExtras().size() == 1) { /* only "device": opened again */ Second.closed = -1; h.post(() -> Second.follow(this)); } if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getStringExtra("call") != null) Calls.act(i.getStringExtra("do"), i.getStringExtra("call")); if (i.getBooleanExtra("menu", false)) { menu = true; nudge(); } int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
   /** Settings that count at once: the overlay, the volume keys, what HarmonyOS is told about the network, the time zone. */
-  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); Clip.follow(this, root, conf.on("clip"), false); h.post(() -> { plate(); pip(); Second.follow(this); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
+  void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); Calls.follow(this, id, root, conf.on("notes"), false); Clip.follow(this, root, conf.on("clip"), false); h.post(() -> { plate(); pip(); Second.follow(this); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
   /** How the menu is opened is the same for all containers: looked up whenever this window comes to the front. The button is there as long as HarmonyOS has a picture. */
   volatile String way = "swipe"; Knob knob; void way() { way = Store.INSTANCE.app(this).get("menu"); knob(); }
   void knob() { h.post(() -> { if (knob != null) knob.setVisibility(!inPip && !way.equals("swipe") && frames() > 0 && (rec == null || !rec.official) ? View.VISIBLE : View.GONE); }); }
@@ -144,7 +144,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     gpsInit();
     Bluetooth.start(this, id); Nfc.start(this, root);
     two = conf.getPc() || pad && droidmony.Mode.INSTANCE.turns(Store.firmware(base, conf)); if (two) getSystemService(DisplayManager.class).registerDisplayListener(monitors, h);
-    wifiStart(); Notices.follow(this, id, root, conf.on("notes"), true); Clip.follow(this, root, conf.on("clip"), true);
+    wifiStart(); Notices.follow(this, id, root, conf.on("notes"), true); Calls.follow(this, id, root, conf.on("notes"), true); Clip.follow(this, root, conf.on("clip"), true);
     go(); }
   final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
   /** The last picture, small, for the list of containers: made when HarmonyOS' screen is left, goes to sleep or is switched off, never in between. */
@@ -317,7 +317,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     senWindow(active);
     gpsWindow(active);
   }
-  protected void onStart() { super.onStart(); way(); follow(); sky(); pip(); getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("screen_brightness"), false, sky); synchronized (turnOf) { now = this; seen = true; }
+  protected void onStart() { super.onStart(); way(); follow(); sky(); pip(); getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor("screen_brightness"), false, sky); synchronized (turnOf) { now = this; seen = true; } Calls.look();
     getSystemService(DisplayManager.class).registerDisplayListener(displays, h);
     if (orientation != null && orientation.canDetectOrientation()) orientation.enable(); shaking(!sleeping); syncBackground(); nudge();
   }
@@ -329,7 +329,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     getContentResolver().unregisterContentObserver(sky);
     if (orientation != null) orientation.disable(); shaking(false);
     getSystemService(DisplayManager.class).unregisterDisplayListener(displays);
-    super.onStop(); boolean current; synchronized (turnOf) { seen = false; current = now == this; } if (current) syncBackground();
+    super.onStop(); boolean current; synchronized (turnOf) { seen = false; current = now == this; } Calls.look(); if (current) syncBackground();
   }
   static boolean inFront() { synchronized (turnOf) { return seen; } }
   static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(which(), null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(which(), s, upW(), upH(), 30, dots, panelW, panelH, mount()); whose = 2; return true; } }

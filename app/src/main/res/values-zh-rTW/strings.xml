@@ -754,4 +754,9 @@
     <string name="external_display_shows_second">連接期間，在上面顯示HarmonyOS的第二個螢幕</string>
     <string name="shared_clipboard">共用剪貼簿</string>
     <string name="shared_clipboard_note">在HarmonyOS中複製的文字可以貼到Android，反之亦然</string>
+    <string name="calls">通話</string>
+    <string name="incoming_call">來電</string>
+    <string name="incoming_video_call">視訊來電</string>
+    <string name="answer_call">接聽</string>
+    <string name="decline_call">拒絕</string>
 </resources>

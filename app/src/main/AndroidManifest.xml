@@ -19,6 +19,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <!-- the two limits that would stop HarmonyOS (Limits.kt) -->
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
@@ -49,6 +50,9 @@
     <!-- HarmonyOS goes on while another app is in front -->
     <service android:name=".Running" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Runs the operating system of a container the user has started"/></service>
     <receiver android:name=".Notices$Dropped" android:exported="false"/>
+    <receiver android:name=".Calls$Declined" android:exported="false"/>
+    <!-- a call that rings in HarmonyOS, over Android's lock -->
+    <activity android:name=".Ring" android:exported="false" android:launchMode="singleInstance" android:taskAffinity="moe.n4tsu.ash.ring" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" android:theme="@style/Ring"/>
     <service android:name=".Work" android:process=":home" android:exported="false" android:foregroundServiceType="dataSync"/>
     <!-- the containers' Download, Documents and Desktop in Android's app Files -->
     <provider android:name=".Shelf" android:process=":home" android:authorities="${applicationId}.documents" android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS"><intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER"/></intent-filter></provider>

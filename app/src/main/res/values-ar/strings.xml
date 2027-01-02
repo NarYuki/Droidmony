@@ -801,4 +801,9 @@
     <string name="external_display_shows_second">أثناء توصيلها يعرض HarmonyOS شاشته الثانية عليها</string>
     <string name="shared_clipboard">حافظة مشتركة</string>
     <string name="shared_clipboard_note">يمكن لصق النص المنسوخ في HarmonyOS في Android والعكس</string>
+    <string name="calls">المكالمات</string>
+    <string name="incoming_call">مكالمة واردة</string>
+    <string name="incoming_video_call">مكالمة فيديو واردة</string>
+    <string name="answer_call">رد</string>
+    <string name="decline_call">رفض</string>
 </resources>

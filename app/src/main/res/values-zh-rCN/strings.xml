@@ -754,4 +754,9 @@
     <string name="the_screen_did_not_turn">屏幕没有转为横屏。请将设备旋转到横屏或开启自动旋转后重试。</string>
     <string name="shared_clipboard">共享剪贴板</string>
     <string name="shared_clipboard_note">在HarmonyOS中复制的文字可以粘贴到Android，反之亦然</string>
+    <string name="calls">通话</string>
+    <string name="incoming_call">来电</string>
+    <string name="incoming_video_call">视频来电</string>
+    <string name="answer_call">接听</string>
+    <string name="decline_call">拒绝</string>
 </resources>
