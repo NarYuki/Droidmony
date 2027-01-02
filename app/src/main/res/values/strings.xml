@@ -820,4 +820,7 @@
     <string name="sync_hotspot_config">Sync hotspot settings both ways</string>
     <string name="sync_hotspot_config_note">Changing the name, password or band here also changes the Android hotspot. A restart disconnects clients. Android takes priority on startup and if both sides change. HarmonyOS can show and keep the password even after sync is off.</string>
     <string name="sync_hotspot_note">Allow this container to control the Android hotspot and see connected devices’ names, IP addresses and MAC addresses when available. Android keeps its hotspot settings. Turning it off disconnects clients.</string>
+    <string name="show_inner">Use inner</string>
+    <string name="show_outer">Use outer</string>
+    <string name="fold_rotation">Rotate</string>
 </resources>

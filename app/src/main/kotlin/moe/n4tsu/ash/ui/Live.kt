@@ -57,6 +57,8 @@ class Live(private val c: Context) {
     /** A key of the machine itself: power 116, louder 115, quieter 114, back 158. */
     fun key(id: String, code: Int) = c.startActivity(main(id).putExtra("key", code).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
     /** Droidmony's keyboard over HarmonyOS: there, or away again. */
+    fun showInner(id: String, inner: Boolean) = c.startActivity(main(id).putExtra("showInner", inner).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    fun rotateFold(id: String) = c.startActivity(main(id).putExtra("rotateFold", true).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
     fun keys(id: String) = c.startActivity(main(id).putExtra("keys", true).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
     fun page(route: String) = c.startActivity(Intent(c, Home::class.java).putExtra("route", route).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     fun show(id: String) = c.startActivity(main(id))

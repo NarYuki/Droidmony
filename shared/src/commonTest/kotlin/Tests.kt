@@ -6,6 +6,10 @@ import kotlin.test.*
 
 class Tests {
 
+    @Test fun foldRotation() {
+        assertEquals(listOf(-1, 0, 1, 2, 3, -1), generateSequence(-1, Fold::nextRotation).take(6).toList())
+    }
+
     @Test fun graphics() {
         assertEquals(mapOf("PANVK_KBASE_TILER_IR" to "0"), Graphics.environment("Tensor G3", true) { error("not an Adreno") })
         assertTrue(Graphics.environment("Tensor G3", false) { -1 }.isEmpty())

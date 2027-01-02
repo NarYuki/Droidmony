@@ -31,6 +31,9 @@ class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int
         return listOf(n[0] * innerW / fullW, n[1] * innerH / fullH, n[2] * innerW / fullW, n[3] * innerH / fullH).joinToString(",") }
 
     companion object {
+        /** Automatic (-1), then the four upright-relative quarter turns. */
+        fun nextRotation(current: Int): Int = if (current in -1..2) current + 1 else -1
+
         const val TYPE = "const.window.foldscreen.type"; const val PANEL = "const.window.phyrotation.offset"; const val CREASE = "const.display.foldscreen.crease_region"
         private fun size(mode: String) = Regex("(<physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_$mode\">\\s*)(\\d+):(\\d+)\\s*<")
         private fun even(d: Double) = (d / 2).roundToInt() * 2

@@ -46,13 +46,20 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   Monitor monitor; Overlay overlay;
   final Object napLock = new Object(); boolean nudged; volatile long wakeUntil;
   void nudge() { synchronized (napLock) { nudged = true; napLock.notifyAll(); } }
-  protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getBooleanExtra("menu", false)) { menu = true; nudge(); } int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
+  protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i);
+    if (id != null && id.equals(i.getStringExtra("device"))) {
+      if (i.hasExtra("showInner") || i.getBooleanExtra("rotateFold", false)) displayCommand = i;
+    }
+    if (i.getBooleanExtra("stop", false)) off(); if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getBooleanExtra("menu", false)) { menu = true; nudge(); } int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
   /** Settings that count at once: the overlay, the volume keys, what HarmonyOS is told about the network, the time zone. */
   void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); h.post(() -> { plate(); pip(); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
   /** How the menu is opened is the same for all containers: looked up whenever this window comes to the front. The button is there as long as HarmonyOS has a picture. */
   volatile String way = "swipe"; Knob knob; void way() { way = Store.INSTANCE.app(this).get("menu"); knob(); }
   void knob() { h.post(() -> { if (knob != null) knob.setVisibility(!inPip && !way.equals("swipe") && frames() > 0 && (rec == null || !rec.official) ? View.VISIBLE : View.GONE); }); }
-  void menu() { startActivity(new android.content.Intent(this, Menu.class).putExtra("device", id)); overridePendingTransition(0, 0); }
+  boolean canSwitchPanel() { return fold != null && !inPip && frames() > 0 && asleep() == 0 && !Flip.plays() && !filming() && (rec == null || !rec.official); }
+  void menu() { startActivity(new android.content.Intent(this, Menu.class).putExtra("device", id)
+      .putExtra("foldControls", canSwitchPanel())
+      .putExtra("inner", inner).putExtra("forced", forced)); overridePendingTransition(0, 0); }
   void plate() { boolean on = !inPip && conf.on("overlay"); overlay.setVisibility(on ? View.VISIBLE : View.GONE); if (monitor != null) monitor.setOverlay(on); }
   volatile boolean inPip; boolean fixed;
   /** Where HarmonyOS may go on in a small window, its picture keeps the size it has: Android then makes it smaller by itself, and nothing flashes. Else the size is the window's, as always. */
@@ -126,7 +133,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       folding(); if (fold != null) { f.setBackgroundColor(0xff000000); asks(); }
       posture(pose());
       if (getDisplay().getDisplayId() == Display.DEFAULT_DISPLAY) orientation = new OrientationEventListener(this) {
-        public void onOrientationChanged(int degrees) { int r = Panel.Companion.posture(degrees); if (r < 0) return; if (r != read) h.removeCallbacks(settle); read = r; if (!h.hasCallbacks(settle)) h.postDelayed(settle, fold == null ? 0 : 250); }
+        public void onOrientationChanged(int degrees) { int r = Panel.Companion.posture(degrees); if (r < 0 || forced >= 0) return; if (r != read) h.removeCallbacks(settle); read = r; if (!h.hasCallbacks(settle)) h.postDelayed(settle, fold == null ? 0 : 250); }
       };
     } else { natural = natural(); posture(1); if (pad) asks(); } // a tablet's HarmonyOS counts from the upright picture: this is the one that lies on its side, as the window does while it starts
     // the name of the Wi-Fi network is a location matter for Android: asked for once, and without it the network has a made-up name
@@ -164,6 +171,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void glow() { WindowManager.LayoutParams p = getWindow().getAttributes(); if (p.screenBrightness != glow) { p.screenBrightness = glow; getWindow().setAttributes(p); } }
   static synchronized void follow() { if (glows) return; glows = true; Thread t = new Thread(() -> { while (true) { int v = brightness(); synchronized (both) { glow = both.harmony(v, SystemClock.elapsedRealtime()); } Main m = now; if (m != null) m.h.post(m::glow); SystemClock.sleep(16); /* it comes in many small steps */ } }, "brightness"); t.setDaemon(true); t.start(); }
   static volatile Main now; static int panelW, panelH, dots; static int whose; /* 1: this window's, 2: the page's */ static boolean seen; static final Object turnOf = new Object();
+  android.content.Intent displayCommand;
+  int forced = -1; // A menu override lasts only for this activity.
   Panel panel; int natural, pose = -1; OrientationEventListener orientation;
   void posture(int r) {
     if (pose == r) return;
@@ -175,7 +184,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   /** A phone that is shaken to fold swings to both sides: only a side it stays on counts. */
   final Runnable settle = new Runnable() { public void run() { if (Flip.plays()) h.postDelayed(this, 250); else if (!lying()) posture((read + natural) % 4); } };
   /** How the phone is held, and how the panel stands in the window: the inner one of a phone that folds is built in on its side. */
-  int pose() { return pad ? free ? held() : pose : lying() ? 0 : held(); }
+  int pose() { if (forced >= 0) return forced; return pad ? free ? held() : pose : lying() ? 0 : held(); }
   int held() { return (getDisplay().getRotation() + natural) % 4; }
   int rotation() { return pad ? (pose() + 3) % 4 : pc ? 0 : (pose() + mount()) % 4; }
   int natural() { Display.Mode m = getDisplay().getMode(); return m.getPhysicalWidth() > m.getPhysicalHeight() ? 1 : 0; }
@@ -213,9 +222,9 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   }
   void seen(android.content.SharedPreferences p) { folding = big || getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle"); if (!folding) return; android.graphics.Rect b = getWindowManager().getMaximumWindowMetrics().getBounds(); String o = big ? "inner" : "outer"; p.edit().putInt(o + "W", Math.min(b.width(), b.height())).putInt(o + "H", Math.max(b.width(), b.height())).apply(); }
   /** Android's phone was folded or unfolded: HarmonyOS follows. */
-  void follows() { if (fold == null || large() == big) return; big = !big; seen(getSharedPreferences("fold", 0)); natural = natural(); unfold(big); if (inFront()) shaking(!sleeping); }
+  void follows() { if (fold == null || large() == big) return; big = !big; seen(getSharedPreferences("fold", 0)); natural = natural(); if (inner == big) { turns(); posture(pose()); } else unfold(big); if (inFront()) shaking(!sleeping); }
   void unfold(boolean in) { if (fold == null || in == inner) return; android.util.Log.i("msh", in ? "unfolded" : "folded"); forgetFingers(); synchronized (turnOf) { face(in); } if (!Flip.plays()) { turns(); hinge(); } posture(pose()); pip(); }
-  void turns() { setRequestedOrientation(lying() ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); }
+  void turns() { setRequestedOrientation(forced < 0 && lying() ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); }
   void unfolds(boolean in) { unfold(in); if (now == Main.this && seen && whose == 1 && view.getHolder().getSurface().isValid()) surfaceChanged(view.getHolder(), 0, width, height); }
   final android.hardware.SensorEventListener shaken = new android.hardware.SensorEventListener() {
     public void onSensorChanged(android.hardware.SensorEvent e) { if (shake.see(e.timestamp / 1000000, e.values[0], e.values[1], e.values[2])) shaken(); }
@@ -314,6 +323,23 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   @Override protected void onPostResume() {
     super.onPostResume();
     if (net != null) net.hotspotForeground();
+    if (displayCommand != null) {
+      android.content.Intent command = displayCommand;
+      displayCommand = null;
+      if (!canSwitchPanel()) return;
+      if (command.hasExtra("showInner")) {
+        boolean in = command.getBooleanExtra("showInner", inner);
+        if (in == inner) return;
+        if (in) aside = shut();
+        unfolds(in);
+      } else {
+        forgetFingers();
+        h.removeCallbacks(settle);
+        forced = droidmony.Fold.Companion.nextRotation(forced);
+        turns(); posture(pose()); again(view);
+      }
+      lie();
+    }
   }
   protected void onStop() {
     getContentResolver().unregisterContentObserver(sky);
