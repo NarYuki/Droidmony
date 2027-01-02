@@ -153,10 +153,23 @@ class Tests {
         assertEquals("const.product.name=My Phone\nconst.product.marketname=My Phone\nconst.product.model=ABC-1\n", Identity.first("", Settings("device.name=My Phone\ndevice.model=ABC-1\n"))) }
     @Test fun folds() { val f = "const.window.foldscreen.type"; val o = "const.window.phyrotation.offset"; val x7 = "$f=1,2,0,0\n$o=0;270\n"; assertTrue(Identity.folds(x7)); for (t in listOf("", "$f=\n", "$f=0,0,0,0\n", "#$f=1,2,0,0\n")) assertFalse(Identity.folds(t))
         val l = Identity.first(x7, Settings()).lines(); assertTrue("$f=" in l); assertTrue("$o=0" in l); assertEquals("", Identity.first("$f=0,0,0,0\n", Settings())); assertTrue("$f=2" in Identity.first(x7, Settings(), listOf(f to "2")).lines()) }
+    @Test fun foldModel() {
+        assertEquals("Example", Fold.model("const.product.marketname=Example\nconst.product.model=ABC"))
+        assertEquals("ABC", Fold.model("const.product.model=ABC"))
+        assertEquals("", Fold.model(""))
+    }
+
     @Test fun fold() {
         val type = "const.window.foldscreen.type"; val x7 = "$type=1,2,0,0\nconst.window.phyrotation.offset=0;270\nconst.display.foldscreen.crease_region=1024,0,162,2416\n"
         val xml = "<dpi>500</dpi><defaultDeviceRotationOffset>270</defaultDeviceRotationOffset><defaultDisplayCutoutPath>M1 2</defaultDisplayCutoutPath>\n<subDisplayCutoutPath>M3 4</subDisplayCutoutPath><physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_MAIN\">1080:2444</physicalDisplayResolution><physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_FULL\">2416:2210</physicalDisplayResolution>"
         // a phone that does not fold: its own screen is the outer one, and the inner one has the real one's room
+        for (open in listOf(false, true)) {
+            val raw = Fold.of(x7, xml, 1440, 3200, open, 1000, 2100, original = true)!!
+            assertTrue(raw.original)
+            assertEquals(listOf(1080, 2444, 2416, 2210, 500), listOf(raw.outerW, raw.outerH, raw.panelW, raw.panelH, raw.dpi))
+            assertEquals(2210, raw.innerW)
+            assertNull(Fold.of(x7, xml.replace("1080", "999999999999"), 1440, 3200, open, original = true))
+        }
         val f = Fold.of(x7, xml, 1440, 3200, false)!!; assertEquals(listOf(1440, 3200, 640, 1), listOf(f.outerW, f.outerH, f.dpi, f.mount)); assertEquals(2210 * 160 / 500.0, f.innerW * 160.0 / f.dpi, 1.0); assertEquals(2416.0 / 2210, f.innerH.toDouble() / f.innerW, .002); assertEquals(f.innerW, f.panelH); assertEquals(f.innerH, f.panelW)
         val d = f.display(xml, "", "M9 9"); for (s in listOf("<dpi>640<", "<defaultDisplayCutoutPath><", "<subDisplayCutoutPath>M9 9<", "MAIN\">1440:3200<", "FULL\">${f.panelW}:${f.panelH}<", "Offset>270<")) assertTrue(s in d, s)
         val l = Json.parse(f.launcher("{\"defaultLayout\":{\"screenWidth\":1080,\"screenHeight\":2444},\"expand\":{\"screenWidth\": 1105,\"screenHeight\":2416},\"expandLand\":{\"screenWidth\":1208,\"screenHeight\":2210,\"spaceOfRow\":30},\"expandLandCompact\":{\"spaceOfRow\":30}}")) as Map<*, *>

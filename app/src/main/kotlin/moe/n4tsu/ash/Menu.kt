@@ -58,6 +58,13 @@ class Menu : ComponentActivity() {
             Quick(R.drawable.ic_visibility, t(R.string.stay_on), d.conf.on(Settings.AWAKE), size = 48.dp) { l.set(d.id, Settings.AWAKE, if (d.conf.on(Settings.AWAKE)) "0" else "1") }
             Quick(R.drawable.ic_picture_in_picture, t(R.string.pip_short), pip, size = 48.dp) { pip = !pip; Store.app(appCtx, Settings.PIP, if (pip) "1" else "0") }
         }
+        intent.getStringExtra("foldModel")?.let { model ->
+            val original = d.conf.on(Settings.FOLD_NATIVE)
+            val source = if (original) model.ifBlank { l.t(R.string.fold_firmware) } else l.t(R.string.fold_host)
+            val pending = original != intent.getBooleanExtra("foldOriginal", false)
+            val detail = if (pending) source + " · " + l.t(R.string.fold_next_start) else source
+            Group { page(R.drawable.ic_fullscreen, l.t(R.string.fold_resolution), detail) { l.set(d.id, Settings.FOLD_NATIVE, if (original) "0" else "1") } }
+        }
         Group { page(R.drawable.ic_terminal, l.t(R.string.root_shell), l.t(R.string.type_commands)) { close { l.page("device/${d.id}/shell") } }; page(R.drawable.ic_description, l.t(R.string.logs), "hilog · kernel · init · runtime") { close { l.page("device/${d.id}/logs") } }; page(R.drawable.ic_tune, l.t(R.string.all_about_this_container), l.t(R.string.apps_files_system)) { close { l.page("device/${d.id}") } } }
         val h = ButtonDefaults.MediumContainerHeight; var sure by remember { mutableStateOf(false) }; if (sure) Sure(t(R.string.switch_harmonyos_off), t(R.string.it_is_shut_down_in), t(R.string.switch_off), close = { sure = false }) { close { l.stop(d.id) } }
         Button({ sure = true }, shapes = ButtonDefaults.shapesFor(h), modifier = Modifier.fillMaxWidth().heightIn(h), contentPadding = ButtonDefaults.contentPaddingFor(h)) { Sign(R.drawable.ic_power_settings_new); Spacer(Modifier.width(8.dp)); Text(t(R.string.switch_off)) }

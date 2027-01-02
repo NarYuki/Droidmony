@@ -824,4 +824,8 @@
     <string name="external_display">External display</string>
     <string name="external_display_shows_second">While one is connected, HarmonyOS shows its second screen there</string>
     <string name="the_screen_did_not_turn">The screen did not turn on its side. Rotate the device to landscape or enable auto-rotate, then try again.</string>
+    <string name="fold_resolution">Foldable resolution</string>
+    <string name="fold_host">This device</string>
+    <string name="fold_firmware">Firmware</string>
+    <string name="fold_next_start">Next container start</string>
 </resources>
