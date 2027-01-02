@@ -15,5 +15,6 @@ class AshApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ShizukuBridge.init(this, getProcessName() == packageName)
+        ScreenPin.install(this)
     }
 }

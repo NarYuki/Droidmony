@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_pinning">屏幕固定</string>
+    <string name="screen_pinning_note">将 HarmonyOS 固定在前台，减少全面屏手势误切。首次需确认系统提示；退出固定请在三指菜单或本设置关闭。</string>
+</resources>
