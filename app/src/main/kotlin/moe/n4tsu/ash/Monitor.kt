@@ -27,7 +27,34 @@ class Monitor(private val c: Context, private val id: String, private val frames
     private var asked = 0L; @Volatile private var over = false
 
     private val known = HashMap<String, String>(); @Volatile private var tracked = emptyList<Int>(); @Volatile private var scannedAt = 0L
-    private var ticks = emptyMap<Int, Long>(); private var ticksAt = 0L; private var memory = 0L; private var memoryAt = 0L; private var last = Meter.Sample(); private var drawn = 0L; private var drawnAt = 0L; private var rx = 0L; private var tx = 0L; private var netAt = 0L; private var said = ""; private var slept = false
+    private var ticks = emptyMap<Int, Long>(); private var ticksAt = 0L; private var cpuCached = 0f; private var memory = 0L; private var memoryAt = 0L; private var last = Meter.Sample(); private var drawn = 0L; private var drawnAt = 0L; private var rx = 0L; private var tx = 0L; private var netAt = 0L; private var said = ""; private var slept = false
+    private val statBuf = ByteArray(512)
+    private fun procTicks(pid: Int): Long = try {
+        java.io.FileInputStream("/proc/$pid/stat").use { f ->
+            val n = f.read(statBuf)
+            var i = n - 1
+            while (i >= 0 && statBuf[i] != ')'.code.toByte()) i--
+            if (i < 0) return 0L
+            i += 2
+            var field = 0
+            var sum = 0L
+            while (i < n && field < 13) {
+                while (i < n && statBuf[i] == ' '.code.toByte()) i++
+                if (field == 11 || field == 12) {
+                    var v = 0L
+                    while (i < n && statBuf[i] in '0'.code.toByte()..'9'.code.toByte()) {
+                        v = v * 10 + (statBuf[i] - '0'.code.toByte())
+                        i++
+                    }
+                    sum += v
+                } else {
+                    while (i < n && statBuf[i] != ' '.code.toByte()) i++
+                }
+                field++
+            }
+            if (field >= 13) sum else 0L
+        }
+    } catch (_: IOException) { 0L }
 
     private val power = Meter.Power(); private var chip = 0f; private var chipAt = 0L
     /** The processor's heat sensors, ten at most: each look at one asks the hardware. */
@@ -90,8 +117,14 @@ class Monitor(private val c: Context, private val id: String, private val frames
 
     private fun measure(now: Long, pids: List<Int>) {
         val f = frames(); val fps = if (drawnAt == 0L || f < drawn || now - drawnAt > 5000) 0f else (f - drawn) * 1000f / (now - drawnAt).coerceAtLeast(1); drawn = f; drawnAt = now
-        val was = ticks; val wasAt = ticksAt; ticks = pids.associateWith { Meter.ticks(Store.read(File("/proc/$it/stat"))) } + (android.os.Process.myPid() to Meter.ticks(Store.read(File("/proc/self/stat")))); ticksAt = now
-        val cpu = if (wasAt == 0L || now - wasAt > 5000) 0f else Meter.load(was, ticks, now - wasAt, Runtime.getRuntime().availableProcessors())
+        if (ticksAt == 0L || now - ticksAt >= 2000) {
+            val was = ticks; val wasAt = ticksAt; val next = HashMap<Int, Long>(pids.size + 1)
+            for (p in pids) next[p] = procTicks(p)
+            val mePid = android.os.Process.myPid(); next[mePid] = procTicks(mePid)
+            ticks = next; ticksAt = now
+            cpuCached = if (wasAt == 0L || now - wasAt > 5000) 0f else Meter.load(was, ticks, now - wasAt, Runtime.getRuntime().availableProcessors())
+        }
+        val cpu = cpuCached
         if (now - memoryAt > 5000) { memoryAt = now; memory = pids.sumOf { Meter.own(Store.read(File("/proc/$it/status"))) } }
         val m = android.app.ActivityManager.MemoryInfo(); c.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(m)
         val b = c.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)); val ua = c.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW); val mv = b?.getIntExtra("voltage", 0) ?: 0

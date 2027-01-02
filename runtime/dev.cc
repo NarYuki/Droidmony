@@ -16,13 +16,27 @@ static i64 cmdline(const char*g){ const char*e=g+6; while(*e&&*e!='/')e++; if(!e
 // ---- importance of threads ---- HarmonyOS' kernel takes it through /proc/thread-self/sched_qos_ctrl (interface: OpenHarmony, resourceschedule_qos_manager); here it becomes a nice value.
 // A level: background, utility, default, user initiated, deadline request, user interactive, key background. render_service has -8 from its own configuration: nothing goes above it.
 static bool is_qos(const char*g){ int n=strlen(g); return n>22&&eq(g+n-15,"/sched_qos_ctrl"); }
-static bool qos_ioctl(u32 cmd,u64 arg,i64&r){ if(((cmd>>8)&255)!=0xcc||!arena_have())return false; r=0; if((cmd&255)==2)return true; if((cmd&255)!=1||((cmd>>16)&0x3fff)<16){ r=-EINVAL; return true; } i32*d=(i32*)arg; u32 tid=d[0]>0?(u32)d[0]:(u32)sc(N_gettid); u8&q=A->qos[tid&65535]; i8&w=A->was[tid&65535];
-  if(d[1]==3){ if(!q)r=-3; else d[3]=q-1; return true; } int to; if(d[1]==1){ static const i8 nice[7]={10,5,0,-3,-6,-8,0}; if((u32)d[2]>6){ r=-EINVAL; return true; } if(q==d[2]+1)return true; if(!q){ i64 k=sc(141,0,tid); if(k<0){ r=-3; return true; } w=(i8)(20-k); } q=(u8)(d[2]+1); to=nice[d[2]]; } else if(d[1]==2){ if(!q)return true; q=0; to=w; } else { r=-EINVAL; return true; }
-  sc(140,0,tid,(u64)(i64)to); return true; }
+static bool is_memfd_named(u64 fd,const char*want);
+static bool qos_apply(u32 tid,int lvl){ static const i8 nice[7]={10,5,0,-3,-6,-8,0}; if((u32)lvl>6)return false; u8&q=A->qos[tid&65535]; i8&w=A->was[tid&65535]; if(q==lvl+1)return true; if(!q){ i64 k=sc(141,0,tid); if(k<0)return false; w=(i8)(20-k); } q=(u8)(lvl+1); sc(140,0,tid,(u64)(i64)nice[lvl]); return true; }
+static void qos_reset(u32 tid){ u8&q=A->qos[tid&65535]; i8&w=A->was[tid&65535]; if(!q)return; q=0; sc(140,0,tid,(u64)(i64)w); }
+static bool qos_ioctl(u64 fd,u32 cmd,u64 arg,i64&r){ u32 ty=(cmd>>8)&255; if(!arena_have())return false;
+  if(ty==0x71||ty==0xcd||ty==0xa5){ if(!is_memfd_named(fd,"/memfd:msh_qos"))return false;
+    if(cmd==0xc0087102){ if(!arg){ r=-EFAULT; return true; } i32*d=(i32*)arg; u32 tid=d[0]>0?(u32)d[0]:(u32)sc(N_gettid); if(d[1]>=0&&d[1]<=6)qos_apply(tid,d[1]); else if(d[1]<0)qos_reset(tid); r=0; return true; }
+    if(cmd==0xc03071c9&&arg)memset((void*)arg,0,48); r=0; return true; }
+  if(ty!=0xcc)return false;
+  if(((cmd&255)==3||(cmd&255)==5)&&is_memfd_named(fd,"/memfd:msh_qos")){ r=0; return true; }
+  r=0; if((cmd&255)==2)return true; if((cmd&255)!=1||((cmd>>16)&0x3fff)<16){ r=-EINVAL; return true; }
+  i32*d=(i32*)arg; u32 tid=d[0]>0?(u32)d[0]:(u32)sc(N_gettid); u8&q=A->qos[tid&65535];
+  if(d[1]==3){ if(!q)r=-3; else d[3]=q-1; return true; }
+  if(d[1]==1){ if((u32)d[2]>6)r=-EINVAL; else if(!qos_apply(tid,d[2]))r=-3; }
+  else if(d[1]==2)qos_reset(tid);
+  else r=-EINVAL;
+  return true; }
 static i64 mixer_open(int ce);
 i64 net_file(const char*g,int fl);
 i64 dev_open(const char*g,int fl){ if(pre(g,"/proc/")&&is_qos(g))return arena_have()?sc(N_openat,-100,(u64)"/dev/null",02|(fl&02000000)):-ENOENT; if(pre(g,"/proc/")){ i64 r=cmdline(g); if(r!=-ENOENT)return r; } int ce=(fl&02000000)?1:0; if(pre(g,"/proc/")){ i64 r=net_file(g,fl); if(r!=-ENOENT)return r; r=attr(g,fl); return r; } if(pre(g,"/sys/fs/selinux/"))return arena_have()?selinux(g+16):-ENOENT; if(eq(g,"/dev/ashmem"))return sc(N_memfd,(u64)"ashmem",ce|2); if(eq(g,"/dev/binder"))return binder_open(0,fl); if(eq(g,"/dev/hwbinder"))return binder_open(1,fl); if(eq(g,"/dev/vndbinder"))return binder_open(2,fl);
   if(eq(g,"/dev/snd/controlC0"))return mixer_open(ce);
+  if(eq(g,"/dev/qos_sched_ctrl"))return arena_have()?sc(N_memfd,(u64)"msh_qos",ce):-ENOENT;
   if(eq(g,"/dev/access_token_id"))return sc(N_memfd,(u64)"access_token",ce);
   if(eq(g,"/dev/code_sign"))return sc(N_memfd,(u64)"code_sign",ce);
   if(eq(g,"/dev/kmsg")){ if((fl&3)==0)return sc(19,0,fl&02004000); /* hilogd waits for more of it: at the end of a file it would ask again and again, for as long as HarmonyOS runs */ char b[300]; memcpy(b,root,rootlen); memcpy(b+rootlen,"/../run/kmsg",13); return sc(N_openat,-100,(u64)b,02002101,0600); } return -ENOENT; }
@@ -57,5 +71,5 @@ bool dev_ioctl(u64 fd,u32 cmd,u64 arg,i64&r){
   // Some 4.19 backports (OnePlus 6, 2f73795de38e) take name_lock twice in
   // dma_buf_set_name. Ignore both sizes of this optional label, never SYNC.
   if(skip_dma_buf_names&&(cmd==0x40046201||cmd==0x40086201)){ r=0; return true; }
-  if(mixer_ioctl(fd,cmd,arg,r))return true; if(qos_ioctl(cmd,arg,r))return true; if(input_ioctl(fd,cmd,arg,r))return true; if(cmd==0x40806685||cmd==0x408066c8){ seal(fd); r=0; return true; } if(cmd==0x80086601){ u64 v=0; sc(29,fd,cmd,(u64)&v); u8 c; if(sc(10,fd,(u64)"user.msh.sealed",(u64)&c,1)==1)v|=0x100000; *(u32*)arg=(u32)v; r=0; return true; } if(cmd==0xc0046686){ r=-61; return true; }
+  if(mixer_ioctl(fd,cmd,arg,r))return true; if(qos_ioctl(fd,cmd,arg,r))return true; if(input_ioctl(fd,cmd,arg,r))return true; if(cmd==0x40806685||cmd==0x408066c8){ seal(fd); r=0; return true; } if(cmd==0x80086601){ u64 v=0; sc(29,fd,cmd,(u64)&v); u8 c; if(sc(10,fd,(u64)"user.msh.sealed",(u64)&c,1)==1)v|=0x100000; *(u32*)arg=(u32)v; r=0; return true; } if(cmd==0xc0046686){ r=-61; return true; }
   if(binder_ioctl(fd,cmd,arg,r))return true; if(((cmd>>8)&255)!=0x77)return false; switch(cmd&255){ case 5: r=(arg&2)?0:sc(25,fd,1033,0x10); return true; case 1: case 7: case 8: r=0; return true; case 3: r=sc(N_ftruncate,fd,arg); return true; case 4:{ u32 st[32]; r=sc(N_fstat,fd,(u64)st); if(!r)r=*(i64*)&st[12]; return true; } case 6:{ i64 k=sc(25,fd,1034,0); r=k>0&&(k&0x10)?5:7; return true; } } return false; }
