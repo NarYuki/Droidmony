@@ -216,7 +216,13 @@ object FirmwareStore {
     private fun openSink(c: Context, fileName: String): CacheHandle {
         val resolver = c.contentResolver
         val mf = metaFile(c, fileName)
-        val savedUri = if (mf.isFile) Settings(Store.read(mf))["uri"].takeIf { it.startsWith("content://") }?.let(Uri::parse) else null
+        val saved = if (mf.isFile) Settings(Store.read(mf)) else Settings()
+        val savedUri = saved["uri"].takeIf { it.startsWith("content://") }?.let(Uri::parse)
+        val dir = privDir(c)
+        val dest = File(dir, fileName)
+        val part = File(dir, "$fileName.part")
+        // Do not abandon a private fallback download when MediaStore becomes available again.
+        if (Firmware.hasPrivatePartial(saved, part)) return PrivSink(part, dest)
         if (savedUri != null) {
             try {
                 val updated = try { resolver.update(savedUri, pendingValues(withExpiry = true), null, null) }
@@ -237,9 +243,7 @@ object FirmwareStore {
             }
         } catch (_: Exception) {}
 
-        val dir = privDir(c)
-        val dest = File(dir, fileName)
-        return PrivSink(File(dir, "$fileName.part"), dest)
+        return PrivSink(part, dest)
     }
 
     fun downloadToCache(

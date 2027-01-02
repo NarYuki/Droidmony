@@ -60,6 +60,30 @@ class NetTest {
         return baos.toByteArray()
     }
 
+    @Test fun privatePartialCheckpoint() {
+        val dir = kotlin.io.path.createTempDirectory("fw-private").toFile()
+        try {
+            val part = java.io.File(dir, "fw.zip.part").apply { writeBytes(ByteArray(4096)) }
+            val saved = Settings("size=8192\nwritten=4096\nuri=${part.path}\n")
+            assertTrue(Firmware.hasPrivatePartial(saved, part))
+            saved["uri"] = ""
+            assertTrue(Firmware.hasPrivatePartial(saved, part)) // older metadata
+            saved["uri"] = "content://downloads/12"
+            assertFalse(Firmware.hasPrivatePartial(saved, part))
+            saved["uri"] = java.io.File(dir, "other.part").path
+            assertFalse(Firmware.hasPrivatePartial(saved, part))
+            saved["uri"] = part.path
+            saved["written"] = "0"
+            assertFalse(Firmware.hasPrivatePartial(saved, part))
+            saved["written"] = "4096"
+            saved["size"] = "0"
+            assertFalse(Firmware.hasPrivatePartial(saved, part))
+            saved["size"] = "8192"
+            part.delete()
+            assertFalse(Firmware.hasPrivatePartial(saved, part))
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun resumeEtagAndVerify() {
         val dir = java.io.File(System.getProperty("java.io.tmpdir"), "fw-resume-" + System.nanoTime()); dir.mkdirs()
         try {
