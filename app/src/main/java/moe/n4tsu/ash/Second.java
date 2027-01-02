@@ -1,14 +1,14 @@
 package moe.n4tsu.ash;
 import android.app.Presentation; import android.graphics.Point; import android.graphics.drawable.ColorDrawable; import android.hardware.display.DisplayManager; import android.os.*; import android.view.*; import java.io.*;
 
-/** HarmonyOS' second screen (the computer's HarmonyOS only): a monitor on the phone shows it, with the monitor's own size, while the phone goes on showing the first one.
+/** HarmonyOS' second screen (a computer's HarmonyOS, or that of a tablet which turns into one): a monitor on the phone shows it, with the monitor's own size, while the phone goes on showing the first one.
     A Presentation: some phones (Xiaomi) keep monitors for mirroring and let no activity start there. Where Android has a desktop of its own on the monitor (Samsung DeX), it is one of the windows there (Desktop), and HarmonyOS' screen is as large as the window. */
 final class Second implements SurfaceHolder.Callback, View.OnTouchListener {
   static Second now; static int wide, high, dots, closed = -1; // the size HarmonyOS knows; 0: no screen
   static FileDescriptor touch; int down; SurfaceView view; final Runnable later = this::fit; droidmony.Panel panel; final Main main; final Display screen; final int display; Presentation shown; Desktop desktop; boolean bars;
 
   /** Opens it where there is a monitor, closes it where there is none any more. On the main thread. */
-  static void follow(Main m) { if (!m.conf.getPc()) return; Display d = !m.isFinishing() && !m.refused && Main.frames() > 0 && m.conf.on("pc.external") && (m.rec == null || !m.rec.official) ? found(m) : null; Second s = now; if (d == null || d.getDisplayId() != closed) closed = -1; else return;
+  static void follow(Main m) { if (!m.two) return; Display d = !m.isFinishing() && !m.refused && Main.frames() > 0 && m.conf.on("pc.external") && (m.rec == null || !m.rec.official) ? found(m) : null; Second s = now; if (d == null || d.getDisplayId() != closed) closed = -1; else return;
     if (s != null && (d == null || d.getDisplayId() != s.display)) { s.gone(); s = null; }
     if (s == null && d != null) { s = now = new Second(m, d); if (s.show()) android.util.Log.i("msh", "monitor " + d.getDisplayId()); else now = null; } }
   /** A display that is meant for showing something else than the phone's own screen. Other apps' private ones are none. */
@@ -60,7 +60,13 @@ final class Second implements SurfaceHolder.Callback, View.OnTouchListener {
 
   /** In a window the mouse is Android's. At the left edge of the monitor, behind which HarmonyOS has the phone's screen, the window takes it, moves HarmonyOS' pointer there, and gives it back when that comes over the same edge again. */
   boolean beyond, armed; double x, y; final Runnable refused = () -> { if (view != null && !view.hasPointerCapture()) beyond = false; };
-  boolean mouse(MotionEvent e) { if (beyond) return true; if (e.getRawX() > 8) armed = true;
+  /** A tablet that is no computer now repeats the phone's screen here, as large as it fits, in the middle. When it becomes one, HarmonyOS keeps that one's scale and place for the monitor: it is connected anew. */
+  static boolean same; final Runnable anew = this::renew; void renew() { if (now != this || wide == 0 || same) return; Main.plug(0, 0, 0, 0); if (touch != null) main.away(4); shut(); down = 0; plug(hz()); }
+  static void mode(Main m, boolean desk) { boolean was = same; same = !desk; Second s = now; if (s == null || was == same) return; m.h.removeCallbacks(s.anew); if (desk) m.h.postDelayed(s.anew, 4000); }
+  boolean mouse(MotionEvent e) { if (beyond) return true;
+    if (same) { int w = main.touchW(), h = main.touchH(); float k = Math.min(view.getWidth() / (float) w, view.getHeight() / (float) h), x = (e.getX() - (view.getWidth() - w * k) / 2) / k, y = (e.getY() - (view.getHeight() - h * k) / 2) / k;
+      FileDescriptor d = main.have(false, true); main.point(d, 0, Math.round(Math.max(0, Math.min(w - 1, x))), Math.round(Math.max(0, Math.min(h - 1, y)))); return main.clicks(e, d); }
+    if (e.getRawX() > 8) armed = true;
     if (desktop != null && armed && e.getRawX() < 1 && e.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE && Main.buttons == 0 && view.hasWindowFocus() && (e.getDevice() == null || !e.getDevice().supportsSource(InputDevice.SOURCE_TOUCHPAD))) {
       beyond = true; armed = false; x = main.touchW() - 1; y = Math.min(panel.row(e.getY()), main.touchH() - 1); view.setFocusableInTouchMode(true); view.setDefaultFocusHighlightEnabled(false); view.requestFocus(); view.requestPointerCapture(); main.h.postDelayed(refused, 500); return true; }
     return main.mouse(e, 1, panel); }

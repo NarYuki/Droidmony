@@ -204,6 +204,7 @@ class Tests {
     @Test fun corners() { val r = "const.product.real_device_radius"; assertEquals("36.8", Panel.corner(147, 640)); assertEquals("", Panel.corner(0, 640))
         assertEquals("$r=36.8\n", Identity.first("$r=44.4\n", Settings(), corner = "36.8")); assertEquals("$r=20\n", Identity.first("$r=44.4\n", Settings(), listOf(r to "20"), corner = "36.8"))
         for (x in listOf("$r=26.25,23.1\n", "")) assertEquals("", Identity.first(x, Settings(), corner = "36.8")); assertEquals("", Identity.first("$r=44.4\n", Settings())) }
+    @Test fun monitorScale() { val m = "const.settings.extend_display_function_list"; assertEquals("$m=7\n", Identity.first("$m=3\n", Settings())); assertEquals("$m=7\n", Identity.first("$m=7\n", Settings())); assertEquals("$m=3\n", Identity.first("$m=3\n", Settings(), listOf(m to "3"))) }
     @Test fun phoneSizes() {
         for ((w, dpi) in listOf(720 to 320, 1080 to 480, 1220 to 542, 1440 to 640, 1600 to 640)) assertEquals(dpi, Panel.phoneDpi(w, "normal"))
         assertEquals(Panel.phoneDpi(1080, "normal"), Panel.phoneDpi(1080, "")); assertEquals(420, Panel.phoneDpi(1080, "small")); assertEquals(524, Panel.phoneDpi(1080, "large")); assertEquals(561, Panel.phoneDpi(1440, "small")); assertEquals(698, Panel.phoneDpi(1440, "large"))

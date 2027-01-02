@@ -339,11 +339,12 @@ object Firmware {
         val names = "vendor/lib64/passthrough/libcamera_vendor_tag_service_1.0.z.so"; if (sure) (File(aside, names).takeIf { it.isFile } ?: way(names)?.takeIf { it.isFile && it.path.startsWith(root.path + "/") })?.let { if (sve(it.readBytes())) { now += names; save(now + was); away(names, false) } }
         // Only the window managers' motion plugin. Other clients still get the firmware's motion agent. A tablet needs it too: it stays on its side, whatever the phone's sensors say.
         // And the scale of a monitor's desktop, where HarmonyOS can have one.
+        val two = kind == "pc" || kind == "tablet" && Mode.turns(way("sys_prod/etc/param/hw_defaults.para")?.takeIf { it.isFile }?.readText() ?: "")
         val sdk = "system/lib64/platformsdk"; val rotation = "$sdk/libmsh_rotation.z.so"; val screens = "$sdk/libscreen_session_manager.z.so"; val turned = kind != "pc" && rotation in now
         val from = "/$sdk/libmotion_agent.z.so\u0000"; val to = "/$rotation\u0000".toByteArray()
         check(from.length == to.size)
         for (p in listOf(screens, "$sdk/libscene_session_manager.z.so", "system/lib64/libdms.z.so")) {
-            val scaled = kind == "pc" && p == screens; if (!turned && !scaled) continue
+            val scaled = two && p == screens; if (!turned && !scaled) continue
             val f = way(p)?.takeIf { it.isFile } ?: continue
             val o = File(aside, p); val b = (if (o.isFile) o else f).readBytes()
             val at = if (turned) String(b, Charsets.ISO_8859_1).indexOf(from) else -1; if (at >= 0) to.copyInto(b, at)

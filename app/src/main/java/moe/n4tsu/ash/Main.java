@@ -143,7 +143,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     sensorsInit();
     gpsInit();
     Bluetooth.start(this, id); Nfc.start(this, root);
-    if (conf.getPc()) getSystemService(DisplayManager.class).registerDisplayListener(monitors, h);
+    two = conf.getPc() || pad && droidmony.Mode.INSTANCE.turns(Store.firmware(base, conf)); if (two) getSystemService(DisplayManager.class).registerDisplayListener(monitors, h);
     wifiStart(); Notices.follow(this, id, root, conf.on("notes"), true);
     go(); }
   final java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1); public void onRequestPermissionsResult(int c, String[] p, int[] r) { answered.countDown(); }
@@ -245,6 +245,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       lie(); if ((!pc || pad) && panel.getRotation() != rotation()) view.postOnAnimation(() -> view.post(() -> again(view))); // Give surfaceChanged first chance to supply the new size.
     }
   };
+  boolean two; // HarmonyOS can have a second screen: the computer's, and a tablet's that turns into a computer
   /** A monitor is HarmonyOS' second screen, also while another app is in front of this window. */
   final DisplayManager.DisplayListener monitors = new DisplayManager.DisplayListener() {
     public void onDisplayAdded(int id) { h.postDelayed(() -> Second.follow(Main.this), 1000); }
@@ -375,7 +376,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static FileDescriptor touch, keys; static int down; static final String PANEL = "PROP=2\nEV=b\nKEY=400 0 0 0 0 0\nABS=260800000000003\n";
   /** HarmonyOS reads the fingers from a pipe that it takes for the kernel's touch screen (runtime/dev.cc answers its questions about it). These files describe it as the kernel would. */
   void touchscreen() throws Exception { File in = new File(root, "dev/input"), sys = new File(root, "sys"), cl = new File(sys, "class/input"), ch = new File(sys, "dev/char"); wipe(in); wipe(new File(sys, "dev")); wipe(new File(sys, "devices/virtual/input")); wipe(cl); for (File f : new File[]{in, ch, cl}) f.mkdirs();
-    touch = device(0, "msh touch screen", PANEL); put(new File(sys, "devices/virtual/input/input0/size"), touchW() + " " + touchH()); keys = device(1, "msh keys", "PROP=0\nEV=3\nKEY=40000000 1e000000000000 0\n"); board = mouse = null; if (conf.getPc()) { panels(); Second.again(this); } devices(); }
+    touch = device(0, "msh touch screen", PANEL); put(new File(sys, "devices/virtual/input/input0/size"), touchW() + " " + touchH()); keys = device(1, "msh keys", "PROP=0\nEV=3\nKEY=40000000 1e000000000000 0\n"); board = mouse = null; if (two) { panels(); Second.again(this); } devices(); }
   /** Which touch panel belongs to which screen. That of the monitor is named here; HarmonyOS takes the first screen for what is not named. */
   void panels() throws IOException { File f = new File(root, "system/etc/input/input_device_name.cfg"); for (String d : new String[]{"chipset", "sys_prod", "chip_prod"}) { File o = new File(root, d + "/etc/input/input_device_name.cfg"); if (o.exists()) f = o; }
     StringBuilder s = new StringBuilder(); if (f.exists()) for (String l : Store.read(f).split("\n")) if (!l.isBlank() && !l.startsWith("1<=>")) s.append(l).append('\n'); f.getParentFile().mkdirs(); put(f, s + "1<=>msh touch screen 2\n"); }
@@ -495,13 +496,14 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     boolean folds = droidmony.Identity.INSTANCE.folds(Store.firmware(base, conf));
     String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); int dpi = pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Panel.Companion.phoneDpi(w, folds ? "normal" : conf.get(droidmony.Settings.UNITS));
     s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + dpi + "</dpi>"); if (pad) s = s.replaceFirst("<pcModeDpi>\\d+</pcModeDpi>", "<pcModeDpi>" + dpi + "</pcModeDpi>"); // a tablet with a desktop mode has a density of its own for it
+    if (pad && two) s = s.replaceFirst("(<externalScreenDefaultMode>)mirror<", "$1extend<").replaceFirst("(<isSupportOffScreenRendering enable=\")true\"", "$1false\""); // a monitor is drawn at its own size, also after a change of mode
     if (fold != null) { String hole = cutout == null ? "" : cutout.path(); s = fold.display(s, big ? hole : "", big ? "" : hole); }
     else { if (folds) s = s.replaceFirst("<defaultDeviceRotationOffset>\\d+<", "<defaultDeviceRotationOffset>0<"); // it is that of the inner screen, which is not used here
     s = Panel.Companion.applyCutout(s, cutout); } java.nio.file.Files.write(f.toPath(), s.getBytes());
     f = new File(root, "sys_prod/etc/SceneBoard/launcher_layout_rules.json"); o = new File(base, "launcher_layout_rules.json"); if (fold != null && f.exists()) { if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath()); put(f, fold.launcher(Store.read(o))); }
     // the mouse: HarmonyOS makes its steps longer on a finer and on a larger screen; with this number one step is one dot
     standard = droidmony.Mouse.INSTANCE.standard(touchW(), touchH(), pc ? ppi : dm.densityDpi); f = new File(root, "system/etc/multimodalinput/pointer_motion_acceleration_config.json"); if (f.exists()) put(f, Store.read(f).replaceAll("\"standard_ppi\": [0-9.]+", String.format(Locale.ROOT, "\"standard_ppi\": %.4f", standard)));
-    hibernate(); if (conf.getPc()) ownSize();
+    hibernate(); if (two) ownSize();
     try { new Tree(this, id).web(conf.get(droidmony.Settings.WEB)); } catch (Exception e) { android.util.Log.w("msh", "web", e); }
     // no HDR: HarmonyOS then draws everything else darker and expects the panel to shine brighter in return, which an Android app cannot order that way
     // the sound of the boot picture: without these lines it is off, or played at 0 of 15. HarmonyOS reads no parameters from vendor, so they go where it does look
@@ -579,7 +581,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       boolean off = asleep() != 0 && frames() > 0; dark = off ? dark + 1 : 0; boolean z = dark > 4 && !inPip; /* not while it switches off */
       if (z != sleeping) setSleeping(z);
       if (net != null) { if (!z || k % 2 == 0) net.traffic(); if (k % (z ? 16 : 8) == 0) net.radio(); }
-      Journal.trim(base); if (drawn && !logged && conf.on("log.all")) { logged = true; run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog"); } if (pad) { boolean up = drawn && monitor.getDone(), on = up && !shut(); if (on != free || !up && pose != 1) h.post(() -> turns(on, up)); } else if (drawn && !z && lying() && !shut()) h.post(this::rise); if (drawn && !z && !bgBlocked) Inside.follow(this, id, monitor.getDone());
+      Journal.trim(base); if (drawn && !logged && conf.on("log.all")) { logged = true; run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog"); } if (pad) { boolean up = drawn && monitor.getDone(), on = up && !shut(); if (on != free || !up && pose != 1) h.post(() -> turns(on, up)); if (two) { boolean desk = droidmony.Mode.INSTANCE.desk(root); if (desk == Second.same) h.post(() -> Second.mode(this, desk)); } } else if (drawn && !z && lying() && !shut()) h.post(this::rise); if (drawn && !z && !bgBlocked) Inside.follow(this, id, monitor.getDone());
       boolean enough = frames() == 0 || drawn && few == 0 && k % 2 != 0 || alive(8);
       h.post(() -> wake.show(z, name(), java.util.TimeZone.getTimeZone(zoneName()))); few = !enough ? few + 1 : 0; if (few == 8) return false;
       boolean waking = z && SystemClock.elapsedRealtime() < wakeUntil;
