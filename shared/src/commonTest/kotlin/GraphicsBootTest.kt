@@ -33,4 +33,26 @@ class GraphicsBootTest {
         assertEquals(fallback + params, result)
         assertEquals(result, Graphics.bootParameters(true, true, "kirin9000E", "kirin", result))
     }
+
+    @Test fun rewritesGpuApiOnKirin9000Phone() {
+        val firmware = "sample.key=2\r\npersist.sys.graphic.GpuApitype=2\r\nother.key=abc"
+        val fixed = "sample.key=2\r\npersist.sys.graphic.GpuApitype=1\r\nother.key=abc"
+        assertEquals(fixed, Graphics.fixPhoneGpuApi(firmware, false, true, "kirin9000", ""))
+        assertEquals(fixed, Graphics.fixPhoneGpuApi(firmware, false, true, " Kirin9000 ", ""))
+        assertEquals(fixed, Graphics.fixPhoneGpuApi(firmware, false, true, "kirin9000", "other.key=abc"))
+        assertEquals(fixed, Graphics.fixPhoneGpuApi(fixed, false, true, "kirin9000", ""))
+    }
+
+    @Test fun leavesOtherDevicesAndExplicitRendererAlone() {
+        val firmware = "persist.sys.graphic.GpuApitype=2\n"
+        for (chip in listOf("kirin990", "kirin9000E", "kirin9000s", "kirin", "unknown")) {
+            assertEquals(firmware, Graphics.fixPhoneGpuApi(firmware, false, true, chip, ""))
+        }
+        assertEquals(firmware, Graphics.fixPhoneGpuApi(firmware, false, false, "kirin9000", ""))
+        assertEquals(firmware, Graphics.fixPhoneGpuApi(firmware, true, true, "kirin9000", ""))
+        for (setting in listOf("persist.rosen.disableddgr.enabled = 0", "persist.sys.graphic.GpuApitype=2", "persist.sys.graphic.GpuApitype=1")) {
+            assertEquals(firmware, Graphics.fixPhoneGpuApi(firmware, false, true, "kirin9000", "  $setting\r\n"))
+        }
+        assertEquals("persist.sys.graphic.GpuApitype=20\n", Graphics.fixPhoneGpuApi("persist.sys.graphic.GpuApitype=20\n", false, true, "kirin9000", ""))
+    }
 }
