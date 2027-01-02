@@ -1,7 +1,7 @@
 // The Android side of the display: gives HarmonyOS memory that Android's compositor can show, and hands the finished pictures to it (SurfaceControl), so nothing
 // is copied between render_service and the screen. Built without the NDK: the few functions of the public libraries are declared here.
 #include "disp.h"
-#include "rotation.h"
+#include "placement.h"
 #include "vib.h"
 #include "sen.h"
 #include "wifi.h"
@@ -34,7 +34,7 @@ static int get(int s,DMsg&m,int*fds,int cap){ iovec v={&m,sizeof m}; alignas(8) 
 // ---- the screen ----
 // One of them; for a phone that folds two, the inner one (0) and the outer one (1), each with a size of its own. The app's window shows the one that is in front, the other one's pictures are only counted as shown.
 // For a computer 1 is a monitor on the phone (ext), which has a window of its own (Second.java) and is shown together with the first one.
-struct Scr{ Win*win; SC*root,*sc[D_MAXL]; u64 onsc[D_MAXL]; bool shown[D_MAXL]; Lk sl; int W,H,HZ,DPI,comp; bool visible; float over[D_MAXL]; DLayer now_l[D_MAXL]; u32 now_n; int pace,dark,light=-1; u64 before,slot,count; Viewport viewport; u32 run; };
+struct Scr{ Win*win; SC*root,*sc[D_MAXL]; u64 onsc[D_MAXL]; bool shown[D_MAXL]; Placement placed[D_MAXL]; Lk sl; int W,H,HZ,DPI,comp; bool visible; float over[D_MAXL]; DLayer now_l[D_MAXL]; u32 now_n; int pace,dark,light=-1; u64 before,slot,count; Viewport viewport; u32 run; };
 static Scr S[2]={{.HZ=120,.DPI=400,.comp=-1},{.HZ=120,.DPI=400,.comp=-1}}; static int front; static bool ext; static u64 frames,pulse; /* pulse: when the last picture came and which it was, in one number (Rate.kt) */ static Lk cl;
 static void tell(Scr&z,u32 type,u64 seq){ cl.lock(); if(z.comp>=0){ DMsg m; memset(&m,0,D_HEAD); m.type=type; m.seq=seq; put(z.comp,m,D_HEAD,-1,type==D_VSYNC?0x4040:0x4000); } cl.unlock(); } // a beat that finds no room is dropped, nothing may wait behind it
 // Every connection of a display driver is a run of its own. Android may answer for a picture after HarmonyOS was started again; the new driver counts from 1 and would take the old number for all of its own pictures.
@@ -61,13 +61,20 @@ static bool layer(Scr&z,Tx*t,u32 i,const DLayer&d,int*fence){
   SC*s=z.sc[i]; ARect dst=z.viewport.place({d.dst[0],d.dst[1],d.dst[0]+d.dst[2],d.dst[1]+d.dst[3]});
   if(!s||dst.l>=dst.r||dst.t>=dst.b)return false;
   Buf*b=d.flags&1?nullptr:buf_get(d.ino,1); if(!b&&!(d.flags&1)){ static int said; if(said++<10)LOG("unknown buffer %llu",(unsigned long long)d.ino); return false; }
-  ASurfaceTransaction_setZOrder(t,s,(int)i+1); if(!z.shown[i]){ ASurfaceTransaction_setVisibility(t,s,1); z.shown[i]=true; ASurfaceTransaction_setFrameRate(t,s,(float)(z.pace?z.pace:z.HZ),0); }
+  if(!z.shown[i]){ z.placed[i].valid=false; ASurfaceTransaction_setZOrder(t,s,(int)i+1); ASurfaceTransaction_setVisibility(t,s,1); z.shown[i]=true; ASurfaceTransaction_setFrameRate(t,s,(float)(z.pace?z.pace:z.HZ),0); }
   if(b){
     ARect src={d.crop[0],d.crop[1],d.crop[0]+d.crop[2],d.crop[1]+d.crop[3]};
     if(!z.onsc[i]){ ASurfaceTransaction_setCrop(t,s,{}); ASurfaceTransaction_setColor(t,s,0,0,0,0,0); }
     ASurfaceTransaction_setBuffer(t,s,b->b,fence?*fence:-1); if(fence)*fence=-1;
-    ASurfaceTransaction_setGeometry(t,s,src,dst,z.viewport.turned(d.flags>>2&3)); ASurfaceTransaction_setBufferTransparency(t,s,d.flags&2?2:1); ASurfaceTransaction_setBufferAlpha(t,s,d.alpha); light(z,t,s,i,d.over); z.onsc[i]=d.ino;
+    // Buffer and fence ownership above is independent of placement (see THIRD_PARTY.md).
+    int turn=z.viewport.turned(d.flags>>2&3),blend=d.flags&2?2:1;
+    int changes=z.placed[i].update(src,dst,turn,blend,d.alpha);
+    if(changes&Placement::Geometry)ASurfaceTransaction_setGeometry(t,s,src,dst,turn);
+    if(changes&Placement::Blend)ASurfaceTransaction_setBufferTransparency(t,s,blend);
+    if(changes&Placement::Alpha)ASurfaceTransaction_setBufferAlpha(t,s,d.alpha);
+    light(z,t,s,i,d.over); z.onsc[i]=d.ino;
   } else {
+    z.placed[i].valid=false;
     // A colour has no buffer to bound it, so give it its own crop.
     ARect bounds={0,0,dst.r-dst.l,dst.b-dst.t};
     ASurfaceTransaction_setBuffer(t,s,nullptr,-1); ASurfaceTransaction_setGeometry(t,s,bounds,dst,0); ASurfaceTransaction_setCrop(t,s,bounds); ASurfaceTransaction_setBufferAlpha(t,s,1);
@@ -94,6 +101,7 @@ static void again(Scr&z){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction
 static void refit(Scr&z){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_setCrop(t,z.root,z.viewport.place({0,0,z.W,z.H}));
   for(u32 i=0;i<z.now_n;i++){
     if(!z.shown[i]||!z.sc[i])continue;
+    z.placed[i].valid=false; // refit writes geometry outside layer()
     const DLayer&d=z.now_l[i]; ARect dst=z.viewport.place({d.dst[0],d.dst[1],d.dst[0]+d.dst[2],d.dst[1]+d.dst[3]});
     if(dst.l>=dst.r||dst.t>=dst.b){ ASurfaceTransaction_setVisibility(t,z.sc[i],0); z.shown[i]=false; continue; }
     if(d.flags&1){ ARect bounds={0,0,dst.r-dst.l,dst.b-dst.t}; ASurfaceTransaction_setGeometry(t,z.sc[i],bounds,dst,0); ASurfaceTransaction_setCrop(t,z.sc[i],bounds); }

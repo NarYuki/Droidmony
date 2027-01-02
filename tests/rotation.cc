@@ -1,9 +1,25 @@
-#include "../native/rotation.h"
+#include "../native/placement.h"
 #include <cassert>
 
 static void check(ARect a,ARect b){ assert(a.l==b.l&&a.t==b.t&&a.r==b.r&&a.b==b.b); }
 
 int main(){
+  Placement a={},b={};
+  ARect src={0,0,200,400},dst={1,2,101,202};
+  const int all=Placement::Geometry|Placement::Blend|Placement::Alpha;
+  assert(a.update(src,dst,0,1,1)==all);
+  for(int i=0;i<1000;i++)assert(a.update(src,dst,0,1,1)==0);
+  assert(b.update(src,dst,0,1,1)==all);
+  assert(a.update(src,dst,0,1,.5f)==Placement::Alpha);
+  assert(a.update(src,dst,0,2,.5f)==Placement::Blend);
+  assert(a.update(src,dst,4,2,.5f)==Placement::Geometry);
+  src.l++;
+  assert(a.update(src,dst,4,2,.5f)==Placement::Geometry);
+  dst.b++;
+  assert(a.update(src,dst,4,2,.5f)==Placement::Geometry);
+  a.valid=false;
+  assert(a.update(src,dst,4,2,.5f)==all);
+  assert(b.update({0,0,200,400},{1,2,101,202},0,1,1)==0);
   Viewport v;
   const ARect panel={0,0,1200,2672},part={10,20,110,220};
   const ARect expected[]={part,{20,1090,220,1190},{1090,2452,1190,2652},{2452,10,2652,110}};

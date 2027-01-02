@@ -23,4 +23,12 @@ The app shows the full list with all texts under Settings › Licenses, from `ap
 | Shizuku-API 13.1.5 | Gradle | MIT, Copyright (c) 2021 RikkaApps: `app/src/main/assets/licenses/shizuku-api.txt` |
 | Gradle Wrapper | `gradle/wrapper/` | Apache 2.0 |
 
+## Display implementation reference
+
+Thanks to tiann and the iDroid contributors. The idea of skipping unchanged layer
+properties comes from [iDroid's display.c, lines 1086–1096](https://github.com/tiann/iDroid/blob/416b5ad430f1c04372f9f898c2e93a744d14bb53/app/jni/display.c#L1086-L1096)
+(SPDX GPL-3.0-or-later). The per-screen, per-slot comparisons in
+[`native/placement.h`](native/placement.h) and [`native/screen.cc`](native/screen.cc)
+were written for Droidmony. No iDroid source file or code fragment is included in this change.
+
 Nothing in this repository comes from a HUAWEI firmware.
