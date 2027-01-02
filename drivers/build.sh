@@ -54,7 +54,7 @@ $F -c drivers/helpers/notes.cc -o $T/notes.o; $LINK -pie -s -dynamic-linker /lib
 $F -c drivers/helpers/clip.cc -o $T/clip.o; $LINK -pie -s -dynamic-linker /lib/ld-musl-aarch64.so.1 $T/start.o $T/clip.o $S/lib/libc.so -o build/msh_clip
 $F -c drivers/helpers/calls.cc -o $T/calls.o; $LINK -pie -s -dynamic-linker /lib/ld-musl-aarch64.so.1 $T/start.o $T/calls.o $S/lib/libc.so -o build/msh_calls
 
-# the developer mode's switch, and what the firmware's own recovery program finds instead of a device
-clang $H -O1 -fPIC -fvisibility=hidden -Wall -c chip/teec.c -o $T/teec.o; $LINK -shared -s -z max-page-size=16384 -soname libteec.so --no-undefined $T/teec.o $S/lib/libc.so -o build/libteec.so
+# the developer mode's switch, user authentication, and the vendor TEE library that PC firmware 7.0.0.136 links accountmgr to (chip/teec.c)
+clang $H -O1 -fPIC -fvisibility=hidden -Wall -c chip/teec.c -o $T/teec.o; $LINK -shared -s -z max-page-size=16384 -soname libteec.so --no-undefined $T/teec.o $S/lib/libc.so -o build/libteec.so; $LINK -shared -s -z max-page-size=16384 -soname libteec_vendor.so --no-undefined $T/teec.o $S/lib/libc.so -o build/libteec_vendor.so
 $F -c drivers/recovery/shim.cc -o $T/recovery.o; $LINK -shared -s -z max-page-size=16384 -soname libmsh_recovery.so --no-undefined $T/recovery.o $T/libutils.z.so $T/libc++.so $S/lib/libc.so -o build/libmsh_recovery.so
 find $O build/hdfload build/msh_* build/lib*.so -type f | wc -l | xargs echo "files built:"
