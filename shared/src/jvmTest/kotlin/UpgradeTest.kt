@@ -131,6 +131,17 @@ class UpgradeTest {
         }
     }
 
+    /** The desktop on a monitor gets the monitor's scale, on a computer only; a library that looks different stays as it is. */
+    @Test fun monitorScale() {
+        fun code(vararg x: Int) = java.nio.ByteBuffer.allocate(4 * x.size).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply { x.forEach { putInt(it) } }.array()
+        val call = 0x94000010.toInt(); val nop = 0xd503201f.toInt()
+        fun sets(desktop: Int) = code(0xbd46a6c0.toInt(), 0x1e200940, call, 0x1e204120, 0xaa1303e0.toInt(), call, desktop, 0xaa1303e0.toInt(), call, nop)
+        val other = code(nop, nop, call, 0x1e204120, 0xaa1303e0.toInt(), call, 0x1e204100, 0xaa1303e0.toInt(), call, nop); val theirs = sets(0x1e204100) + other + sets(0x1e204100); val ours = sets(0x1e204140) + other + sets(0x1e204140)
+        val p = "system/lib64/platformsdk/libscreen_session_manager.z.so"; val one = sets(0x1e204100) + other
+        for (kind in listOf("phone", "tablet", "pc")) { val c = firmware("scale-$kind"); c.put("root/$p", "").writeBytes(theirs); Firmware.adjust(c, kind, old); repeat(2) { assertContentEquals(if (kind == "pc") ours else theirs, File(c, "root/$p").readBytes()); Firmware.overlay(c, kind, null, false, mine = old) } }
+        val c = firmware("scale-one"); c.put("root/$p", "").writeBytes(one); Firmware.adjust(c, "pc", old); assertContentEquals(one, File(c, "root/$p").readBytes()); assertFalse(Firmware.monitorScale(ByteArray(3)))
+    }
+
     @Test fun tablet() {
         fun of(name: String, type: String): String { val r = File(d, "kind-$name"); r.put("sys_prod/etc/param/hw_defaults.para", "const.a=1\nconst.product.devicetype=$type\n"); r.put("system/etc/param/ohos.para", "const.product.devicetype=default\n"); return Firmware.kind(r) }
         assertEquals(listOf("tablet", "phone", "pc", "phone"), listOf(of("t", "tablet"), of("p", "phone"), of("c", "2in1"), of("x", "tv")))
