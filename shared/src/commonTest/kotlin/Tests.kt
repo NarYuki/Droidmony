@@ -50,6 +50,15 @@ class Tests {
         assertEquals("Two \\ lines\nhere=1", n.title); assertEquals("all of it", n.text); assertEquals(1798625531000, n.at); assertTrue(n.loud && n.once && !n.fixed && !n.icon); assertEquals(40, n.value); assertEquals(listOf("Open" to true, "Stop" to false), n.buttons.map { it.title to it.opens }); assertEquals(listOf("a", "b"), n.lines)
         assertEquals(null, Notice.read("")); assertEquals(null, Notice.read("app=a.b\nslot=1\n")); assertEquals(null, Notice.read("title=cut off\n")); assertFalse(Notice.read("text=x\nslot=65535\npicture=0\n")!!.loud)
         assertTrue(Notice.named("00ff00ff00ff00ff")); for (f in listOf("do", "00ff00ff00ff00ff.new", "00FF00ff00ff00ff", "../f00ff00ff00ff0")) assertFalse(Notice.named(f)) }
+    @Test fun mouseCaptureSetting() {
+        val settings = Settings("kind=pc\n")
+        assertFalse(settings.on(Settings.MOUSE_CAPTURE))
+        settings[Settings.MOUSE_CAPTURE] = "1"
+        assertTrue(Settings(settings.toString()).on(Settings.MOUSE_CAPTURE))
+        settings[Settings.MOUSE_CAPTURE] = "0"
+        assertFalse(Settings(settings.toString()).on(Settings.MOUSE_CAPTURE))
+    }
+
     @Test fun mouse() {
         val screens = listOf(Triple(1080, 2340, 450), Triple(1440, 3200, 560), Triple(2560, 1600, 320), Triple(1920, 1080, 160), Triple(2560, 1440, 160), Triple(3840, 2160, 320), Triple(3840, 2160, 120))
         for ((w, h, dots) in screens) {
