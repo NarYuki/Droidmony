@@ -34,7 +34,8 @@ struct BufferHandle { int fd,width,stride,height,size,format; u64 usage; void*vi
 struct SyncSource { u32 id,pad[3]; };
 struct SourceFence { u32 id; int fd; u32 pad[4]; };
 struct PendingFence { u64 seq; int fd; PendingFence*next; };
-struct Ctx { int s=-1,kgsl=-1; Kbase mali; u32 tl=0; bool use_source=false; u32 source_id=0; PendingFence*pending=nullptr; u64 submits=0,done=0; }; static Ctx X; static Lock Xl;
+struct FenceSlot { u64 seq; int fd; }; // seq 0 means an unused slot; fd is only owned while seq != 0
+struct Ctx { int s=-1,kgsl=-1; Kbase mali; u32 tl=0; bool use_source=false; u32 source_id=0; PendingFence*pending=nullptr; u64 submits=0,done=0; FenceSlot fcache[32]={}; }; static Ctx X; static Lock Xl;
 static u64 now(){ timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec*1000000000ull+t.tv_nsec; }
 static bool d_send(int s,const DMsg&m,size_t n,const int*fds,int nf){ iovec v={(void*)&m,n}; alignas(8) char c[CMSG_SPACE(4*(D_MAXL+1))]; msghdr h; memset(&h,0,sizeof h); h.msg_iov=&v; h.msg_iovlen=1; if(nf){ memset(c,0,sizeof c); h.msg_control=c; h.msg_controllen=CMSG_SPACE(4*nf); cmsghdr*q=CMSG_FIRSTHDR(&h); q->cmsg_level=SOL_SOCKET; q->cmsg_type=SCM_RIGHTS; q->cmsg_len=CMSG_LEN(4*nf); memcpy(CMSG_DATA(q),fds,4*nf); } ssize_t r; do r=sendmsg(s,&h,MSG_NOSIGNAL); while(r<0&&errno==EINTR); return r==(ssize_t)n; }
 static bool d_recv(int s,DMsg&m,int*fd){ iovec v={&m,sizeof m}; alignas(8) char c[CMSG_SPACE(16)]; msghdr h; memset(&h,0,sizeof h); h.msg_iov=&v; h.msg_iovlen=1; h.msg_control=c; h.msg_controllen=sizeof c; ssize_t r; do r=recvmsg(s,&h,MSG_CMSG_CLOEXEC); while(r<0&&errno==EINTR); if(fd)*fd=-1; if(r<(ssize_t)D_HEAD)return false; for(cmsghdr*q=CMSG_FIRSTHDR(&h);q;q=CMSG_NXTHDR(&h,q))if(q->cmsg_type==SCM_RIGHTS){ int f; memcpy(&f,CMSG_DATA(q),4); if(fd)*fd=f; else close(f); } return true; }
@@ -88,12 +89,29 @@ static void source_done(Ctx&c){
 }
 // -1: the picture is on the screen already; NO_FENCE: it is not, and no fence could be made for it.
 enum { NO_FENCE=-2 };
+// Xl is held. One KCPU fence per seq, shared by every layer of the frame through F_DUPFD_CLOEXEC duplicates.
+static int mali_seq_fd(Ctx&c,u64 seq){
+  for(int i=0;i<32;i++)if(c.fcache[i].seq==seq&&c.fcache[i].fd>=0){ int d=fcntl(c.fcache[i].fd,F_DUPFD_CLOEXEC,0); return d>=0?d:NO_FENCE; }
+  int base=kb_fence(c.mali,seq); if(base<0)return NO_FENCE;
+  int free_slot=-1,old_done=-1,old_any=-1; u64 sdone=~0ull,sany=~0ull;
+  for(int i=0;i<32;i++){
+    if(!c.fcache[i].seq||c.fcache[i].fd<0){ free_slot=i; break; }
+    if(c.fcache[i].seq<sany){ sany=c.fcache[i].seq; old_any=i; }
+    if(c.fcache[i].seq<=c.done&&c.fcache[i].seq<sdone){ sdone=c.fcache[i].seq; old_done=i; }
+  }
+  int slot=free_slot>=0?free_slot:(old_done>=0?old_done:old_any); if(slot<0){ close(base); return NO_FENCE; }
+  if(c.fcache[slot].seq&&c.fcache[slot].fd>=0)close(c.fcache[slot].fd);
+  c.fcache[slot].seq=seq; c.fcache[slot].fd=base;
+  int out=fcntl(base,F_DUPFD_CLOEXEC,0);
+  if(out<0){ close(base); c.fcache[slot].fd=-1; c.fcache[slot].seq=0; return NO_FENCE; }
+  return out;
+}
 static int seq_fd(Ctx&c,u64 seq){
   if(__atomic_load_n(&c.done,__ATOMIC_ACQUIRE)>=seq)return -1;
   if(c.mali.fd>=0||c.use_source){
     Xl.lock();
     int fd=-1;
-    if(seq>c.done&&(fd=c.mali.fd>=0?kb_fence(c.mali,seq):source_fd(c,seq))<0)fd=NO_FENCE;
+    if(seq>c.done){ fd=c.mali.fd>=0?mali_seq_fd(c,seq):source_fd(c,seq); if(fd<0)fd=NO_FENCE; }
     Xl.unlock();
     return fd;
   }
@@ -105,6 +123,7 @@ static void seq_done(Ctx&c,u64 seq){
   bool on=seq>c.done;
   if(on)__atomic_store_n(&c.done,seq,__ATOMIC_RELEASE);
   if(on&&c.mali.fd>=0)kb_done(c.mali,seq);
+  if(c.mali.fd>=0)for(int i=0;i<32;i++)if(c.fcache[i].seq&&c.fcache[i].seq<=c.done){ if(c.fcache[i].fd>=0)close(c.fcache[i].fd); c.fcache[i].fd=-1; c.fcache[i].seq=0; }
   if(c.use_source)source_done(c);
   Xl.unlock();
   if(on&&c.kgsl>=0&&c.tl){ KtVal v={seq,c.tl,0}; KtSignal s={(u64)&v,1,sizeof v}; ioctl(c.kgsl,_IOW(9,0x5B,KtSignal),&s); }
