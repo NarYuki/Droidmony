@@ -6,6 +6,12 @@ import kotlin.test.*
 
 class Tests {
 
+    @Test fun jsonNumbers() {
+        for (good in listOf("0", "-0", "42", "-12", "3.14", "0.0", "-0.5", "1e3", "1E-2", "6.02e23", "-1.5e+10")) assertEquals(Num(good), Json.parse(good))
+        for (bad in listOf("01", "+1", ".5", "1.", "1e", "1e+", "--1", "1abc", "truex", "NaN", "Infinity", "-", "1..2", "0x10")) assertFailsWith<IllegalArgumentException>(bad) { Json.parse(bad) }
+        assertEquals(mapOf("a" to Num("1.5"), "b" to true, "c" to null), Json.parse("{\"a\":1.5,\"b\":true,\"c\":null}"))
+    }
+
     @Test fun graphics() {
         assertEquals(mapOf("PANVK_KBASE_TILER_IR" to "0"), Graphics.environment("Tensor G3", true) { error("not an Adreno") })
         assertTrue(Graphics.environment("Tensor G3", false) { -1 }.isEmpty())
