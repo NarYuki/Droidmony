@@ -1,0 +1,443 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Droidmony tradotto in Italiano-->
+<resources>
+
+    <!-- ==== Setup ==== -->
+
+    <string name="allowed">Permesso</string>
+    <string name="not_allowed">Non permesso</string>
+    <string name="begin">Inizia</string>
+    <string name="lift_the_limit">Rimuovi il limite</string>
+    <string name="next">Avanti</string>
+    <string name="create_a_container">Crea un container</string>
+    <string name="done">Fatto</string>
+    <string name="welcome_to_droidmony">Benvenuto a Droidmony</string>
+    <string name="requirements">Requisiti</string>
+    <string name="what_it_takes_to_run">Questi sono i requisiti per far girare HarmonyOS.</string>
+    <string name="chip">Chip</string>
+    <!-- %1$s: name of the chip -->
+    <string name="needs_adreno_or_mali">%1$s · Serve un Adreno o una GPU Mali.</string>
+    <!-- %1$s: version of Android -->
+    <string name="needs_12_or_newer">%1$s · Serve Android 12 oppure una versione più recente.</string>
+    <string name="kernel">Kernel</string>
+    <!-- %1$s: version of the kernel -->
+    <string name="needs_4_19_or_newer">%1$s · Serve la versione 4.19 oppure una versione più recente.</string>
+    <!-- %1$s: amount of memory, like 8 GB -->
+    <string name="needs_6_gb_or_more">%1$s · Servono 6GB o di più.</string>
+    <string name="free_space">Spazio libero</string>
+    <!-- %1$s: free space, like 20 GB; %2$s: space that is needed -->
+    <string name="needs">%1$s · Servono %2$s.</string>
+    <string name="only_adreno_and_mali_are_supported">HarmonyOS riesce a renderizzare solo su GPU Adreno (Snapdragon) e GPU Mali o Immortalis recenti, come il Mali-G310, G610 and G710 e così via..</string>
+    <string name="linux_4_19_or_newer">Serve la versione del kernel Linux 4.19 o più recente.</string>
+    <string name="not_enough_memory">Non hai abbastanza RAM</string>
+    <string name="memory_too_low">Servono almeno 6GB di RAM. Su dispositivi con poca RAM, Android chiude Droidmony mentre HarmonyOS è in fase di avvio.</string>
+    <string name="memory_tight">6GB sono praticamente il margine per far avviare HarmonyOS, e Android potrebbe chiudere Droidmony sotto carico. E\' consigliato usare un telefono con più di 8GB di RAM.</string>
+    <!-- %1$s: a size, like 7 GB -->
+    <string name="creating_a_container_takes_make">Creare un container occupera\' %1$s. Libera un po\' di spazio prima.</string>
+    <string name="lift_the_battery_limit">Rimuovi il limite della batteria</string>
+    <string name="android_stops_apps_to_save">Android ferma le applicazioni per risparmiare energia, e quindi HarmonyOS si ferma quando spegni lo schermo oppure quando apri un\'altra applicazione.</string>
+    <string name="no_limit">Nessun limite</string>
+    <string name="limited">Limitato</string>
+    <string name="android_leaves_droidmony_running">Android lasciera\' girare Droidmony.</string>
+    <string name="tap_lift_the_limit_and">Clicca su “Rimuovi il limite” e consenti il popup.</string>
+    <string name="lift_the_limit_on_processes">Rimuovi il limite sui processi</string>
+    <string name="android_allows_32_child_processes">Android permette solo 32 processi child. HarmonyOS utilizza più di 100 processi, e vengono terminati se ne sono troppi.</string>
+    <string name="what_droidmony_may_use">Cosa potrebbe usare Droidmony</string>
+    <string name="notifications">Notifiche</string>
+    <string name="progress_of_a_download_and">Serve per mostrare il progresso durante il download e dei container in esecuzione.</string>
+    <string name="camera_and_microphone">Camera e microfono</string>
+    <string name="for_the_apps_inside_harmonyos">Per le applicazioni all\'intero di HarmonyOS</string>
+    <string name="location">Posizione</string>
+    <string name="only_for_the_name_of">Serve soltanto per il nome del WI-Fi.</string>
+    <string name="all_is_ready">E\' tutto pronto!</string>
+    <string name="a_limit_is_still_on">C\'e\' ancora un limite</string>
+    <string name="next_comes_a_container_one">Il prossimo passaggio e\' creare un container, ovvero HarmonyOS.</string>
+    <string name="battery_limit">Limite della batteria</string>
+    <string name="limit_on_processes">Limite sui processi</string>
+    <string name="create_one_later">Creane uno dopo</string>
+    <string name="add_droidmony_to_the_list">Aggiungi Droidmony alla lista</string>
+    <string name="background_autostart">Avvio automatico in background</string>
+    <string name="switch_it_on_for_droidmony">Attivalo per Droidmony</string>
+    <string name="disable_child_process_restrictions">Disattiva i limiti sui processi child</string>
+    <string name="harmonyos_can_start_all_its">HarmonyOS potra\' avviare i suoi processi.</string>
+    <string name="the_menu_is_open">Il menu e\' aperto</string>
+    <string name="these_buttons_work_while_harmonyos">Questi tasti funzionano quando gira HarmonyOS.</string>
+    <string name="back">Indietro</string>
+    <string name="lock">Blocca</string>
+    <string name="keyboard">Tastiera</string>
+    <string name="meter">Meter</string>
+    <string name="stay_on">Rimani acceso</string>
+    <string name="close">Chiudi</string>
+    <string name="open_the_menu_with_three">Apri il menu con 3 dita</string>
+    <string name="open_the_menu_with_the">Apri il menu con il tasto</string>
+    <string name="while_harmonyos_runs_this_gesture">Mentre usi HarmonyOS, questa gesture apre il menu con la tastiera, il tasto di blocco etc.</string>
+    <string name="while_harmonyos_runs_this_button">Mentre usi HarmonyOS, questo tasto apre il menu con la tastiera, il tasto di blocco etc. Puoi trascinarlo ovunque tu voglia!</string>
+    <string name="done_practice">Fatto</string>
+    <string name="try_it_now">Prova ora!</string>
+    <string name="the_same_swipe_opens_the">Lo stesso swipe apre sempre il menu\' quando sei su HarmonyOS.</string>
+    <string name="the_same_button_is_there">Lo stesso tasto e\' presente quando sei su HarmonyOS.</string>
+    <string name="tap_the_round_button_on">Clicca il cerchio sullo schermo</string>
+    <string name="put_three_fingers_on_the_practice">Metti tre dita sulla parte superiore dello schermo e scorri verso il basso.</string>
+    <string name="does_the_gesture_get_in">Non riesci ad usare bene la gesture?</string>
+    <string name="if_three_fingers_already_do">Se la gesture fa gia\' qualcos\'altro in Android, ad esempio uno screenshot, usa il tasto sullo schermo. Può essere modificato in seguito nelle impostazioni</string>
+    <string name="use_a_button_on_the">Usa il tasto sullo schermo</string>
+    <!-- %1$s: name of a switch in Android's settings, in Android's language -->
+    <string name="quoted">“%1$s”</string>
+
+    <!-- ==== Page of a container ==== -->
+
+    <string name="n_1_to_40_characters">1 a 40 caratteri</string>
+    <!-- %1$s: name of the container -->
+    <string name="delete">Vuoi eliminare “%1$s”?</string>
+    <string name="all_its_apps_data_and">Tutti i dati verrano eliminati.</string>
+    <string name="delete_device">Elimina</string>
+    <string name="more">Di piu\'</string>
+    <string name="rename">Rinomina</string>
+    <string name="duplicate">Duplica</string>
+    <!-- %1$s: seconds -->
+    <string name="started_in_s">Started in %1$s s</string>
+    <string name="has_its_own_system_files">Utilizza i suoi file di sistema.</string>
+    <!-- %1$s: name of the other container -->
+    <string name="shares_the_system_of">Condivide il sistema con %1$s.</string>
+    <string name="performance">Prestazioni</string>
+    <string name="overlay_on">Overlay attivo</string>
+    <string name="overlay_off">Overlay spento</string>
+    <string name="network">Connessioni</string>
+    <string name="as_androids">Come Android</string>
+    <string name="apps">Applicazioni</string>
+    <string name="install_hap">Installa HAP</string>
+    <string name="logs">Logs</string>
+    <string name="root_shell">Terminale root</string>
+    <string name="open_device">Apri</string>
+    <string name="type_commands">Scrivi qui i comandi</string>
+    <string name="files">File</string>
+    <string name="look_and_edit">Dai uno sguardo e modifica</string>
+    <string name="system_device">Sistema</string>
+    <string name="identity_display">Identita\', sistema etc…</string>
+    <string name="about_this_container">Informazioni su questo container</string>
+    <string name="upgraded_at_the_next_start">Upgraded at the next start</string>
+    <string name="origin_versions_upgrades">Versione, creazione etc...</string>
+    <string name="storage">Memoria</string>
+    <string name="apps_and_data">Applicazioni e dati</string>
+    <string name="free_in_android">Spazio libero in Android</string>
+    <string name="cable">Cavo</string>
+    <string name="as_android">Come Android</string>
+    <string name="overlay_on_harmonyos">Overlay di HarmonyOS</string>
+    <string name="fps_cpu_memory_temperature_power">FPS, CPU, memoria, temperatura etc...</string>
+    <string name="nothing_to_measure">Il sistema non e\' acceso</string>
+    <string name="the_curves_appear_while_harmonyos">Le informazioni appariranno qui quando HarmonyOS e\' in funzione.</string>
+    <string name="frame_rate_device">Framerate</string>
+    <string name="network_device">Connessione</string>
+    <string name="soc_temperature">Temperatura SoC</string>
+    <string name="battery_temperature">Temperatura della batteria</string>
+    <string name="memory_left_for_android">Memoria disponibile per Android</string>
+    <string name="programs">Programmi</string>
+    <string name="preparing_files">Preparo i file</string>
+    <string name="starting_init">Sto initializzando l\'init</string>
+    <string name="starting_services">Sto initializzando i servizi</string>
+    <string name="starting_graphics">Sto initializzando la GPU</string>
+    <string name="first_picture">Prima immagine</string>
+    <string name="running">In esecuzione</string>
+    <string name="switching_off">Sto spegnendo...</string>
+    <string name="converting_the_container">Converto il container...</string>
+    <string name="keeping_the_firmwares_originals">Mantengo i file originali del container...</string>
+    <string name="replacing_system_files">Sostituisco i file di sistema...</string>
+    <string name="adapting_harmonyos_libraries">Adatto le librerie di HarmonyOS...</string>
+    <string name="replacing_the_recoverys_files">Sostituisco i file della recovery...</string>
+    <string name="product_name">Nome del prodotto</string>
+    <string name="model">Modello</string>
+    <string name="manufacturer">Produttore</string>
+    <string name="hardware_version">Versione hardware</string>
+    <string name="serial_number">Numero seriale</string>
+    <string name="as_the_camera_sees_it">Come viene visto dalla camera</string>
+    <string name="natural">Naturale</string>
+    <string name="vivid">Vivido</string>
+    <string name="bright">Luminoso</string>
+    <string name="film">Film</string>
+    <string name="not_recorded">Non registrato</string>
+    <string name="state">Stato</string>
+    <string name="update_droidmony_to_start_this">Aggiorna Droidmony per avviare questo container.</string>
+    <string name="system_files">File di sistema</string>
+    <string name="up_to_date">Aggiornato</string>
+    <!-- %1$s: a number -->
+    <string name="version">Versione %1$s</string>
+    <string name="last_upgrade">Ultimo aggiornamento</string>
+    <string name="result">Risultato</string>
+    <string name="failed">Fallito</string>
+    <string name="time">Tempo</string>
+    <string name="created">Creato il</string>
+    <string name="droidmony_at_that_time">Versione di Droidmony iniziale</string>
+    <string name="made_by">Sviluppato da</string>
+    <!-- %1$s: name of the other container -->
+    <string name="system_of">Sistema di “%1$s”</string>
+    <!-- %1$s: name of the other container -->
+    <string name="copy_of_about">Copia di “%1$s”</string>
+    <string name="android_at_that_time">Versione di Android iniziale</string>
+    <string name="its_kernel">Versione del kernel iniziale</string>
+    <string name="firmware">Firmware</string>
+    <string name="model_about">Modello</string>
+    <string name="no_file_has_changed">Nessun file di sistema e\' stato cambiato.</string>
+    <!-- %1$s: name of a file -->
+    <string name="file_added">Aggiunto: %1$s</string>
+    <!-- %1$s: name of a file -->
+    <string name="file_changed">Cambiato: %1$s</string>
+    <!-- %1$s: name of a file -->
+    <string name="file_removed">Rimosso: %1$s</string>
+    <string name="area_gpu">Driver GPU</string>
+    <string name="area_screen">Schermo</string>
+    <string name="area_sound">Suono</string>
+    <string name="area_video">Video playback</string>
+    <string name="area_camera">Camera</string>
+    <string name="area_wifi">Wi-Fi</string>
+    <string name="area_sim">SIM e dati mobili</string>
+    <string name="area_security">Chip di sicurezza</string>
+    <string name="area_mouse">Mouse e touchpad</string>
+    <string name="area_library">Libreria C</string>
+    <string name="area_start">Avvio e servizi</string>
+    <string name="area_recovery">Recovery</string>
+
+
+    <!-- ==== List of containers ==== -->
+
+    <string name="create">Crea</string>
+    <string name="no_container_yet">Non ci sono ancora containers.</string>
+    <string name="one_container_is_one_harmonyos">Un container incorpora HarmonyOS, assieme ai suoi dati.</string>
+    <string name="create_the_first_one">Crea il primo container</string>
+    <string name="frame_rate">Framerate</string>
+    <string name="memory">Memoria</string>
+    <string name="force_it_to_stop">Vuoi forzare l\'arresto?</string>
+    <string name="what_has_not_been_saved">Quello che non hai salvato verrà perso.</string>
+    <string name="force_stop">Forza l\'arresto</string>
+    <string name="start">Avvia</string>
+    <string name="recovery">Recovery</string>
+    <string name="show">Mostra</string>
+    <string name="force">Forza</string>
+    <string name="off">Off</string>
+    <string name="stopped">Non in esecuzione</string>
+    <string name="done_containers">Fatto</string>
+    <string name="waiting_for_the_network">Attendo la connessione...</string>
+    <string name="under_a_minute_left">Meno di un minuto...</string>
+    <!-- %1$s: minutes -->
+    <string name="about_min_left">Mancano %1$s minuti</string>
+    <string name="settings">Impostazioni</string>
+
+    <!-- ==== Making a container ==== -->
+
+    <!-- %1$s: name of the other container -->
+    <string name="copy_of">Copia di %1$s</string>
+    <string name="download_over_mobile_data">Vuoi scaricare il pacchetto tramite dati mobili?</string>
+    <!-- %1$s: a size, like 7 GB -->
+    <string name="about_will_be_used_wi">Circa %1$s verranno scaricati. E\' consigliato utilizzare il WI-FI.</string>
+    <string name="download">Scarica</string>
+    <string name="not_enough_space">Non hai abbastanza spazio</string>
+    <string name="where_does_the_system_come">Da dove vuoi scaricare il sistema?</string>
+    <string name="a_container_is_one_harmonyos">Un container gira una versione di HarmonyOS</string>
+    <string name="download_from_huawei">Scarica dai server HUAWEI</string>
+    <string name="the_official_package_from_huaweis">Scarica il pacchetto ufficiale proveniente direttamente dal server HUAWEI.</string>
+    <string name="a_saved_firmware">Un firmware locale</string>
+    <string name="choose_its_zip_file">Scegli il file ZIP</string>
+    <string name="from_a_container">Da un container</string>
+    <string name="shares_its_system_or_copies">Condivide il sistema assieme ai suoi file</string>
+    <string name="which_harmonyos">Quale HarmonyOS?</string>
+    <string name="another_address">Un altro indirizzo</string>
+    <string name="a_full_package_on_a">Un pacchetto completo contenuto nei server HUAWEI.</string>
+    <string name="can_be_changed_at_any">Puoi cambiarlo in qualsiasi momento.</string>
+    <string name="create_it_like_this">Vuoi crearlo cosi\'?</string>
+    <string name="the_download_goes_on_with">Il download prosegue anche con lo schermo spento.</string>
+    <string name="a_moment_and_it_is">Un momento...</string>
+    <string name="choose_the_zip">Scegli il file ZIP</string>
+    <string name="the_full_package_update_full">Qui mi serve il pacchetto completo (update_full_base.zip).</string>
+    <string name="reading">Controllo il file…</string>
+    <string name="tap_to_choose">Clicca qui per scegliere il file</string>
+    <string name="what_is_it_called">Come vuoi chiamare il container?</string>
+    <string name="name">Nome</string>
+    <string name="system">Sistema</string>
+    <string name="from_an_address">Da un indirizzo</string>
+    <string name="copied">Copiato</string>
+    <string name="space">Spazio</string>
+    <!-- %1$s: a size, like 7 GB -->
+    <string name="free">%1$s liberi</string>
+    <!-- %1$s: a size, like 7 GB; %2$s: a size, like 7 GB -->
+    <string name="while_it_is_made_about">Occupera\' %1$s durante la fase di creazione, dopodiche\' %2$s.</string>
+    <string name="stop">Vuoi fermare il processo?</string>
+    <string name="what_has_been_made_so">Se fermi il processo, tutto quello che e\' stato creato fin\'ora verra\' eliminato.</string>
+    <string name="stop_create">Ferma</string>
+    <string name="creating_the_container">Creo il container</string>
+    <string name="ready">Pronto</string>
+    <string name="stopping">Spegnimento…</string>
+    <string name="stop_2">Ferma</string>
+    <string name="open">Apri</string>
+    <string name="try_again">Riprova</string>
+    <string name="goes_on_with_the_screen">Il download continuera\' anche con lo schermo spento. Puoi controllare il progresso nella barra delle notifiche.</string>
+    <string name="can_be_started_now">Puo\' essere avviato</string>
+    <string name="check_the_firmware">Controllo il firmware</string>
+    <string name="download_and_unpack">Scarico e unzippo</string>
+    <string name="unpack">Sto estraendo</string>
+    <string name="unpack_the_rest">Sto estraendo il resto</string>
+    <string name="adapt_it_to_the_phone">Adatto il firmware al tuo telefono</string>
+    <string name="make_the_security_chip">Sto creando il chip di sicurezza</string>
+    <string name="finish">Finito!</string>
+    <string name="add_firmware_folder">Aggiungi una cartella da scannerizzare</string>
+    <string name="add_firmware_folder_note">Permetti di scannerizzare una cartella come Download/Droidmony</string>
+    <string name="saved_firmware_list">Pacchetti salvati</string>
+    <string name="local_firmware_packages_note">Gestisci i vari pacchetti</string>
+    <string name="local_firmware_packages">Pacchetti firmware locali</string>
+    <string name="firmware_cache_folder_note">I firmware sono salvati nella cartella %1$s.</string>
+
+    <!-- ==== Logs ==== -->
+
+    <string name="all_logs_are_saved">Tutti i log sono stati salvati.</string>
+    <!-- %1$s: what the system said -->
+    <string name="could_not_be_saved">Non e\' stato possibile salvare questo: %1$s</string>
+    <!-- %1$s: name of the log -->
+    <string name="clear_the_log">Vuoi pulire il log “%1$s”?</string>
+    <string name="this_cannot_be_undone">Questa operazione non e\' recuperabile.</string>
+    <string name="clear">Pulisci</string>
+    <string name="go_on">Go on</string>
+    <string name="pause">Pausa</string>
+    <string name="save_all_logs">Salva tutti i log</string>
+    <string name="stop_recording_harmonyos_log">Interrompi la registrazione dei log HarmonyOS</string>
+    <string name="always_record_harmonyos_log">Registra sempre i log HarmonyOS</string>
+    <string name="off_from_the_next_start">Non verra\' piu\' registrato il log a partire dal prossimo boot.</string>
+    <string name="harmonyos_log_is_now_written">Sto salvando i log di HarmonyOS.</string>
+    <string name="save_what_is_shown">Salva tutto cio\' che si vede al momento</string>
+    <string name="last_start">Ultimo avvio</string>
+    <!-- %1$s: how many starts ago -->
+    <string name="before">%1$s before</string>
+    <string name="filter">Filtra</string>
+    <string name="empty">Vuoto</string>
+    <string name="info">Info</string>
+    <string name="warnings">Attenzione</string>
+    <string name="errors">Errori</string>
+    <string name="no_crash_reports">Nessun crash report</string>
+    <string name="the_log_is_empty">Il log e\' vuoto</string>
+
+    <!-- ==== System of a container ==== -->
+
+    <string name="new_serial_number">Vuoi creare un nuovo numero seriale?</string>
+    <string name="make_a_new_one">Creane uno nuovo</string>
+    <string name="identity">Identita\'</string>
+    <string name="empty_as_in_the_firmware">Se lasci un campo vuoto, il valore verra\' reimpostato con quello predefinito..</string>
+    <string name="not_possible_here">Non si puo\' fare qui</string>
+    <string name="make_a_new_serial_number">Crea un nuovo numero seriale</string>
+    <string name="new_imei">Vuoi creare un nuovo IMEI?</string>
+    <string name="make_new_imei">Crea un nuovo IMEI</string>
+    <string name="display">Schermo</string>
+    <string name="size_of_the_desktop">Dimensioni del desktop</string>
+    <string name="large_text">Testo grande</string>
+    <string name="full_screen">Schermo intero</string>
+    <string name="cutout_auto">Telefono</string>
+    <string name="cutout_center">In alto al centro</string>
+    <string name="cutout_none">Nessuno</string>
+    <string name="glass">Glass</string>
+    <string name="full">Massimo</string>
+    <string name="less">Di meno</string>
+    <string name="least">Minimo</string>
+    <string name="as_the_model">Come il modello</string>
+    <string name="keep_the_screen_on">Mantieni lo schermo acceso</string>
+    <string name="pip_short">PiP</string>
+    <string name="picture_in_picture">Picture-in-picture</string>
+    <string name="devices">Devices</string>
+    <string name="camera">Camera</string>
+    <string name="colours">Colori</string>
+    <string name="microphone">Microfono</string>
+    <string name="time_system">Orario</string>
+    <string name="time_zone">Fuso orario</string>
+    <!-- %1$s: name of a time zone -->
+    <string name="as_androids_system">Come Android: %1$s</string>
+    <string name="parameters">Parametri</string>
+    <string name="developer_mode">Modalita\' sviluppatore</string>
+    <string name="from_the_next_start">Dal prossimo avvio</string>
+    <string name="huaweis_own_recovery_restart_factory">Avvia la recovery del sistema HarmonyOS.</string>
+    <string name="start_into_recovery">Avvia la recovery</string>
+    <string name="cancel">Cancella</string>
+    <string name="parameter">Parametro</string>
+    <string name="value">Valore</string>
+    <string name="add">Aggiungi</string>
+    <string name="changed_by_you">Valori impostati dall\'utente</string>
+    <string name="listed_while_harmonyos_runs">Disponibile solo quando HarmonyOS e\' in funzione.</string>
+
+
+    <!-- ==== Root shell ==== -->
+
+    <string name="copy_all">Copia tutto</string>
+    <string name="new_shell">Nuovo terminale</string>
+    <string name="the_shell_runs_inside_it">Il terminale gira all\'interno di HarmonyOS come root.</string>
+    <string name="the_shell_has_ended_open">Il terminale e\' stato chiuso. Riaprilo.</string>
+    <string name="paste">Incolla</string>
+
+    <!-- ==== Settings of Droidmony ==== -->
+
+    <!-- %1$s: version of Droidmony -->
+    <string name="version_settings">Versione %1$s</string>
+    <string name="start_the_last_container_with">Avvia automaticamente l\'ultimo container quando apri l\'app</string>
+    <string name="update_droidmony">Aggiornamenti</string>
+    <string name="check_for_updates">Controlla se ci sono aggiornamenti</string>
+    <string name="asking_github">Controllo GitHub...</string>
+    <string name="this_is_the_newest_version">L\'ultima versione e\' gia\' installata.</string>
+    <string name="github_could_not_be_reached">Impossibile raggiungere GitHub. Controlla la tua connessione.</string>
+    <string name="check_when_the_app_starts">Controlla quando avvio l\'applicazione</string>
+    <string name="see_what_is_new">Novita\'</string>
+    <!-- %1$s: version of Droidmony -->
+    <string name="droidmony_is_available">Droidmony %1$s e\' disponibile.</string>
+    <!-- Headings of a release's text -->
+    <string name="before_updating">Prima di aggiornare</string>
+    <string name="new_in_it">Nuovo</string>
+    <string name="fixed_in_it">Problemi risolti</string>
+    <string name="container_system">Container system</string>
+    <string name="known_issues">Problemi noti</string>
+    <!-- Name of the kind of notification, in Android's settings -->
+    <string name="updates_of_droidmony">Aggiornamenti Droidmony</string>
+    <string name="menu_over_harmonyos">Menu di HarmonyOS</string>
+    <string name="if_three_fingers_already_do_settings">Se hai gia\' qualche gesture configurata con le 3 dita, puoi usare il tasto. Questo puo\' essere trascinato ovunque.</string>
+    <string name="open_it_with">Apri il menu con</string>
+    <string name="n_3_fingers">3 dita</string>
+    <string name="button">Tasto</string>
+    <string name="both">Entrambi</string>
+    <string name="androids_permissions">Permessi</string>
+    <string name="location_is_only_for_the">La posizione serve soltanto per ottenere il nome del WI-FI.</string>
+    <string name="limited_harmonyos_can_stop_with">Limitato: HarmonyOS puo\' fermarsi quando spegni lo schermo</string>
+    <string name="limited_harmonyos_can_end_halfway">Limitato: HarmonyOS puo\' fermarsi a caso</string>
+    <string name="name_of_the_wi_fi">Nome del WI-FI</string>
+    <string name="shizuku_not_installed">Non e\' installato</string>
+    <string name="shizuku_not_running">Non e\' in funzione</string>
+    <string name="all_in_androids_settings">Impostazioni dell\'app</string>
+    <string name="about_droidmony">Info su Droidmony</string>
+    <string name="licenses">Licenze</string>
+    <string name="go_through_the_setup_again">Rifai il setup</string>
+
+
+
+    <!-- ==== Buttons and other things that are on many pages ==== -->
+
+    <string name="later">Dopo</string>
+    <string name="change">Cambia</string>
+
+    <!-- ==== Recovery ==== -->
+
+    <string name="restart_harmonyos">Riavvia HarmonyOS</string>
+    <string name="factory_reset">Ripristino di fabbrica</string>
+    <string name="turn_developer_options_off">Disattiva la modalita\' sviluppatore</string>
+    <string name="switch_off_recovery">Spegni</string>
+    <string name="developer_options_are_off">La modalita\' sviluppatore non e\' attiva.</string>
+    <string name="all_apps_accounts_photos_and">Tutti i dati all\'interno di questo container verranno eliminati. Quest\' operazione non e\' reversibile. I dati di Android rimarranno intatti.</string>
+    <string name="delete_everything">Elimina tutto</string>
+    <string name="done_harmonyos_starts_like_a">Fatto. HarmonyOS e\' stato resettato.</string>
+    <!-- %1$s: what the system said -->
+    <string name="that_did_not_work">That did not work: %1$s</string>
+    <string name="deleting_recovery">Sto eliminando…</string>
+    <string name="droidmony_recovery">Droidmony recovery</string>
+    <string name="inspecting_packages">Controllo i pacchetti…</string>
+    <string name="package_signed">Firmato</string>
+    <string name="package_unsigned">Non firmato (verra\' firmato sul telefono)</string>
+    <string name="declared_permissions">Permessi dichiarati: (%1$s)</string>
+    <string name="no_permissions_requested">Nessun permesso speciale richiesto.</string>
+    <string name="drop_hap_or_choose">Trascina un file .hap / .hsp / .app qui, oppure premi per scegliere un file.</string>
+    <string name="open_address_in_browser">Apri nel browser (clicca qui per copiare)</string>
+    <string name="lan_closes_in">La sessione verra\' terminata tra %1$s secondi.</string>
+    <string name="no_lan_address">No Wi-Fi or hotspot IPv4 found. Connect to Wi-Fi, enable hotspot, or use adb forward on 127.0.0.1.</string>
+    <string name="uploading_package">Ricevo il pacchetto %1$s…</string>
+    <string name="received_packages">Ricevuto il pacchetto (%1$s)</string>
+    <string name="lan_url_copied">Indirizzo copiato nella clipboard.</string>
+
+</resources>
