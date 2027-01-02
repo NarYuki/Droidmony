@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { fileUri } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 
-export interface Hello { container: string; droidmony: string; system: string; model: string; free: number; android: string }
+export interface Hello { container: string; droidmony: string; system: string; model: string; free: number; whole?: number; android: string }
 export interface Entry { name: string; path: string; folder: boolean; size: number; time: number; link: string; changed: boolean; mode: number }
 export interface Listing { path: string; files: Entry[] }
 export interface About extends Entry { shared: boolean; kind: string }
@@ -19,7 +19,7 @@ export interface Homes { version: string; folders: Home[] }
 export interface Made { path: string }
 export interface Content { size: number; text: boolean; mode: number; changed: boolean }
 export interface App { bundle: string; name: string; icon: string; system: boolean }
-export interface Pack { name: string; size: number; bundle: string; signed: boolean; permissions: string[]; error: string }
+export interface Pack { name: string; size: number; bundle: string; signed: boolean; permissions: string[]; error: string; icon?: string[] }
 export interface Way { step: number; whole: number; detail: string; error: string; done: boolean }
 export interface Apps { apps: App[] }
 export interface Packs { packages: Pack[] }

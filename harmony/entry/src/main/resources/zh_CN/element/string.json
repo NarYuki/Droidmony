@@ -17,14 +17,6 @@
    "value": "文件"
   },
   {
-   "name": "running_in",
-   "value": "运行于 Droidmony %s"
-  },
-  {
-   "name": "system",
-   "value": "HarmonyOS"
-  },
-  {
    "name": "android",
    "value": "Android"
   },
@@ -45,20 +37,8 @@
    "value": "已更改的文件"
   },
   {
-   "name": "changes_none",
-   "value": "没有更改过系统文件"
-  },
-  {
-   "name": "changes_some",
-   "value": "已更改 %d 个，原文件均已保留"
-  },
-  {
    "name": "restart",
    "value": "重启 HarmonyOS"
-  },
-  {
-   "name": "restart_note",
-   "value": "系统文件的更改大多在重启后生效"
   },
   {
    "name": "restart_ask",
@@ -223,10 +203,6 @@
   {
    "name": "too_long",
    "value": "此处只能编辑 1 MB 以内的文本文件"
-  },
-  {
-   "name": "in_front",
-   "value": "上一级"
   },
   {
    "name": "step_0",
@@ -541,12 +517,24 @@
    "value": "排序方式"
   },
   {
-   "name": "new",
-   "value": "新建"
-  },
-  {
    "name": "choose_app",
    "value": "请选择应用"
+  },
+  {
+   "name": "none",
+   "value": "取消全选"
+  },
+  {
+   "name": "as_grid",
+   "value": "网格显示"
+  },
+  {
+   "name": "as_list",
+   "value": "列表显示"
+  },
+  {
+   "name": "droidmony",
+   "value": "Droidmony"
   }
  ]
 }

@@ -1,25 +1,30 @@
 import { common } from '@kit.AbilityKit';
 import { HdsTabs, HdsTabsController, hdsMaterial } from '@kit.UIDesignKit';
 import { Apps, Door, Hello } from '../parts/Door';
-import { Known } from '../parts/Kinds';
+import { At, Known, Pages, Shown } from '../parts/Kinds';
 import { Back, tab, Wide } from '../parts/Glass';
 import { Overview } from '../parts/Overview';
 import { AppsTab } from '../parts/AppsTab';
+import { Folder } from '../parts/Folder';
 import { FilesTab } from '../parts/FilesTab';
+import { Viewer } from '../parts/Viewers';
 import { Installing } from '../parts/Installing';
 import { Side } from '../parts/Side';
 
-PersistentStorage.persistProp<string[]>('marks', []); PersistentStorage.persistProp<string>('order', 'name'); PersistentStorage.persistProp<boolean>('down', false); PersistentStorage.persistProp<boolean>('hidden', true);
+PersistentStorage.persistProp<string[]>('marks', []); PersistentStorage.persistProp<string>('order', 'name'); PersistentStorage.persistProp<boolean>('down', false); PersistentStorage.persistProp<boolean>('hidden', true); PersistentStorage.persistProp<boolean>('tiles', false);
 
 @Entry @Component struct Index {
   @State hello: Hello | null = null; @State failed: boolean = false; @StorageLink('page') page: number = 0; @StorageProp('top') top: number = 0;
-  @StorageLink('wide') wide: number = 0; @StorageProp('full') full: boolean = false;
+  @StorageLink('wide') wide: number = 0; @StorageLink('here') here: string = '-'; @StorageLink('touched') touched: number = 0;
   private bar: HdsTabsController = new HdsTabsController();
 
   aboutToAppear(): void { Door.open(this.getUIContext().getHostContext() as common.UIAbilityContext); this.greet(); }
   greet(): void { this.failed = false; Door.ask<Hello>({ do: 'hello' }, 12).then((h) => { this.hello = h; Door.ask<Apps>({ do: 'apps' }, 60).then((a) => { Known.keep(a.apps); AppStorage.setOrCreate('known', a.apps.length); }).catch(() => { }); }).catch(() => { this.failed = true; }); }
-  /** Without the bar below: beside the pages of a wide window stands one, and an opened file has the whole of a narrow one. */
-  bare(): boolean { return this.wide > 0 || this.full; }
+  /** No page lies over the tabs. */
+  bare(): void { this.here = '-'; }
+  @Builder pages(name: string, p: Object) {
+    if (name === 'folder') { Folder({ at: p as At }) } else { NavDestination() { Viewer({ file: (p as Shown).file, how: (p as Shown).how, close: () => { Pages.stack.pop(); }, saved: () => { this.touched++; } }) }.hideTitleBar(true).backgroundColor($r('app.color.ground')).onBackPressed(() => Back.go()) }
+  }
   onBackPress(): boolean { if (Back.go()) { return true; } if (this.page !== 0) { this.page = 0; return true; } return false; }
 
   build() {
@@ -27,12 +32,13 @@ PersistentStorage.persistProp<string[]>('marks', []); PersistentStorage.persistP
       if (this.hello) {
         Row() {
         if (this.wide > 0) { Side() }
-        HdsTabs({ barPosition: BarPosition.End, controller: this.bar, index: this.page }) {
+        Navigation(Pages.stack) { HdsTabs({ barPosition: BarPosition.End, controller: this.bar, index: this.page }) {
           TabContent() { Overview({ hello: this.hello }) }.tabBar(tab($r('sys.symbol.house'), $r('sys.symbol.house_fill'), $r('app.string.home')))
           TabContent() { AppsTab() }.tabBar(tab($r('sys.symbol.square_grid_2x2'), $r('sys.symbol.square_grid_2x2'), $r('app.string.apps')))
           TabContent() { FilesTab() }.tabBar(tab($r('sys.symbol.folder'), $r('sys.symbol.folder_fill'), $r('app.string.files')))
-        }.layoutWeight(1).height('100%').scrollable(false).barOverlap(true).animationDuration(0).onChange((n: number) => { this.page = n; })
-          .barFloatingStyle({ barBottomMargin: this.bare() ? -160 : 24, systemMaterialEffect: { materialType: hdsMaterial.MaterialType.IMMERSIVE, materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE } })
+        }.width('100%').height('100%').scrollable(false).barOverlap(true).animationDuration(0).onChange((n: number) => { this.page = n; })
+          .barFloatingStyle({ barBottomMargin: this.wide > 0 ? -160 : 24, systemMaterialEffect: { materialType: hdsMaterial.MaterialType.IMMERSIVE, materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE } })
+        }.hideTitleBar(true).hideToolBar(true).mode(NavigationMode.Stack).navDestination(this.pages).onNavBarStateChange((v: boolean) => { if (v) { this.bare(); } }).layoutWeight(1).height('100%')
         }.width('100%').height('100%')
         Installing()
       } else if (this.failed) {
