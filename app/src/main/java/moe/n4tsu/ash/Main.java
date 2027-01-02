@@ -5,6 +5,7 @@ import android.os.*;
 import android.system.*;
 import android.view.*;
 import android.widget.*;
+import droidmony.BootStorage;
 import droidmony.Panel;
 import java.io.*;
 import java.util.*;
@@ -497,7 +498,24 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     // the build number has a part for each package that belongs to a phone; those for the country and the preinstalled apps are not in the firmware's file, and HarmonyOS writes an error in their place if it is told they are there
     f = new File(root, "sys_prod/etc/xml/compose_package_content.xml"); String x = Store.read(f); if (x.contains(">yes<") && !new File(root, "preload/etc/param/meta.para").exists()) put(f, x.replace(">yes<", ">no<"));
     f = new File(root, ".fake/proc/dsmm/dsl"); f.getParentFile().mkdirs(); put(f, droidmony.Identity.INSTANCE.first(Store.firmware(base, conf), conf, droidmony.Params.INSTANCE.parse(Store.read(Store.parameters(this, id))), fold, pc ? "" : corner()));
-    f = new File(root, ".fake/proc/cmdline"); if (f.exists()) put(f, droidmony.Identity.INSTANCE.cmdline(Store.read(f), conf, zoneName(), Store.variant(root, conf), new File(root, "cust/hw/cn").isDirectory() ? "hw/cn" : "")); zone(); }
+    f = new File(root, ".fake/proc/cmdline"); if (f.exists()) put(f, droidmony.Identity.INSTANCE.cmdline(Store.read(f), conf, zoneName(), Store.variant(root, conf), new File(root, "cust/hw/cn").isDirectory() ? "hw/cn" : "")); zone();
+    bootStorage(); }
+  /** Supply the missing boot device size to storage_manager before init starts. The volume may have changed since the last boot. */
+  void bootStorage() {
+    java.nio.file.Path size = new File(base, "run/boot.size").toPath();
+    try {
+      if (java.nio.file.Files.isSymbolicLink(size.getParent())) return;
+      java.nio.file.Files.deleteIfExists(size);
+      File data = new File(root, "data");
+      long bytes = data.getTotalSpace();
+      if (!BootStorage.INSTANCE.candidate(bytes) || new File("/proc/bootdevice/size").canRead()
+          || Os.stat(root.getPath()).st_dev != Os.stat(data.getPath()).st_dev) return;
+      java.util.UUID volume = getSystemService(android.os.storage.StorageManager.class).getUuidForPath(data);
+      long retail = getSystemService(android.app.usage.StorageStatsManager.class).getTotalBytes(volume);
+      long sectors = BootStorage.INSTANCE.sectors(bytes, data.getFreeSpace(), retail);
+      if (sectors > 0) java.nio.file.Files.write(size, (sectors + "\n").getBytes(), java.nio.file.StandardOpenOption.CREATE_NEW);
+    } catch (IOException | ErrnoException | RuntimeException e) { android.util.Log.w("msh", "boot device size", e); }
+  }
   /** How round the screen's corners are. */
   String corner() { android.view.WindowMetrics m = getWindowManager().getMaximumWindowMetrics(); int r = 0; for (int i = 0; i < 4; i++) { RoundedCorner c = m.getWindowInsets().getRoundedCorner(i); if (c == null && getDisplay() != null) c = getDisplay().getRoundedCorner(i); if (c != null) r = Math.max(r, c.getRadius()); }
     return Panel.Companion.corner(r, Panel.Companion.phoneDpi(Math.min(m.getBounds().width(), m.getBounds().height()), conf.get(droidmony.Settings.UNITS))); }
