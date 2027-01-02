@@ -45,8 +45,10 @@ enum { T_POSITION=0,T_TYPE=1,T_CONNECTION=2,T_FPS=4,T_FLASH=5,T_PRELAUNCH=7,T_MO
 enum { MODES=10 }; static const u8 modes[MODES]={0,1,2,3,4,7,11,12,16,24}; // any, photo, film, portrait, night, codes to read, the photographer's photos and films, snapshot, film effect (blurred background): the last four get the same pictures, Android's camera has no such modes for other apps. The camera app shows its modes whether they are in this list or not, and stands still in one that is not
 static bool films(int mode){ return mode==2||mode==12||mode==24; }
 static void ability(const CamInfo&c,Meta&m){ m.bytes(T_POSITION,c.front?0:1); if(c.folds){ m.bytes(T_FOLDS,c.folds); if(c.front)m.bytes(T_BESIDE,c.folds); } m.bytes(T_TYPE,5); m.bytes(T_CONNECTION,0); m.ints(T_FPS,15,30,30,30); m.bytes(T_FLASH,c.flash?1:0); m.add(T_MODES,0,modes,MODES); m.ints(T_ORIENTATION,c.turn); m.bytes(T_MUTE,0); m.ints(T_ACTIVE,0,0,c.w,c.h);
+  // Advertise the zoom range only. HarmonyOS copies the abilities into the preview request,
+  // where a default zoom of 1 would overwrite the zoom it just restored on return from Gallery.
   m.ints(T_EV_RANGE,c.evmin,c.evmax); { int r[2]={(int)(c.evstep*60+.5f),60}; m.add(T_EV_STEP,6,r,1); } m.bytes(T_EXPOSURE,1,2,3); m.bytes(T_METER,1,2); m.bytes(T_FOCUS,1,2,3); m.floats(T_FOCAL,c.focal); if(c.flash)m.bytes(T_FLASHES,0,1,2,3); else m.bytes(T_FLASHES,0); m.floats(T_ZOOM,c.zmin,far(c)); m.bytes(T_STAB,0); m.bytes(T_MIRROR,0);
-  int v[(24+12)*3],n=0; for(int i=0;i<c.nsize;i++){ v[n++]=3; v[n++]=c.size[i][0]; v[n++]=c.size[i][1]; } for(int i=0;i<c.nshot;i++){ v[n++]=5; v[n++]=c.shot[i][0]; v[n++]=c.shot[i][1]; } m.add(T_BASIC,1,v,(u32)n); m.ints(0x30000001,3,5); m.bytes(0x30000003,1); m.bytes(0x30000006,1,1,3,1); m.floats(S_ZOOM,1);
+  int v[(24+12)*3],n=0; for(int i=0;i<c.nsize;i++){ v[n++]=3; v[n++]=c.size[i][0]; v[n++]=c.size[i][1]; } for(int i=0;i<c.nshot;i++){ v[n++]=5; v[n++]=c.shot[i][0]; v[n++]=c.shot[i][1]; } m.add(T_BASIC,1,v,(u32)n); m.ints(0x30000001,3,5); m.bytes(0x30000003,1); m.bytes(0x30000006,1,1,3,1);
   if(style::here()){ m.bytes(T_STYLES,1); float v[7*4]; for(int i=0;i<7;i++){ v[4*i]=(float)(i+1); v[4*i+1]=v[4*i+2]=v[4*i+3]=.5f; } m.add(T_STYLE_USUAL,3,v,28); }
   // the colours each mode can have: sRGB for photos; films also as HDR (HLG), which HarmonyOS' camera app asks for by itself
   m.ints(0xe, 0,0x230201,-1,-1, 1,0x230201,-1,-1, 2,0x410101,0x440504,-1,-1, 3,0x230201,-1,-1, 4,0x230201,-1,-1, 7,0x410101,-1,-1, 11,0x230201,-1,-1, 12,0x410101,0x440504,-1,-1, 16,0x230201,-1,-1, 24,0x410101,0x440504,-1,-1);
@@ -197,7 +199,7 @@ static int host(Client*c,int code,Sbuf*d,Sbuf*r){ if(!c||(!HdfDeviceObjectCheckI
     case 2:{ if(ours)list(); int n=ours?ncam:0; HdfSbufWriteUint32(r,(u32)n); for(int i=0;i<n;i++){ char s[16]; cam_name(i,s); HdfSbufWriteString(r,s); } return 0; }
     case 3:{ u32 sized=0; HdfSbufReadUint32(d,&sized); const char*id=HdfSbufReadString(d); CamInfo*i=ours?cam_named(id):nullptr; if(!i){ LOG(5,"no camera %{public}s (%{public}d)",id?id:"?",ours); return -3; } Meta*m=new Meta; ability(*i,*m); HdfSbufWriteUint32(r,m->n); HdfSbufWriteUnpadBuffer(r,m->b,m->n); delete m; return 0; }
     case 7: case 9: case 12: case 13: return 0; // open one in advance: not needed; phone folded or not
-    case 4: case 6: case 8: case 14:{ const char*id=HdfSbufReadString(d); CamInfo*i=ours?cam_named(id):nullptr; if(!i)return -3; LOG(4,"camera %{public}s opened",id); shut(); K.dev.take(d,D_DEVCB); K.zoom=1; K.c=i; return hand(devsvc,r)?0:-6; }
+    case 4: case 6: case 8: case 14:{ const char*id=HdfSbufReadString(d); CamInfo*i=ours?cam_named(id):nullptr; if(!i)return -3; LOG(4,"camera %{public}s opened",id); shut(); K.dev.take(d,D_DEVCB); K.zn=0; K.zoom=1; K.c=i; return hand(devsvc,r)?0:-6; }
     case 5:{ const char*id=HdfSbufReadString(d); u32 on=0; if(!id||!HdfSbufReadUint32(d,&on))return -3; return ours?torch(id,on?1.f:0.f):-4; }
     case 11:{ u32 raw=0; if(!HdfSbufReadUint32(d,&raw))return -3; float lv=0; memcpy(&lv,&raw,4); return ours?torch(nullptr,lv):-4; }
     case 15: case 16: return -4; }
