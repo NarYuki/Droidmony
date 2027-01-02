@@ -33,7 +33,7 @@ static bool put(int s,const DMsg&m,size_t n,int fd,int how=0x4000){ iovec v={(vo
 static int get(int s,DMsg&m,int*fds,int cap){ iovec v={&m,sizeof m}; alignas(8) u8 c[128]; msghdr h; memset(&h,0,sizeof h); h.iov=&v; h.iovlen=1; h.control=c; h.controllen=sizeof c; ssize_t r=recvmsg(s,&h,0x40000000); if(r<(ssize_t)D_HEAD)return -1; int n=0; if(h.controllen>=16){ u64 len; memcpy(&len,c,8); int k=(int)(len-16)/4; for(int i=0;i<k;i++){ int f; memcpy(&f,c+16+4*i,4); if(n<cap)fds[n++]=f; else close(f); } } return n; }
 // ---- the screen ----
 // One of them; for a phone that folds two, the inner one (0) and the outer one (1), each with a size of its own. The app's window shows the one that is in front, the other one's pictures are only counted as shown.
-struct Scr{ Win*win; SC*root,*sc[D_MAXL]; u64 onsc[D_MAXL]; bool shown[D_MAXL]; Lk sl; int W,H,HZ,DPI,comp; bool visible; float over[D_MAXL]; DLayer now_l[D_MAXL]; u32 now_n; int pace,dark,light=-1; u64 before,slot,count; Viewport viewport; u32 run; };
+struct Scr{ Win*win; SC*root,*sc[D_MAXL]; u64 onsc[D_MAXL]; bool shown[D_MAXL]; int shownPace[D_MAXL]; Lk sl; int W,H,HZ,DPI,comp; bool visible; float over[D_MAXL]; DLayer now_l[D_MAXL]; u32 now_n; int pace,dark,light=-1; u64 before,slot,count; Viewport viewport; u32 run; };
 static Scr S[2]={{.HZ=120,.DPI=400,.comp=-1},{.HZ=120,.DPI=400,.comp=-1}}; static int front; static u64 frames,pulse; /* pulse: when the last picture came and which it was, in one number (Rate.kt) */ static Lk cl;
 static void tell(Scr&z,u32 type,u64 seq){ cl.lock(); if(z.comp>=0){ DMsg m; memset(&m,0,D_HEAD); m.type=type; m.seq=seq; put(z.comp,m,D_HEAD,-1,type==D_VSYNC?0x4040:0x4000); } cl.unlock(); } // a beat that finds no room is dropped, nothing may wait behind it
 // Every connection of a display driver is a run of its own. Android may answer for a picture after HarmonyOS was started again; the new driver counts from 1 and would take the old number for all of its own pictures.
@@ -60,7 +60,7 @@ static bool layer(Scr&z,Tx*t,u32 i,const DLayer&d,int*fence){
   SC*s=z.sc[i]; ARect dst=z.viewport.place({d.dst[0],d.dst[1],d.dst[0]+d.dst[2],d.dst[1]+d.dst[3]});
   if(!s||dst.l>=dst.r||dst.t>=dst.b)return false;
   Buf*b=d.flags&1?nullptr:buf_get(d.ino,1); if(!b&&!(d.flags&1)){ static int said; if(said++<10)LOG("unknown buffer %llu",(unsigned long long)d.ino); return false; }
-  ASurfaceTransaction_setZOrder(t,s,(int)i+1); if(!z.shown[i]){ ASurfaceTransaction_setVisibility(t,s,1); z.shown[i]=true; ASurfaceTransaction_setFrameRate(t,s,(float)(z.pace?z.pace:z.HZ),0); }
+  int rate=z.pace?z.pace:z.HZ; ASurfaceTransaction_setZOrder(t,s,(int)i+1); if(!z.shown[i]){ ASurfaceTransaction_setVisibility(t,s,1); z.shown[i]=true; z.shownPace[i]=0; } if(z.shownPace[i]!=rate){ ASurfaceTransaction_setFrameRate(t,s,(float)rate,0); z.shownPace[i]=rate; }
   if(b){
     ARect src={d.crop[0],d.crop[1],d.crop[0]+d.crop[2],d.crop[1]+d.crop[3]};
     if(!z.onsc[i]){ ASurfaceTransaction_setCrop(t,s,{}); ASurfaceTransaction_setColor(t,s,0,0,0,0,0); }
@@ -78,7 +78,7 @@ static bool layer(Scr&z,Tx*t,u32 i,const DLayer&d,int*fence){
 static void show(Scr&z,DMsg&m,int*fds,int nf,u32 run){ for(int i=0;i<nf;i++){ pollfd q={fds[i],1,0}; poll(&q,1,1000); }
   if(z.pace&&z.pace*2<=z.HZ){ timespec x; clock_gettime(1,&x); u64 at=(u64)x.s*1000000000+(u64)x.n,next=z.before+1000000000/(u32)z.pace; if(next>at&&next-at<100000000){ usleep((u32)((next-at)/1000)); at=next; } z.before=at; } // small, in the app's pages: HarmonyOS waits with the next picture until this one was taken
   z.sl.lock(); if(!z.visible||!z.root||__atomic_load_n(&z.run,__ATOMIC_ACQUIRE)!=run){ z.sl.unlock(); for(int i=0;i<nf;i++)close(fds[i]); done(z,m.seq,run); return; }
-  Tx*t=ASurfaceTransaction_create(); Flight*f=new Flight; f->z=&z; f->seq=m.seq; f->run=run; bool used[D_MAXL+1]={}; if(m.n>D_MAXL)m.n=D_MAXL; { if(!frames++)LOG("first picture: %u layers",m.n); timespec x; clock_gettime(1,&x); __atomic_store_n(&pulse,((u64)x.s*1000000+(u64)x.n/1000)<<20|(frames&0xfffff),__ATOMIC_RELAXED); } z.now_n=m.n; z.count++; memcpy(z.now_l,m.l,m.n*sizeof(DLayer));
+  Tx*t=ASurfaceTransaction_create(); Flight*f=new Flight; f->z=&z; f->seq=m.seq; f->run=run; bool used[D_MAXL+1]={}; if(m.n>D_MAXL)m.n=D_MAXL; { if(!frames++)LOG("first picture: %u layers",m.n); timespec x; clock_gettime(1,&x); __atomic_store_n(&pulse,((u64)x.s*1000000+(u64)x.n/1000)<<20|(frames&0xfffff),__ATOMIC_RELAXED); } z.now_n=m.n; __atomic_add_fetch(&z.count,1,__ATOMIC_RELAXED); memcpy(z.now_l,m.l,m.n*sizeof(DLayer));
   for(u32 i=0;i<m.n;i++){ DLayer&d=m.l[i]; u64 old=z.onsc[i];
     if(!layer(z,t,i,d,d.fence>=0&&d.fence<nf?&fds[d.fence]:nullptr))continue;
     f->l[f->n++]={z.sc[i],old}; used[i]=true; }
@@ -100,7 +100,9 @@ static void refit(Scr&z){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction
   }
   ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); }
 static bool unseen; // while HarmonyOS starts it is told to draw, slowly, though no surface is there: without the beat its start stands still at the first picture
-static void beat(u64 t,void*c){ AChoreographer_postFrameCallback64(c,beat,c); u64 d=t-beat_at; if(d>4000000&&d<45000000)__atomic_store_n(&beat_len,d,__ATOMIC_RELAXED); __atomic_store_n(&beat_at,t,__ATOMIC_RELAXED); static u32 turn; const bool here=S[0].visible||S[1].visible; const int fast=S[front].pace; u32 per=(u32)((1000000000+beat_len/2)/beat_len),slow=here?(u32)fast:30,every=slow&&per>slow?per/slow:1; if((here||unseen)&&++turn%every==0)tell(S[0],D_VSYNC,t); }
+static void beat(u64 t,void*c){ AChoreographer_postFrameCallback64(c,beat,c); u64 d=t-beat_at; if(d>4000000&&d<45000000)__atomic_store_n(&beat_len,d,__ATOMIC_RELAXED); __atomic_store_n(&beat_at,t,__ATOMIC_RELAXED); static u32 turn; const bool here=S[0].visible||S[1].visible; u32 per=(u32)((1000000000+beat_len/2)/beat_len);
+  static u64 win; static u32 seen; static int low; if(t-win>=1000000000ull){ if(win){ u64 now=__atomic_load_n(&S[front].count,__ATOMIC_RELAXED); u32 df=(u32)(now-(u64)seen); if(here&&S[front].visible&&per>=90&&S[front].pace>(int)(per/2)&&df>=20&&df*4<(u32)S[front].pace*3){ if(++low>=2){ S[front].pace=(int)(per/2); low=0; } } else low=0; win=t; seen=(u32)now; } else { win=t; seen=(u32)__atomic_load_n(&S[front].count,__ATOMIC_RELAXED); low=0; } }
+  const int fast=S[front].pace; u32 slow=here?(u32)fast:30,every=slow&&per>slow?(per+slow-1)/slow:1; if((here||unseen)&&++turn%every==0)tell(S[0],D_VSYNC,t); }
 // Hardly any work, but the picture waits for it: like Android's own display threads (nice -8)
 static void quick(){ syscall(140,0,0,-8); }
 static void*beats(void*){ quick(); ALooper_prepare(0); void*c=AChoreographer_getInstance(); AChoreographer_postFrameCallback64(c,beat,c); for(;;)ALooper_pollOnce(-1,nullptr,nullptr,nullptr); return nullptr; }
@@ -286,10 +288,10 @@ J long Java_moe_n4tsu_ash_Main_layer(void**env,void*,long held,int i,void*to){ H
   int v[13]; memcpy(v,d.dst,16); memcpy(v+4,d.crop,16); v[8]=(int)a.w; v[9]=(int)a.h; v[10]=(int)d.flags; v[11]=(int)d.color; memcpy(v+12,&d.alpha,4); ((void(*)(void*,void*,int,int,const int*))((void**)*env)[211])(env,to,0,13,v); return b?(long)b->b:0; }
 // Lets go of it. 1: the panel still showed just that, so HarmonyOS has not drawn into its memory again
 J unsigned char Java_moe_n4tsu_ash_Main_drop(void*,void*,long held){ Held*q=(Held*)held; Scr&z=S[front]; z.sl.lock(); bool same=z.now_n==q->n; for(u32 i=0;same&&i<q->n;i++)same=z.now_l[i].ino==q->l[i].ino; z.sl.unlock(); let_go(q); return same; }
-J long Java_moe_n4tsu_ash_Main_shown(void*,void*){ return (long)S[front].count; } // how many pictures the screen in front has shown
+J long Java_moe_n4tsu_ash_Main_shown(void*,void*){ return (long)__atomic_load_n(&S[front].count,__ATOMIC_RELAXED); } // how many pictures the screen in front has shown
 J long Java_moe_n4tsu_ash_Main_frames(void*,void*){ return (long)frames; }
 J long Java_moe_n4tsu_ash_Main_pulse(void*,void*){ return (long)__atomic_load_n(&pulse,__ATOMIC_RELAXED); }
-static void leave(Scr&z){ z.visible=false; if(z.root){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_reparent(t,z.root,nullptr); ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); for(int i=0;i<D_MAXL;i++){ if(z.sc[i])ASurfaceControl_release(z.sc[i]); z.sc[i]=nullptr; if(z.onsc[i])buf_drop(z.onsc[i],1,false); z.onsc[i]=0; z.shown[i]=false; z.over[i]=0; } ASurfaceControl_release(z.root); z.root=nullptr; } if(z.win){ ANativeWindow_release(z.win); z.win=nullptr; } }
+static void leave(Scr&z){ z.visible=false; if(z.root){ Tx*t=ASurfaceTransaction_create(); ASurfaceTransaction_reparent(t,z.root,nullptr); ASurfaceTransaction_apply(t); ASurfaceTransaction_delete(t); for(int i=0;i<D_MAXL;i++){ if(z.sc[i])ASurfaceControl_release(z.sc[i]); z.sc[i]=nullptr; if(z.onsc[i])buf_drop(z.onsc[i],1,false); z.onsc[i]=0; z.shown[i]=false; z.shownPace[i]=0; z.over[i]=0; } ASurfaceControl_release(z.root); z.root=nullptr; } if(z.win){ ANativeWindow_release(z.win); z.win=nullptr; } }
 // The size of a screen, before HarmonyOS starts: it stays as long as the app runs.
 J void Java_moe_n4tsu_ash_Main_screen(void*,void*,int which,int w,int h,int hz,int dpi){ Scr&z=S[which==1]; z.sl.lock(); if(!z.W){ z.H=h; z.HZ=hz; z.DPI=dpi; __atomic_store_n(&z.W,w,__ATOMIC_RELEASE); } z.sl.unlock(); LOG("screen %d: %dx%d, %d dots an inch",which,z.W,z.H,z.DPI); }
 J void Java_moe_n4tsu_ash_Main_surface(void*env,void*,int which,void*surface,int w,int h,int hz,int dpi,int panelW,int panelH,int rotation){
