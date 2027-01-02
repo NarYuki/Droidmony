@@ -57,7 +57,7 @@ Droidmony's exported logs have it all. `gpu.log` is new, and is written even whe
 | `draws for com.huawei.hmos.browser (8129)` | the program of HarmonyOS' that this worker (`vk` and its number) draws for |
 | `first picture: 1 layers` | HarmonyOS' picture is on its way to the panel |
 | `linear image ... which does NOT fit` | a video picture will be skewed, or show a margin or a green stripe |
-| `shader NOT taken`, `graphics pipeline NOT made` | the driver's compiler does not know what the shader asks for; the numbers are SPIR-V's capabilities |
+| `shader NOT taken`, `graphics pipeline NOT made` | the driver's compiler does not know what the shader asks for; the numbers are SPIR-V's capabilities. The first three pipelines are written down, too (lines `spv ...`) |
 | `the corners of a geometry or tessellation shader are gathered in a block` | a shader was rewritten before the compiler got it |
 | `the phone's shader compiler ended with signal 11 at a graphics pipeline` | and the program went on; what this pipeline draws is missing. The lines `spv ...` after it are the shaders |
 | `entry unavailable vkCmd...` | the driver has no such command. It was left out, and something may be missing in the picture |
