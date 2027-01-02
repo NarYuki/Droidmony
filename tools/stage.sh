@@ -22,5 +22,7 @@ printf '{"file_format_version":"1.0","ICD":{"library_path":"/vendor/lib64/passth
 # the security chip as software (chip/)
 cp $O/chip/libpin_auth_interface_service_3.0.z.so $O/chip/libuser_auth_interface_service_4.1.z.so $V/lib64/; cp $O/chip/libhuks_ca_hdi.z.so $V/lib64/passthrough/indirect/
 mkdir -p $X/root/system/lib64/ndk; cp $O/libteec.so $O/chip/libuser_auth_tee.z.so $X/root/system/lib64/ndk/ # the developer mode, and user authentication from 7.0.0.130 on (chip/teec.c)
+# PC firmware 7.0.0.136 makes accountmgr wait on teecd through libteec_vendor.so; teecd is masked, so answer it with our stub instead
+if [ "$2" = pc ]; then mkdir -p $X/root/system/lib64/chipset-sdk-sp; cp $O/libteec_vendor.so $X/root/system/lib64/chipset-sdk-sp/libteec_vendor.so; fi
 if [ "$2" = phone ]; then mkdir -p "$X/root/system/lib64/platformsdk"; cp "$O/libmsh_rotation.z.so" "$X/root/system/lib64/platformsdk/"; fi
 mkdir -p $X/root/system/etc/multimodalinput; cp overlay/multimodalinput/*.json $X/root/system/etc/multimodalinput/ # the mouse goes as far as Android's
