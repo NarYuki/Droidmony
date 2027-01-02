@@ -31,7 +31,7 @@ final class Second implements SurfaceHolder.Callback, View.OnTouchListener {
     try { main.startActivity(new android.content.Intent(main, Desktop.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION), android.app.ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()); } catch (RuntimeException e) { android.util.Log.w("msh", "monitor " + display, e); }
     main.h.postDelayed(() -> { if (now == this && desktop == null && shown == null && !show()) gone(); }, 3000); }
   SurfaceView fill(android.content.Context c, Window w) { view = new SurfaceView(c); view.getHolder().addCallback(this); view.setOnTouchListener(this); view.setPointerIcon(PointerIcon.getSystemIcon(c, PointerIcon.TYPE_NULL)); /* HarmonyOS draws its own */
-    view.setOnGenericMotionListener((v, e) -> panel != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && main.mouse(e, 1, panel));
+    view.setOnGenericMotionListener((v, e) -> panel != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && mouse(e)); view.setOnCapturedPointerListener((v, e) -> steps(e));
     w.setBackgroundDrawable(new ColorDrawable(0xff000000)); if (main.conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (desktop != null) return view;
     w.setLayout(-1, -1); w.setDecorFitsSystemWindows(false); WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; w.setAttributes(p); return view; }
   /** The window or the monitor is gone. If only the window is, it comes again. */
@@ -58,8 +58,20 @@ final class Second implements SurfaceHolder.Callback, View.OnTouchListener {
   static void shut() { FileDescriptor t = touch; touch = null; if (t != null) try { android.system.Os.close(t); } catch (android.system.ErrnoException e) { } }
   void unplug() { if (wide == 0) return; wide = high = 0; Main.plug(0, 0, 0, 0); Main.desk.external(0, 0, 1); if (touch != null) main.away(4); shut(); }
 
+  /** In a window the mouse is Android's. At the left edge of the monitor, behind which HarmonyOS has the phone's screen, the window takes it, moves HarmonyOS' pointer there, and gives it back when that comes over the same edge again. */
+  boolean beyond, armed; double x, y; final Runnable refused = () -> { if (view != null && !view.hasPointerCapture()) beyond = false; };
+  boolean mouse(MotionEvent e) { if (beyond) return true; if (e.getRawX() > 8) armed = true;
+    if (desktop != null && armed && e.getRawX() < 1 && e.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE && Main.buttons == 0 && view.hasWindowFocus() && (e.getDevice() == null || !e.getDevice().supportsSource(InputDevice.SOURCE_TOUCHPAD))) {
+      beyond = true; armed = false; x = main.touchW() - 1; y = Math.min(panel.row(e.getY()), main.touchH() - 1); view.setFocusableInTouchMode(true); view.setDefaultFocusHighlightEnabled(false); view.requestFocus(); view.requestPointerCapture(); main.h.postDelayed(refused, 500); return true; }
+    return main.mouse(e, 1, panel); }
+  boolean steps(MotionEvent e) { if (!beyond || !e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) return false; float dx = e.getX(), dy = e.getY(); for (int i = 0; i < e.getHistorySize(); i++) { dx += e.getHistoricalX(i); dy += e.getHistoricalY(i); }
+    if (e.getActionMasked() == MotionEvent.ACTION_SCROLL) dx = dy = 0; int w = main.touchW(), h = main.touchH(); x = Math.max(0, x + dx); y = Math.max(0, Math.min(h - 1, y + dy)); if (x > w - 1) { if (Main.buttons == 0) { beyond = false; view.releasePointerCapture(); return true; } x = w - 1; }
+    FileDescriptor d = main.have(false, true); main.point(d, 0, (int) x, (int) y); return main.clicks(e, d); }
+  /** Android took the mouse back, as when another window gets the focus. */
+  void captured(boolean on) { if (!on) { if (beyond) main.release(); beyond = false; } else if (!beyond) view.releasePointerCapture(); }
+
   public boolean onTouch(View v, MotionEvent e) { if (panel == null) return true; if (e.getActionMasked() == MotionEvent.ACTION_DOWN && !panel.contains(e.getX(), e.getY())) return false;
-    if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return main.mouse(e, 1, panel); if (touch == null) return true;
+    if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return mouse(e); if (touch == null) return true;
     int a = e.getActionMasked(), n = e.getPointerCount(), ai = e.getActionIndex(), before = down; if (a == MotionEvent.ACTION_DOWN) v.requestUnbufferedDispatch(e);
     java.nio.ByteBuffer o = java.nio.ByteBuffer.allocate(24 * 64).order(java.nio.ByteOrder.LITTLE_ENDIAN); long t = SystemClock.uptimeMillis() * 1000000;
     for (int i = 0; i < n; i++) { int s = e.getPointerId(i); if (s > 9) continue; boolean up = a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_UP && i == ai, first = (down >> s & 1) == 0; if (up && first) continue;

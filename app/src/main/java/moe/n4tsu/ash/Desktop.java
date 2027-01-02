@@ -2,7 +2,7 @@ package moe.n4tsu.ash;
 import android.app.Activity; import android.content.res.Configuration; import android.os.Bundle; import android.view.*;
 
 /** HarmonyOS' second screen on a monitor that has Android's own desktop (Samsung DeX): a window there like any other, see Second.
-    When it has the focus, keys go to HarmonyOS as they do from the window on the phone. The mouse stays Android's: HarmonyOS gets it only over this window. */
+    When it has the focus, keys go to HarmonyOS as they do from the window on the phone. The mouse stays Android's: HarmonyOS gets it only over this window, and while it is on HarmonyOS' other screen (Second.mouse()). */
 public final class Desktop extends Activity {
   Second second;
 
@@ -18,6 +18,7 @@ public final class Desktop extends Activity {
   protected void onDestroy() { if (second != null && second.desktop == this) { if (isFinishing() && getSystemService(android.hardware.display.DisplayManager.class).getDisplay(second.display) != null) Second.closed = second.display; second.gone(); } super.onDestroy(); }
 
   public boolean dispatchKeyEvent(KeyEvent e) { return second != null && second.main.dispatchKeyEvent(e); }
+  public void onPointerCaptureChanged(boolean on) { if (second != null && second.desktop == this) second.captured(on); }
   public void onBackPressed() { }
   public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (second == null) return; if (f) { Main.desk.forget(); second.main.grip(); } else second.main.release(); }
 }
