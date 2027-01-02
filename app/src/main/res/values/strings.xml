@@ -704,9 +704,11 @@
     <string name="licenses_inside_the_app">Inside the app</string>
     <string name="license_mesa">Turnip, PanVK, zink, EGL and OpenGL ES: the drivers for the GPU. Changed for Droidmony</string>
     <string name="license_panvk_kbase">Patches with which Mesa\'s PanVK works on the kernel driver that phones with a Mali GPU have</string>
+    <string name="license_panvk_kirin">Patches with which Mesa\'s PanVK works on older Mali GPUs such as the G76</string>
     <string name="license_openharmony_huks">The key store. Changed for Droidmony</string>
-    <string name="license_openharmony_drivers_peripheral">PIN and user authentication. Changed for Droidmony</string>
-    <string name="license_openharmony_drivers_interface">How HarmonyOS calls its drivers, with the headers of the audio driver</string>
+    <string name="license_openharmony_drivers_peripheral">PIN and user authentication, changed for Droidmony, and the interfaces of drivers</string>
+    <string name="license_openharmony_drivers_interface">How HarmonyOS calls its drivers, the camera among them</string>
+    <string name="license_openharmony_ril">The interface of the modem\'s driver</string>
     <string name="license_openharmony_hdf_core">The frame of the drivers and the tool that writes their calls</string>
     <string name="license_openharmony_c_utils_hilog">Headers</string>
     <string name="license_openharmony_multimodalinput">The settings for how fast the pointer moves. Changed for Droidmony</string>
@@ -714,9 +716,10 @@
     <string name="license_llvm_libc_compiler_rt">The C++ library and what the compiler adds</string>
     <string name="license_libstdc">The C++ library Mesa is built with</string>
     <string name="license_musl">Headers of the C library</string>
-    <string name="license_linux">Headers of the kernel and of the Adreno driver</string>
+    <string name="license_linux">Headers of the kernel and of the Adreno and Mali drivers</string>
     <string name="license_vulkan_headers">Headers</string>
     <string name="license_material_symbols">The icons on the pages</string>
+    <string name="license_droidmony_next">Improvements from a modified version of Droidmony</string>
     <string name="license_android_robot">In the app icon, changed. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</string>
     <string name="licenses_libraries">Libraries</string>
 

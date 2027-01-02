@@ -638,9 +638,11 @@
     <string name="licenses_inside_the_app">アプリに含まれるもの</string>
     <string name="license_mesa">HarmonyOSの画面をGPUで描画するドライバです。Turnip、PanVK、zink、EGL、OpenGL ESを、Droidmony用に変更して使っています。</string>
     <string name="license_panvk_kbase">Mali GPUを積んだスマホのカーネルドライバで、MesaのPanVKを動かすためのパッチです。</string>
+    <string name="license_panvk_kirin">G76などの古いMali GPUで、MesaのPanVKを動かすためのパッチです。</string>
     <string name="license_openharmony_huks">HarmonyOSの鍵を保管する部品です。Droidmony用に変更して使っています。</string>
-    <string name="license_openharmony_drivers_peripheral">PINとユーザー認証を処理する部品です。Droidmony用に変更して使っています。</string>
-    <string name="license_openharmony_drivers_interface">HarmonyOSがドライバを呼び出す方法の定義です。音声ドライバのヘッダーも使っています。</string>
+    <string name="license_openharmony_drivers_peripheral">PINとユーザー認証の部品（Droidmony用に変更）と、ドライバのインターフェースの定義です。</string>
+    <string name="license_openharmony_drivers_interface">HarmonyOSがドライバを呼び出す方法の定義です。カメラのドライバでも使っています。</string>
+    <string name="license_openharmony_ril">モデムのドライバで、インターフェースの定義を使っています。</string>
     <string name="license_openharmony_hdf_core">HarmonyOSのドライバの土台です。ドライバを呼び出すコードの生成ツールも使っています。</string>
     <string name="license_openharmony_c_utils_hilog">HarmonyOS用の部品をビルドするときに、ヘッダーを使っています。</string>
     <string name="license_openharmony_multimodalinput">マウスやタッチパッドの動きの速さを決める設定です。Droidmony用に変更して使っています。</string>
@@ -648,9 +650,10 @@
     <string name="license_llvm_libc_compiler_rt">C++の標準ライブラリと、コンパイラが使う補助ライブラリです。</string>
     <string name="license_libstdc">Mesaのビルドに使っているC++の標準ライブラリです。</string>
     <string name="license_musl">C言語の標準ライブラリです。ビルドするときに、ヘッダーを使っています。</string>
-    <string name="license_linux">ビルドするときに、LinuxカーネルとAdrenoドライバのヘッダーを使っています。</string>
+    <string name="license_linux">ビルドするときに、Linuxカーネル、Adrenoドライバ、Maliドライバのヘッダーを使っています。</string>
     <string name="license_vulkan_headers">ビルドするときに、Vulkanのヘッダーを使っています。</string>
     <string name="license_material_symbols">Droidmonyの画面に表示しているアイコンです。</string>
+    <string name="license_droidmony_next">Droidmonyの改造版から取り込んだ改良です。</string>
     <string name="license_android_robot">Droidmonyのアイコンに、変更を加えて使っています。Androidロボットは、Googleが作成・共有した作品を複製または変更したもので、クリエイティブ・コモンズ 表示3.0に従って使用しています。</string>
     <string name="licenses_libraries">ライブラリ</string>
 

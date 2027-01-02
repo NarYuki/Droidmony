@@ -663,9 +663,11 @@
     <string name="licenses_inside_the_app">Bên trong ứng dụng</string>
     <string name="license_mesa">Turnip, PanVK, zink, EGL và OpenGL ES: các trình điều khiển GPU. Đã chỉnh sửa cho Droidmony</string>
     <string name="license_panvk_kbase">Các bản vá giúp PanVK của Mesa hoạt động trên trình điều khiển kernel có sẵn ở điện thoại dùng GPU Mali</string>
+    <string name="license_panvk_kirin">Các bản vá giúp PanVK của Mesa hoạt động trên GPU Mali cũ hơn như G76</string>
     <string name="license_openharmony_huks">Kho khóa bảo mật. Đã chỉnh sửa cho Droidmony</string>
-    <string name="license_openharmony_drivers_peripheral">Mã PIN và xác thực người dùng. Đã chỉnh sửa cho Droidmony</string>
-    <string name="license_openharmony_drivers_interface">Cách HarmonyOS gọi các trình điều khiển, kèm tệp header của trình điều khiển âm thanh</string>
+    <string name="license_openharmony_drivers_peripheral">Mã PIN và xác thực người dùng, đã chỉnh sửa cho Droidmony, và giao diện của các trình điều khiển</string>
+    <string name="license_openharmony_drivers_interface">Cách HarmonyOS gọi các trình điều khiển, trong đó có camera</string>
+    <string name="license_openharmony_ril">Giao diện của trình điều khiển modem</string>
     <string name="license_openharmony_hdf_core">Khung của các trình điều khiển và công cụ tạo ra các lệnh gọi</string>
     <string name="license_openharmony_c_utils_hilog">Tệp header</string>
     <string name="license_openharmony_multimodalinput">Cài đặt tốc độ con trỏ. Đã chỉnh sửa cho Droidmony</string>
@@ -673,9 +675,10 @@
     <string name="license_llvm_libc_compiler_rt">Thư viện C++ và những phần do trình biên dịch thêm vào</string>
     <string name="license_libstdc">Thư viện C++ dùng để dựng Mesa</string>
     <string name="license_musl">Tệp header của thư viện C</string>
-    <string name="license_linux">Tệp header của kernel và của trình điều khiển Adreno</string>
+    <string name="license_linux">Tệp header của kernel và của trình điều khiển Adreno và Mali</string>
     <string name="license_vulkan_headers">Tệp header</string>
     <string name="license_material_symbols">Các biểu tượng trên các trang</string>
+    <string name="license_droidmony_next">Các cải tiến từ một bản Droidmony đã chỉnh sửa</string>
     <string name="license_android_robot">Trong biểu tượng ứng dụng, đã chỉnh sửa. Rô-bốt Android được sao chép hoặc chỉnh sửa từ tác phẩm do Google tạo ra và chia sẻ, được sử dụng theo các điều khoản trong Giấy phép Creative Commons 3.0 Ghi công.</string>
     <string name="licenses_libraries">Thư viện</string>
 
