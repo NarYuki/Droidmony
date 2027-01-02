@@ -261,7 +261,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     public void onReceive(android.content.Context c, android.content.Intent i) {
       if (i.hasExtra("home")) {
         homeSeen = i.getBooleanExtra("home", false);
-        if (homeSeen && net != null) net.hotspotForeground();
+        if (homeSeen && net != null) net.foreground();
       }
       syncBackground();
     }
@@ -324,7 +324,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   }
   @Override protected void onPostResume() {
     super.onPostResume();
-    if (net != null) net.hotspotForeground();
+    if (net != null) net.foreground();
   }
   protected void onStop() {
     getContentResolver().unregisterContentObserver(sky);

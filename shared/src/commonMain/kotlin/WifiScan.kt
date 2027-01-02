@@ -4,6 +4,42 @@ package droidmony
 object WifiScan {
     const val PLACEHOLDER_PSK = "msh-no-password"
     const val MAX_APS = 64
+    const val UNKNOWN = "Android Wi-Fi"
+
+    /** WifiInfo returns a quoted name or a sentinel, not a scan result. */
+    fun connectionName(raw: String?): String {
+        if (raw == null || raw.length <= 2 || raw.first() != '"' || raw.last() != '"') return ""
+        return cleanSsid(raw.substring(1, raw.lastIndex)).takeUnless { it.equals("<unknown ssid>", true) }.orEmpty()
+    }
+
+    fun preferWifiReport(sameNetwork: Boolean, primary: String?, observed: String?) =
+        sameNetwork && connectionName(primary).isEmpty() && connectionName(observed).isNotEmpty()
+
+    // The guest's auto-join entry contains no Android password.
+    private fun entry(ssid: String, bssid: String, key: String): String {
+        val secret = if (key == "NONE" || key == "OWE") "" else PLACEHOLDER_PSK
+        val name = ssid.replace(';', '_').replace('#', '_')
+        return "    <WifiDeviceConfig>\n    version=-1\n    instanceId=0\n    uid=1000\n" +
+            "    bssid=$bssid\n    userSelectBssid=\n    ssid=$name\n    HexSsid=${ssid.encodeToByteArray().toHexString()}\n" +
+            "    hiddenSSID=0\n    keyMgmt=$key\n    isAllowAutoConnect=1\n    preSharedKey=$secret\n" +
+            "    wepTxKeyIndex=0\n    </WifiDeviceConfig>\n\n}\n"
+    }
+
+    private val header = Regex("""(?m)^\[WifiDeviceConfig_(\d+)] \{\n""")
+    private val standIns = listOf("NONE", "OWE", "WPA-PSK", "SAE").map { entry(UNKNOWN, "02:00:00:00:00:00", it) }
+
+    fun remember(old: String, ssid: String, bssid: String, key: String): String {
+        // Remove only our exact stand-in, even if the real network is already saved.
+        // A real access point can also be named "Android Wi-Fi".
+        var saved = old
+        if (ssid != UNKNOWN && UNKNOWN in old) {
+            for (body in standIns) saved = Regex(header.pattern + Regex.escape(body)).replace(saved, "")
+        }
+        val hex = ssid.encodeToByteArray().toHexString()
+        if (saved.contains("HexSsid=$hex\n", ignoreCase = true)) return saved
+        val last = header.findAll(saved).mapNotNull { it.groupValues[1].toIntOrNull() }.maxOrNull() ?: 0
+        return saved + "[WifiDeviceConfig_${last + 1}] {\n" + entry(ssid, bssid, key)
+    }
 
     data class Ap(val ssid: String, val bssid: String, val freq: Int, val rssi: Int, val sec: Int, val std: Int)
 

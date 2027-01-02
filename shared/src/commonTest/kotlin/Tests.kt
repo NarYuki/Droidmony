@@ -332,6 +332,49 @@ class Tests {
     @Test fun licencesAreReadAndFlow() { val p = Licences.read("# x\n= @inside\nMesa|26|MIT|A, B|https://x|mesa.txt|@mesa\n\n= @libraries\n"); assertEquals(2, p.size); assertEquals("@inside", p[0].name); assertEquals("@mesa", p[0].list[0].about); assertEquals("mesa.txt", p[0].list.single().file); assertTrue(p[1].list.isEmpty())
         assertEquals(listOf("GNU GPL\nVersion 3", "The licenses for most software are designed to take away your freedom"), Licences.flow("      GNU GPL\n   Version 3\n\n  The licenses for most software are designed to take away your\nfreedom\n")) }
 
+    @Test fun connectionNames() {
+        for (v in listOf(null, "", "\"\"", "<unknown ssid>", "\"<unknown SSID>\"", "0x0102", "\"unfinished"))
+            assertEquals("", WifiScan.connectionName(v))
+        assertEquals("  家里的 Wi-Fi  ", WifiScan.connectionName("\"  家里的 Wi-Fi  \""))
+        assertEquals("Android Wi-Fi", WifiScan.connectionName("\"Android Wi-Fi\""))
+    }
+
+    @Test fun onlyRecoverTheNameOfTheSameConnection() {
+        val home = "\"Home\""
+        assertTrue(WifiScan.preferWifiReport(true, "<unknown ssid>", home))
+        assertTrue(WifiScan.preferWifiReport(true, null, home))
+        assertFalse(WifiScan.preferWifiReport(false, "<unknown ssid>", home))
+        assertFalse(WifiScan.preferWifiReport(true, home, "\"Other\""))
+        assertFalse(WifiScan.preferWifiReport(true, "", "<unknown ssid>"))
+    }
+
+    @Test fun cleanStandInEvenIfTheConnectionIsAlreadySaved() {
+        val home = WifiScan.remember("", "Home", "00:11:22:33:44:55", "WPA-PSK")
+        for (key in listOf("NONE", "OWE", "WPA-PSK", "SAE")) {
+            val both = WifiScan.remember(home, WifiScan.UNKNOWN, "02:00:00:00:00:00", key)
+            assertTrue(WifiScan.UNKNOWN in both)
+            assertEquals(home, WifiScan.remember(both, "Home", "00:11:22:33:44:55", "WPA-PSK"))
+            assertEquals(both, WifiScan.remember(both, WifiScan.UNKNOWN, "02:00:00:00:00:00", key))
+        }
+    }
+
+    @Test fun preserveSavedNamesAndCredentials() {
+        val ap = "00:11:22:33:44:55"
+        val real = WifiScan.remember("", WifiScan.UNKNOWN, ap, "NONE")
+        val standIn = WifiScan.remember("", WifiScan.UNKNOWN, "02:00:00:00:00:00", "WPA-PSK")
+        val edited = standIn.replace(WifiScan.PLACEHOLDER_PSK, "changed")
+        for (keep in listOf(real, edited, standIn.replace("uid=1000", "uid=1200"))) {
+            val saved = WifiScan.remember(keep, "New;#家", ap, "NONE")
+            assertTrue(saved.startsWith(keep))
+            assertTrue("ssid=New__家\n" in saved)
+            assertEquals(saved, WifiScan.remember(saved, "New;#家", ap, "NONE"))
+        }
+        val other = WifiScan.remember("", "Other", ap, "NONE").replace("Config_1", "Config_2")
+        val cleaned = WifiScan.remember(standIn + other, "Home", ap, "SAE")
+        assertEquals(WifiScan.remember(other, "Home", ap, "SAE"), cleaned)
+        assertTrue("[WifiDeviceConfig_3]" in cleaned)
+    }
+
     @Test fun wifiScan() {
         assertEquals(0, WifiScan.secFromFlags("[ESS]"))
         assertEquals(1, WifiScan.secFromFlags("[WEP][ESS]"))
