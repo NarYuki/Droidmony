@@ -53,7 +53,7 @@
     <string name="camera_and_microphone">Máy ảnh và micrô</string>
     <string name="for_the_apps_inside_harmonyos">Cho các ứng dụng trong HarmonyOS</string>
     <string name="location">Vị trí</string>
-    <string name="only_for_the_name_of">Chỉ để lấy tên Wi-Fi, vì thiếu quyền này Android không cho ứng dụng nào biết</string>
+    <string name="what_location_is_for">Để dùng vị trí của bạn trong HarmonyOS, và để hiện tên Wi-Fi cùng các mạng Wi-Fi ở gần</string>
     <string name="all_is_ready">Mọi thứ đã sẵn sàng</string>
     <string name="a_limit_is_still_on">Vẫn còn giới hạn đang bật</string>
     <string name="next_comes_a_container_one">Bước tiếp theo là tạo container: một HarmonyOS riêng biệt.</string>
@@ -639,10 +639,9 @@
     <string name="button">Nút</string>
     <string name="both">Cả hai</string>
     <string name="androids_permissions">Quyền của Android</string>
-    <string name="location_is_only_for_the">Quyền vị trí chỉ để lấy tên mạng Wi-Fi: thiếu quyền này, Android không cho ứng dụng nào biết.</string>
+    <string name="what_location_is_for_long">Quyền vị trí dùng để cung cấp vị trí của bạn cho ứng dụng trong HarmonyOS, và để hiện tên Wi-Fi cùng các mạng Wi-Fi ở gần trong HarmonyOS. Thiếu quyền này, Android không cho ứng dụng biết cả hai.</string>
     <string name="limited_harmonyos_can_stop_with">Bị giới hạn: HarmonyOS có thể dừng khi tắt màn hình</string>
     <string name="limited_harmonyos_can_end_halfway">Bị giới hạn: HarmonyOS có thể bị tắt giữa chừng</string>
-    <string name="name_of_the_wi_fi">Tên Wi-Fi</string>
     <string name="shizuku_not_installed">Chưa cài đặt</string>
     <string name="shizuku_not_running">Chưa chạy</string>
     <string name="all_in_androids_settings">Tất cả trong Cài đặt Android</string>

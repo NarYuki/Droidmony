@@ -53,7 +53,7 @@
     <string name="camera_and_microphone">الكاميرا والميكروفون</string>
     <string name="for_the_apps_inside_harmonyos">لتطبيقات HarmonyOS</string>
     <string name="location">الموقع</string>
-    <string name="only_for_the_name_of">فقط لمعرفة اسم Wi-Fi الذي لا يكشفه Android لأي تطبيق بدونه</string>
+    <string name="what_location_is_for">لاستخدام موقعك داخل HarmonyOS، ولعرض اسم شبكة Wi-Fi والشبكات القريبة</string>
     <string name="all_is_ready">كل شيء جاهز</string>
     <string name="a_limit_is_still_on">لا يزال هناك قيد مفعّل</string>
     <string name="next_comes_a_container_one">التالي هو حاوية: نسخة HarmonyOS مستقلة.</string>
@@ -658,10 +658,9 @@
     <string name="button">زر</string>
     <string name="both">كلاهما</string>
     <string name="androids_permissions">أذونات Android</string>
-    <string name="location_is_only_for_the">الموقع مخصص فقط لمعرفة اسم شبكة Wi-Fi؛ إذ لا يكشفه Android لأي تطبيق بدونه.</string>
+    <string name="what_location_is_for_long">يُستخدم إذن الموقع لتزويد تطبيقات HarmonyOS بموقعك، ولعرض اسم شبكة Wi-Fi والشبكات القريبة في HarmonyOS. من دون هذا الإذن لا يتيح Android أيًّا منهما لأي تطبيق.</string>
     <string name="limited_harmonyos_can_stop_with">مقيّد: قد يتوقف HarmonyOS عند إطفاء الشاشة</string>
     <string name="limited_harmonyos_can_end_halfway">مقيّد: قد ينتهي HarmonyOS في منتصف الطريق</string>
-    <string name="name_of_the_wi_fi">اسم Wi-Fi</string>
     <string name="shizuku_not_installed">غير مثبّت</string>
     <string name="shizuku_not_running">غير قيد التشغيل</string>
     <string name="all_in_androids_settings">الكل في إعدادات Android</string>

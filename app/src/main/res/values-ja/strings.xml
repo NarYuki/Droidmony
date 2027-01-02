@@ -47,7 +47,7 @@
     <string name="camera_and_microphone">カメラとマイク</string>
     <string name="for_the_apps_inside_harmonyos">HarmonyOSのアプリで撮影や録音に使います</string>
     <string name="location">位置情報</string>
-    <string name="only_for_the_name_of">Wi-Fiの名前を知るためだけに使います</string>
+    <string name="what_location_is_for">HarmonyOSで現在地を使い、Wi-Fiの名前や周辺のWi-Fiを表示するために使います</string>
     <string name="all_is_ready">準備ができました</string>
     <string name="a_limit_is_still_on">制限が残っています</string>
     <string name="next_comes_a_container_one">HarmonyOSを入れるコンテナを作りましょう。</string>
@@ -614,10 +614,9 @@
     <string name="button">ボタン</string>
     <string name="both">両方</string>
     <string name="androids_permissions">Androidの権限</string>
-    <string name="location_is_only_for_the">位置情報は、Wi-Fiの名前を知るためだけに使います。Androidの決まりで、これがないと名前を取得できません。</string>
+    <string name="what_location_is_for_long">位置情報は、HarmonyOSのアプリに現在地を渡すためと、Wi-Fiの名前や周辺のWi-FiをHarmonyOSに表示するために使います。Androidの決まりで、この権限がないとどちらも取得できません。</string>
     <string name="limited_harmonyos_can_stop_with">制限あり。画面を消すとHarmonyOSが止まることがあります</string>
     <string name="limited_harmonyos_can_end_halfway">制限あり。HarmonyOSが途中で終了することがあります</string>
-    <string name="name_of_the_wi_fi">Wi-Fiの名前</string>
     <string name="shizuku_not_installed">未インストール</string>
     <string name="shizuku_not_running">未起動</string>
     <string name="all_in_androids_settings">Androidの設定で見る</string>

@@ -47,7 +47,7 @@
     <string name="camera_and_microphone">相机和麦克风</string>
     <string name="for_the_apps_inside_harmonyos">供HarmonyOS中的应用拍摄和录音</string>
     <string name="location">位置信息</string>
-    <string name="only_for_the_name_of">仅用于获取Wi-Fi名称</string>
+    <string name="what_location_is_for">用于在HarmonyOS中使用当前位置，并显示Wi-Fi名称和附近的Wi-Fi</string>
     <string name="all_is_ready">准备就绪</string>
     <string name="a_limit_is_still_on">仍有限制未解除</string>
     <string name="next_comes_a_container_one">接下来创建一个用于安装HarmonyOS的容器吧。</string>
@@ -622,10 +622,9 @@
     <string name="background_audio">允许后台播放</string>
     <string name="background_audio_note">应用退到后台时继续播放HarmonyOS声音</string>
     <string name="androids_permissions">Android权限</string>
-    <string name="location_is_only_for_the">位置权限仅用于获取Wi-Fi名称。按照Android的规定，没有此权限就无法获取。</string>
+    <string name="what_location_is_for_long">位置权限用于向HarmonyOS的应用提供当前位置，并在HarmonyOS中显示Wi-Fi名称和附近的Wi-Fi。按照Android的规定，没有此权限，两者都无法获取。</string>
     <string name="limited_harmonyos_can_stop_with">有限制。关闭屏幕后，HarmonyOS可能会停止</string>
     <string name="limited_harmonyos_can_end_halfway">有限制。HarmonyOS可能会中途退出</string>
-    <string name="name_of_the_wi_fi">Wi-Fi名称</string>
     <string name="shizuku_not_installed">未安装</string>
     <string name="shizuku_not_running">未运行</string>
     <string name="all_in_androids_settings">在Android设置中查看</string>

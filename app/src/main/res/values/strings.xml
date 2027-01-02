@@ -54,7 +54,7 @@
     <string name="camera_and_microphone">Camera and microphone</string>
     <string name="for_the_apps_inside_harmonyos">For the apps inside HarmonyOS</string>
     <string name="location">Location</string>
-    <string name="only_for_the_name_of">Only for the name of the Wi-Fi, which Android tells no app without</string>
+    <string name="what_location_is_for">For your position in HarmonyOS, and to show the Wi-Fi\'s name and the networks nearby</string>
     <string name="all_is_ready">All is ready</string>
     <string name="a_limit_is_still_on">A limit is still on</string>
     <string name="next_comes_a_container_one">Next comes a container: one HarmonyOS of its own.</string>
@@ -676,10 +676,9 @@
     <string name="background_audio">Background playback</string>
     <string name="background_audio_note">Keep playing HarmonyOS sound while Droidmony is in the background</string>
     <string name="androids_permissions">Android\'s permissions</string>
-    <string name="location_is_only_for_the">Location is only for the name of the Wi-Fi network: Android tells it to no app without.</string>
+    <string name="what_location_is_for_long">Location gives HarmonyOS\' apps your position, and shows HarmonyOS the name of the Wi-Fi and the networks nearby. Without this permission Android tells an app neither.</string>
     <string name="limited_harmonyos_can_stop_with">Limited: HarmonyOS can stop with the screen off</string>
     <string name="limited_harmonyos_can_end_halfway">Limited: HarmonyOS can end halfway</string>
-    <string name="name_of_the_wi_fi">Name of the Wi-Fi</string>
     <string name="shizuku" translatable="false">Shizuku</string>
     <string name="shizuku_not_installed">Not installed</string>
     <string name="shizuku_not_running">Not running</string>
