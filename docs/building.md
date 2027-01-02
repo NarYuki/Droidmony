@@ -45,4 +45,4 @@ The same sources give the same file with the same DevEco Studio, so everybody ca
 | `protocol/` | what `native/` and `drivers/` say to each other |
 | `chip/` | the security chip as software |
 | `harmony/` | Droidmony Tools, the app for HarmonyOS |
-| `overlay/` | files laid over a firmware's |
+| `overlay/` | files laid over a firmware's files |
