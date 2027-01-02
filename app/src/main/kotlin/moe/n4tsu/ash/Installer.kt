@@ -191,6 +191,7 @@ object Installer {
         val bundle get() = modules.map { it.bundle }.distinct().joinToString()
         val signed get() = modules.isNotEmpty() && modules.all { it.signed }
         val anyUnsigned get() = modules.any { !it.signed }
+        val icon get() = (modules.firstOrNull { it.icon.isNotEmpty() && it.name.endsWith(".hap", true) } ?: modules.firstOrNull { it.icon.isNotEmpty() })?.icon ?: emptyList()
         val permissions get() = modules.flatMap { it.permissions }.distinct()
     }
     private class PkgSource(val name: String, val open: () -> java.io.InputStream)

@@ -31,8 +31,10 @@ export class Known { static apps: Map<string, App> = new Map(); static keep(l: A
 export class Clip { files: string[] = []; cut: boolean = false; constructor(files: string[], cut: boolean) { this.files = files; this.cut = cut; } }
 /** The entries for a list that makes only the lines that are seen. A new one for each change. */
 export class Rows<T> implements IDataSource {
-  private all: T[]; constructor(all: T[]) { this.all = all; }
-  totalCount(): number { return this.all.length; } getData(i: number): T { return this.all[i]; } registerDataChangeListener(_: DataChangeListener): void { } unregisterDataChangeListener(_: DataChangeListener): void { }
+  private all: T[]; private told: Set<DataChangeListener> = new Set(); constructor(all: T[]) { this.all = all; }
+  /** Other rows in place of these: the list that shows them is told. */
+  put(all: T[]): void { this.all = all; this.told.forEach((l: DataChangeListener) => l.onDataReloaded()); }
+  totalCount(): number { return this.all.length; } getData(i: number): T { return this.all[i]; } registerDataChangeListener(l: DataChangeListener): void { this.told.add(l); } unregisterDataChangeListener(l: DataChangeListener): void { this.told.delete(l); }
 }
 /** Folders worth a direct way. */
 export interface Place { symbol: Resource; color: Resource; name: Resource; path: string }
@@ -42,5 +44,14 @@ export const PLACES: Place[] = [
   { symbol: $r('sys.symbol.gearshape'), color: $r('app.color.k_text'), name: $r('app.string.p_system'), path: 'system' }, { symbol: $r('sys.symbol.gearshape'), color: $r('app.color.k_text'), name: $r('app.string.p_config'), path: 'system/etc' }, { symbol: $r('sys.symbol.gearshape'), color: $r('app.color.k_text'), name: $r('app.string.p_vendor'), path: 'vendor' },
   { symbol: $r('sys.symbol.textformat'), color: $r('app.color.k_image'), name: $r('app.string.p_fonts'), path: 'system/fonts' }, { symbol: $r('sys.symbol.doc_text'), color: $r('app.color.k_code'), name: $r('app.string.p_crashes'), path: 'data/log/faultlog/faultlogger' }, { symbol: $r('sys.symbol.clock'), color: $r('app.color.k_media'), name: $r('app.string.p_tmp'), path: 'data/local/tmp' }
 ];
-/** Opens a folder on the page for files; back leads to the page `from`. */
-export function visit(p: string, from: number): void { AppStorage.setOrCreate('sender', from); AppStorage.setOrCreate('goto', '/' + p); AppStorage.setOrCreate('page', 2); }
+/** What a page is opened with: a folder, or the files of the system that were changed. */
+export class At { path: string; changes: boolean; constructor(path: string, changes: boolean = false) { this.path = path; this.changes = changes; } }
+export class Shown { file: Entry; how: string; constructor(file: Entry, how: string) { this.file = file; this.how = how; } }
+/** The pages over the tabs, in HarmonyOS' own navigation. */
+export class Pages {
+  static stack: NavPathStack = new NavPathStack();
+  static folder(p: string, changes: boolean = false): void { Pages.stack.pushPathByName('folder', new At(p, changes)); }
+  /** From the bar at the side: a new way, not one page more on the old one. */
+  static jump(p: string, changes: boolean = false): void { const more = Pages.stack.size() > 0; if (more) { Pages.stack.clear(false); } Pages.stack.pushPathByName('folder', new At(p, changes), !more); }
+  static tab(n: number): void { Pages.stack.clear(); AppStorage.setOrCreate('page', n); }
+}

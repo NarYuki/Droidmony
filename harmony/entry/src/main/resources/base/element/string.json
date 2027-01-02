@@ -17,14 +17,6 @@
    "value": "Files"
   },
   {
-   "name": "running_in",
-   "value": "Running in Droidmony %s"
-  },
-  {
-   "name": "system",
-   "value": "HarmonyOS"
-  },
-  {
    "name": "android",
    "value": "Android"
   },
@@ -45,20 +37,8 @@
    "value": "Changed files"
   },
   {
-   "name": "changes_none",
-   "value": "No system file has been changed"
-  },
-  {
-   "name": "changes_some",
-   "value": "%d changed; the originals are kept"
-  },
-  {
    "name": "restart",
    "value": "Restart HarmonyOS"
-  },
-  {
-   "name": "restart_note",
-   "value": "Most changes to system files take effect after a restart"
   },
   {
    "name": "restart_ask",
@@ -223,10 +203,6 @@
   {
    "name": "too_long",
    "value": "Only text files up to 1 MB can be edited here"
-  },
-  {
-   "name": "in_front",
-   "value": "Up one level"
   },
   {
    "name": "step_0",
@@ -541,12 +517,24 @@
    "value": "Sort by"
   },
   {
-   "name": "new",
-   "value": "New"
-  },
-  {
    "name": "choose_app",
    "value": "Choose an app"
+  },
+  {
+   "name": "none",
+   "value": "Deselect all"
+  },
+  {
+   "name": "as_grid",
+   "value": "Show as a grid"
+  },
+  {
+   "name": "as_list",
+   "value": "Show as a list"
+  },
+  {
+   "name": "droidmony",
+   "value": "Droidmony"
   }
  ]
 }

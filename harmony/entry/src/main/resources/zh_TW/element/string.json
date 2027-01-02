@@ -17,14 +17,6 @@
    "value": "檔案"
   },
   {
-   "name": "running_in",
-   "value": "執行於 Droidmony %s"
-  },
-  {
-   "name": "system",
-   "value": "HarmonyOS"
-  },
-  {
    "name": "android",
    "value": "Android"
   },
@@ -45,20 +37,8 @@
    "value": "已變更的檔案"
   },
   {
-   "name": "changes_none",
-   "value": "沒有變更過系統檔案"
-  },
-  {
-   "name": "changes_some",
-   "value": "已變更 %d 個，原始檔案均已保留"
-  },
-  {
    "name": "restart",
    "value": "重新啟動 HarmonyOS"
-  },
-  {
-   "name": "restart_note",
-   "value": "系統檔案的變更大多在重新啟動後生效"
   },
   {
    "name": "restart_ask",
@@ -223,10 +203,6 @@
   {
    "name": "too_long",
    "value": "此處只能編輯 1 MB 以內的文字檔"
-  },
-  {
-   "name": "in_front",
-   "value": "上一層"
   },
   {
    "name": "step_0",
@@ -541,12 +517,24 @@
    "value": "排序方式"
   },
   {
-   "name": "new",
-   "value": "新增"
-  },
-  {
    "name": "choose_app",
    "value": "請選擇應用程式"
+  },
+  {
+   "name": "none",
+   "value": "取消全選"
+  },
+  {
+   "name": "as_grid",
+   "value": "格狀顯示"
+  },
+  {
+   "name": "as_list",
+   "value": "列表顯示"
+  },
+  {
+   "name": "droidmony",
+   "value": "Droidmony"
   }
  ]
 }

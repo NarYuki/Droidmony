@@ -67,6 +67,18 @@
   {
    "name": "on_badge",
    "value": "#101114"
+  },
+  {
+   "name": "folder",
+   "value": "#FFCF45"
+  },
+  {
+   "name": "glass",
+   "value": "#8C2A2C30"
+  },
+  {
+   "name": "rim",
+   "value": "#33FFFFFF"
   }
  ]
 }
