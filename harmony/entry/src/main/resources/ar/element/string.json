@@ -93,6 +93,10 @@
    "value": "موقّعة"
   },
   {
+   "name": "asked_by",
+   "value": "بطلب من %s"
+  },
+  {
    "name": "unsigned",
    "value": "دون توقيع، وسيوقّعها Droidmony"
   },

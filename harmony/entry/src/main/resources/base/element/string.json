@@ -93,6 +93,10 @@
    "value": "Signed"
   },
   {
+   "name": "asked_by",
+   "value": "Requested by %s"
+  },
+  {
    "name": "unsigned",
    "value": "No signature; Droidmony signs it"
   },

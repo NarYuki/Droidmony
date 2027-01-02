@@ -93,6 +93,10 @@
    "value": "已簽章"
   },
   {
+   "name": "asked_by",
+   "value": "由 %s 要求"
+  },
+  {
    "name": "unsigned",
    "value": "沒有簽章，由 Droidmony 簽章"
   },
