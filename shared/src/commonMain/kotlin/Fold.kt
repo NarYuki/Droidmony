@@ -11,10 +11,26 @@ import kotlin.math.sqrt
  * HarmonyOS has one density for both, so on a phone that does not fold it is drawn larger than it is shown.
  * Android phones that fold have both, and only the one that is not seen at the start has to be worked out.
  */
-class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int, val innerH: Int, /** quarter turns by which the inner panel is built in */ val mount: Int, val dpi: Int, private val fullW: Int, private val fullH: Int) {
+class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int, val innerH: Int, /** quarter turns by which the inner panel is built in */ val mount: Int, val dpi: Int, private val fullW: Int, private val fullH: Int, val percent: Int = 100) {
     /** The inner panel as it is built in, on its side. */
     val panelW get() = if (mount % 2 == 0) innerW else innerH
     val panelH get() = if (mount % 2 == 0) innerH else innerW
+
+    /** Both panels share a density. Scale them together so the dock keeps its logical width. */
+    fun render(scale: Int): Fold {
+        if (percent != 100 || scale !in listOf(80, 70)) return this
+        fun pixels(n: Int) = even(n * (scale / 100.0)).coerceAtLeast(2)
+        return Fold(pixels(outerW), pixels(outerH), pixels(innerW), pixels(innerH), mount,
+            (dpi * scale / 100.0).roundToInt(), fullW, fullH, scale)
+    }
+
+    fun hole(cutout: Cutout?): String {
+        if (cutout == null) return ""
+        if (percent == 100) return cutout.path()
+        fun edge(n: Int) = (n * (percent / 100.0)).roundToInt()
+        val x = edge(cutout.left); val y = edge(cutout.top)
+        return Cutout(x, y, (edge(cutout.right) - x).coerceAtLeast(1), (edge(cutout.bottom) - y).coerceAtLeast(1)).path()
+    }
 
     /** display_manager_config.xml: the sizes, the density, and the hole of the camera in the screen that has one, as an SVG path. */
     fun display(s: String, inner: String, outer: String): String = s.replaceFirst(Regex("<dpi>\\d+</dpi>"), "<dpi>$dpi</dpi>")
@@ -31,6 +47,9 @@ class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int
         return listOf(n[0] * innerW / fullW, n[1] * innerH / fullH, n[2] * innerW / fullW, n[3] * innerH / fullH).joinToString(",") }
 
     companion object {
+        fun scale(value: String) = when (value) { "80" -> 80; "70" -> 70; else -> 100 }
+        fun nextScale(current: Int) = when (current) { 100 -> 80; 80 -> 70; else -> 100 }
+
         const val TYPE = "const.window.foldscreen.type"; const val PANEL = "const.window.phyrotation.offset"; const val CREASE = "const.display.foldscreen.crease_region"
         private fun size(mode: String) = Regex("(<physicalDisplayResolution displayMode=\"FOLD_DISPLAY_MODE_$mode\">\\s*)(\\d+):(\\d+)\\s*<")
         private fun even(d: Double) = (d / 2).roundToInt() * 2
