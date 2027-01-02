@@ -24,6 +24,7 @@
     <string name="free_space">空き容量</string>
     <string name="needs">%1$s（必要: %2$s以上）</string>
     <string name="only_adreno_and_mali_are_supported">HarmonyOSの画面を表示できるのは、Adreno（Snapdragon）、Mali-G76（Kirin 990）、およびMali-G310・G610・G710以降のMali・ImmortalisのGPUだけです。</string>
+    <string name="cpu_phone_firmware_unsupported">このプロセッサにはARMv8.1/8.3命令（atomicsとlrcpc）がありません。スマホ用ファームウェア（Pura・Mate）は起動しませんが、MatePad Airなどのタブレット・PC用ファームウェアは動く可能性があります。</string>
     <string name="linux_4_19_or_newer">カーネル4.19以上が必要です。</string>
     <string name="not_enough_memory">メモリが足りません</string>
     <string name="memory_too_low">6 GB以上のメモリが必要です。それ未満の端末では、HarmonyOSの起動中にAndroidがDroidmonyを終了してしまいます。</string>
@@ -737,4 +738,6 @@
     <string name="droidmony_in_harmonyos_there">インストール済み。タップで開きます</string>
     <string name="this_name_is_reserved">%1$sはDroidmony自身のアプリの名前です</string>
     <string name="there_is_already_one">同じ名前のものがすでにあります</string>
+    <string name="external_display">外部ディスプレイ</string>
+    <string name="external_display_shows_second">接続している間、HarmonyOSの2枚目の画面を表示します</string>
 </resources>

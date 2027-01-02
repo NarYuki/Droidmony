@@ -30,6 +30,7 @@
     <!-- %1$s: free space, like 20 GB; %2$s: space that is needed -->
     <string name="needs">%1$s · needs %2$s</string>
     <string name="only_adreno_and_mali_are_supported">HarmonyOS can only draw its screen on Adreno (Snapdragon), Mali-G76 (Kirin 990), and newer Mali or Immortalis GPUs from Mali-G310, G610 and G710 on.</string>
+    <string name="cpu_phone_firmware_unsupported">This processor lacks ARMv8.1/8.3 instructions (atomics and lrcpc). Phone firmwares (Pura, Mate) will not start, while tablet or PC firmwares such as MatePad Air may still run.</string>
     <string name="linux_4_19_or_newer">Linux 4.19 or newer is needed.</string>
     <string name="not_enough_memory">Not enough memory</string>
     <string name="memory_too_low">At least 6 GB of RAM is needed. On phones with less memory, Android closes Droidmony while HarmonyOS is starting.</string>
@@ -820,6 +821,9 @@
     <string name="sync_hotspot_config">Sync hotspot settings both ways</string>
     <string name="sync_hotspot_config_note">Changing the name, password or band here also changes the Android hotspot. A restart disconnects clients. Android takes priority on startup and if both sides change. HarmonyOS can show and keep the password even after sync is off.</string>
     <string name="sync_hotspot_note">Allow this container to control the Android hotspot and see connected devices’ names, IP addresses and MAC addresses when available. Android keeps its hotspot settings. Turning it off disconnects clients.</string>
+    <string name="external_display">External display</string>
+    <string name="external_display_shows_second">While one is connected, HarmonyOS shows its second screen there</string>
+    <string name="the_screen_did_not_turn">The screen did not turn on its side. Rotate the device to landscape or enable auto-rotate, then try again.</string>
     <string name="display_mode">Display mode</string>
     <string name="mode_fit">Fit</string>
     <string name="mode_native">Native (1:1)</string>

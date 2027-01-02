@@ -338,17 +338,19 @@ object Firmware {
         // HUAWEI's names for camera settings of its own. The Mate X7's are built for SVE, which few Android phones have: every program that lists the cameras ends there, the home screen first. Without the file they go on without these names
         val names = "vendor/lib64/passthrough/libcamera_vendor_tag_service_1.0.z.so"; if (sure) (File(aside, names).takeIf { it.isFile } ?: way(names)?.takeIf { it.isFile && it.path.startsWith(root.path + "/") })?.let { if (sve(it.readBytes())) { now += names; save(now + was); away(names, false) } }
         // Only the window managers' motion plugin. Other clients still get the firmware's motion agent. A tablet needs it too: it stays on its side, whatever the phone's sensors say.
-        val sdk = "system/lib64/platformsdk"; val rotation = "$sdk/libmsh_rotation.z.so"
-        if (kind != "pc" && rotation in now) {
-            val from = "/$sdk/libmotion_agent.z.so\u0000"; val to = "/$rotation\u0000".toByteArray()
-            check(from.length == to.size)
-            for (p in listOf("$sdk/libscreen_session_manager.z.so", "$sdk/libscene_session_manager.z.so", "system/lib64/libdms.z.so")) {
-                val f = way(p)?.takeIf { it.isFile } ?: continue
-                val o = File(aside, p); val b = (if (o.isFile) o else f).readBytes()
-                val at = String(b, Charsets.ISO_8859_1).indexOf(from); if (at < 0) continue
-                away(p, true); now += p; if (p !in was) save(now + was)
-                to.copyInto(b, at); put(f, f.canExecute()) { it.write(b) }
-            }
+        // And, where HarmonyOS can have a monitor, the scale of its desktop and the size of the pointer.
+        val two = kind == "pc" || kind == "tablet" && Mode.turns(way("sys_prod/etc/param/hw_defaults.para")?.takeIf { it.isFile }?.readText() ?: "")
+        val sdk = "system/lib64/platformsdk"; val rotation = "$sdk/libmsh_rotation.z.so"; val screens = "$sdk/libscreen_session_manager.z.so"; val turned = kind != "pc" && rotation in now; val pointer = "system/lib64/libcursor_drawing_adapter.z.so"
+        val from = "/$sdk/libmotion_agent.z.so\u0000"; val to = "/$rotation\u0000".toByteArray()
+        check(from.length == to.size)
+        for (p in listOf(screens, "$sdk/libscene_session_manager.z.so", "system/lib64/libdms.z.so", pointer)) {
+            val scaled = two && (p == screens || p == pointer); if (!turned && !scaled) continue
+            val f = way(p)?.takeIf { it.isFile } ?: continue
+            val o = File(aside, p); val b = (if (o.isFile) o else f).readBytes()
+            val at = if (turned) String(b, Charsets.ISO_8859_1).indexOf(from) else -1; if (at >= 0) to.copyInto(b, at)
+            val own = scaled && (if (p == pointer) pointerSize(b) else monitorScale(b)); if (at < 0 && !own) continue
+            away(p, true); now += p; if (p !in was) save(now + was)
+            put(f, f.canExecute()) { it.write(b) }
         }
         // the loader takes every driver the folder names: those for HUAWEI's GPUs are put aside, whatever number they have. One of a former run is in `aside` already
         val icd = "vendor/etc/vulkan/icd.d"; if (sure && now.any { it.startsWith("$icd/") }) for (n in listOf(File(root, icd), File(aside, icd)).flatMap { it.list()?.toList() ?: emptyList() }.toSortedSet()) { val p = "$icd/$n"; if (!n.endsWith(".json") || p in now || way(p)?.path?.startsWith(root.path + "/") != true) continue; now += p; save(now + was); away(p, false) }
@@ -410,6 +412,30 @@ object Firmware {
             val f = below(root, name) ?: continue; when (mode and 61440) { 16384 -> f.mkdirs(); 40960 -> { val t = String(body); link(f, if (t.startsWith("/")) "../".repeat(name.split('/').count { it.isNotEmpty() && it != "." } - 1) + t.trimStart('/') else t) }; 32768 -> { place(f); f.writeBytes(body); if (mode and 73 != 0) f.setExecutable(true, false) } } } }
 
     // ---- what the firmware's own files need to run as an app's processes ----
+    /**
+     * A monitor that is plugged in gets a scale of its own for the apps, but keeps the built-in screen's for the taskbar, the desktop and the list of apps (DensityInCurResolution): twice as large as the apps.
+     * HarmonyOS keeps the three scales in s10 (own), s9 (default) and s8 (for the desktop) and sets them one after the other, for the screen and for its description. Here the desktop gets s10 too.
+     */
+    fun monitorScale(d: ByteArray): Boolean {
+        val b = le(d); val at = ArrayList<Int>()
+        fun call(i: Int) = b.getInt(i) ushr 26 == 0x25
+        fun first(i: Int) = b.getInt(i) and 31 == 0
+        for (i in 4..d.size - 28 step 4) if (b.getInt(i + 4) == 0x1e204120 && b.getInt(i + 16) == 0x1e204100 && call(i) && call(i + 12) && call(i + 24) && first(i + 8) && first(i + 20) && // s0 = s9, s0 = s8, each before a call
+            (1..3).any { i >= 4 * it && b.getInt(i - 4 * it) == 0x1e200940 }) at += i + 16 // s0 = s10 * s0
+        if (at.size != 2) return false; for (i in at) b.putInt(i, 0x1e204140); return true
+    }
+    /**
+     * HarmonyOS draws its pointer for the scale of the screen it is on, but only when its shape changes: from a monitor it came back to the phone so small that it could not be seen.
+     * Where it goes to another screen, a line for the log becomes the mark for drawing it again (a byte, here 1 and more).
+     */
+    fun pointerSize(d: ByteArray): Boolean {
+        val b = le(d); val marks = ArrayList<Int>(); val moves = ArrayList<Int>()
+        for (i in 32..d.size - 16 step 4) { val w = b.getInt(i); val add = b.getInt(i + 8)
+            if (w and 0xffc003ff.toInt() == 0x394002c9 && b.getInt(i + 4) and 0xff00001f.toInt() == 0x35000009 && add and 0xffc003ff.toInt() == 0x910002c8.toInt() && b.getInt(i + 12) == 0x08dffd08) marks += w shr 10 and 4095 // the mark is asked for: w9 = x22[mark], if (w9 != 0)
+            if (w ushr 26 == 0x25 && b.getInt(i - 4) == 0xb90003e9.toInt() && b.getInt(i - 8) == 0xf90007e8.toInt() && b.getInt(i + 8) and 0xffc003ff.toInt() == 0xf9000274.toInt() && (1..8).any { b.getInt(i - 4 * it) == 0x52800081 }) moves += i } // log(.., w1 = 4, ..), then x19[screen] = x20
+        if (marks.size != 1 || moves.size != 1) return false; b.putInt(moves[0], 0x39000261 or (marks[0] shl 10)); return true // x19[mark] = w1
+    }
+
     /** Every system call of the C library whose answer has to be msh's becomes a jump to a stub; the runtime maps the stubs behind the library. Gives library and stubs. */
     fun library(d: ByteArray, entry: Long, ours: Set<Int>): Pair<ByteArray, ByteArray> {
         val b = le(d); if (b.getInt(0) != 0x464c457f) throw IOException("the C library is not one"); val off = b.getLong(32).toInt(); val n = b.getShort(56).toInt(); class Seg(val type: Int, val flags: Int, val o: Long, val va: Long, val fs: Long, val ms: Long); val ph = (0 until n).map { val p = off + 56 * it; Seg(b.getInt(p), b.getInt(p + 4), b.getLong(p + 8), b.getLong(p + 16), b.getLong(p + 32), b.getLong(p + 40)) }
