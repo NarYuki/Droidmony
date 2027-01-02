@@ -139,6 +139,35 @@ static bool from_cwd(u64*x,i64&r){ long nr=x[8]; int i; bool pivoted=ns&&ns->rl;
   // Services can inherit the chipset sandbox as their working directory without a pivoted root.
   if(!pivoted){ c[n]=0; if(!eq(c,"/mnt/sandbox/chipset")||dotdot(g)||sc(N_faccessat,-100,(u64)g,0)!=-ENOENT)return false; n=1; }
   int l=strlen(g); if(n+l+2>(i64)sizeof c||l>500)return false; if(c[n-1]!='/')c[n++]='/'; memcpy(c+n,g,l+1); u64 y[9]; for(int k=0;k<9;k++)y[k]=x[k]; y[i]=(u64)c; r=go(y); return true; }
+// Opening an app directory one component at a time (e.g. el2 -> base -> haps)
+// must enter a child bind mount rather than its empty placeholder. Leave all
+// other dirfd lookups to the kernel, including names with "." or "/" components.
+static const char* mounted_child(int fd,const char*name,u64 flags){
+  if(!ns||!ns->rl||fd<0||!name||!*name||*name=='/'||(flags&(3|0100|01000|020000000)))return name;
+  int len=0;
+  while(name[len]){ if(name[len]=='/'||len==255)return name; len++; }
+  if(eq(name,".")||eq(name,".."))return name;
+  char parent[560]; i64 n=0;
+  for(u32 i=ns->n;i;){
+    const Mnt&m=ns->m[--i]; const char*t=ns->x+m.t;
+    int slash=(int)m.tl-len-1;
+    if(slash<0||t[slash]!='/'||memcmp(t+slash+1,name,len))continue;
+    // Only read procfs for a possible mount name. Verify that translating
+    // the guest parent still leads to this directory, not a stale fd path.
+    if(!n){
+      char link[32]; memcpy(link,"/proc/self/fd/",14); *num(link+14,fd)=0;
+      n=sc(N_readlinkat,-100,(u64)link,(u64)parent,500);
+      if(n<=0||n>=500)return name;
+      n=back(parent,n); if(n<=0||parent[0]!='/')return name; parent[n]=0;
+    }
+    if(n!=(slash?slash:1)||memcmp(parent,t,n))continue;
+    Path p; u64 a[16],b[16]; // arm64 stat: dev and ino are the first two words
+    if(tr(parent,p)||sc(N_fstat,fd,(u64)a)||sc(79,-100,(u64)p.p,(u64)b,0)||
+       (a[2]&0170000)!=0040000||a[0]!=b[0]||a[1]!=b[1])return name;
+    return t; // tr() applies the current mount order and the global mappings
+  }
+  return name;
+}
 static bool profile_path(const char*g){ return pre(g,"/data/service/el1/public/profiles")&&(!g[33]||g[33]=='/'); }
 static bool fd_is_profile(u64 fd,const char*rel=0){ char l[48],g[512]; memcpy(l,"/proc/self/fd/",14); *num(l+14,fd)=0; i64 n=sc(N_readlinkat,-100,(u64)l,(u64)g,500); if(n<=0)return false; g[n]=0; n=back(g,n); g[n]=0; if(rel&&rel[0]){ if(g[n-1]!='/')g[n++]='/'; int rl=strlen(rel); if(n+rl>=512)return false; memcpy(g+n,rel,rl+1); } return profile_path(g); }
 static bool is_profile_target(i64 dirfd,const char*p,const char*orig){ if(pre(p,root))return profile_path(p+rootlen); return dirfd>=0&&orig&&orig[0]!='/'&&fd_is_profile((u64)dirfd,orig); }
@@ -209,6 +238,7 @@ static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r;
     struct Quota{ u64 limits_and_usage[8]; u32 valid,pad; };
     memset((void*)x[3],0,sizeof(Quota)); return 0; }
   case 56:{ const char*g=(const char*)x[1]; if(ns&&ns->rl&&ids.e>=10000&&g&&g[0]=='/'&&!g[1]&&!(x[2]&010000000))return -13; /* an app may pass through its root directory but not list it; the UI framework tells by this whether its files are unpacked */
+    g=mounted_child((int)x[0],g,x[2]);
     if(g&&(pre(g,"/dev/")||pre(g,"/sys/fs/selinux/")||pre(g,"/proc/"))){ i64 r=dev_open(g,(int)x[2]); if(r!=-ENOENT)return r; } Path p1; if(int e=tr(g,p1,(x[2]&3)!=0))return e; return sc(56,x[0],(u64)p1.p,x[2],x[3]); }
   case 437:{ P(1); return sc(437,x[0],(u64)p1.p,x[2],x[3]); }
   case 78:{ const char*g=(const char*)x[1]; if(eq(g,"/proc/self/exe")){ extern const char*prog; u64 l=strlen(prog); if(l>x[3])l=x[3]; memcpy((void*)x[2],prog,l); return l; } P(1); if(lent(x[0],p1.p))return -EINVAL; i64 r=sc(78,x[0],(u64)p1.p,x[2],x[3]); return r>0?back((char*)x[2],r):r; }
