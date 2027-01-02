@@ -52,7 +52,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   /** How the menu is opened is the same for all containers: looked up whenever this window comes to the front. The button is there as long as HarmonyOS has a picture. */
   volatile String way = "swipe"; Knob knob; void way() { way = Store.INSTANCE.app(this).get("menu"); knob(); }
   void knob() { h.post(() -> { if (knob != null) knob.setVisibility(!inPip && !way.equals("swipe") && frames() > 0 && (rec == null || !rec.official) ? View.VISIBLE : View.GONE); }); }
-  void menu() { startActivity(new android.content.Intent(this, Menu.class).putExtra("device", id)); overridePendingTransition(0, 0); }
+  void menu() { startActivity(new android.content.Intent(this, Menu.class).putExtra("device", id)
+      .putExtra("foldModel", fold == null ? null : foldModel).putExtra("foldOriginal", fold != null && fold.getOriginal())); overridePendingTransition(0, 0); }
   void plate() { boolean on = !inPip && conf.on("overlay"); overlay.setVisibility(on ? View.VISIBLE : View.GONE); if (monitor != null) monitor.setOverlay(on); }
   volatile boolean inPip; boolean fixed;
   /** Where HarmonyOS may go on in a small window, its picture keeps the size it has: Android then makes it smaller by itself, and nothing flashes. Else the size is the window's, as always. */
@@ -188,7 +189,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : pose % 2 == 1 ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT); lie(); again(view); }
   void again(SurfaceView v) { if (now == this && seen && whose == 1 && panel != null && panel.getRotation() != rotation() && v.getHolder().getSurface().isValid()) surfaceChanged(v.getHolder(), 0, width, height); }
   // ---- a phone that folds ---- HarmonyOS for one has two screens (shared Fold). Android phones that fold show the one that is open. On all others it is the outer one; shaking the phone unfolds HarmonyOS, which then stands as the phone is held, or lies in the middle of it on its side while HarmonyOS' rotation lock is shut.
-  static droidmony.Fold fold; static boolean inner, big, folding; /* big: Android's own phone is unfolded; folding: it can be */ final droidmony.Shake shake = new droidmony.Shake();
+  static String foldModel; static droidmony.Fold fold; static boolean inner, big, folding; /* big: Android's own phone is unfolded; folding: it can be */ final droidmony.Shake shake = new droidmony.Shake();
   static int which() { return fold != null && !inner ? 1 : 0; }
   static int mount() { return fold != null && inner ? fold.getMount() : side; }
   static int upW() { return mount() % 2 == 0 ? panelW : panelH; }
@@ -210,7 +211,9 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   void folding() {
     if (fold == null) { big = large(); android.content.SharedPreferences p = getSharedPreferences("fold", 0); seen(p); String o = big ? "outer" : "inner"; int hz = Math.round(getDisplay().getMode().getRefreshRate()), dpi = getResources().getDisplayMetrics().densityDpi;
       File x = new File(base, "display_manager_config.xml"); if (!x.exists()) x = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml");
-      fold = droidmony.Fold.Companion.of(Store.firmware(base, conf), Store.read(x), panelW, panelH, big, p.getInt(o + "W", 0), p.getInt(o + "H", 0)); if (fold == null) return;
+      String firmware = Store.firmware(base, conf);
+      foldModel = droidmony.Fold.Companion.model(firmware);
+      fold = droidmony.Fold.Companion.of(firmware, Store.read(x), panelW, panelH, big, p.getInt(o + "W", 0), p.getInt(o + "H", 0), conf.on(droidmony.Settings.FOLD_NATIVE)); if (fold == null) return;
       face(big); lie(); screen(1, fold.getOuterW(), fold.getOuterH(), hz, dpi); screen(0, fold.getPanelW(), fold.getPanelH(), hz, dpi); }
     else if (lying()) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
   }
@@ -495,12 +498,12 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); int ppi = Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi);
     boolean folds = droidmony.Identity.INSTANCE.folds(Store.firmware(base, conf));
     String s = new String(java.nio.file.Files.readAllBytes(o.toPath())); int dpi = pc ? Panel.Companion.pcDpi(Math.min(width, height), ppi, conf.get("pc.size")) : Panel.Companion.phoneDpi(w, folds ? "normal" : conf.get(droidmony.Settings.UNITS));
-    s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + dpi + "</dpi>"); if (pad) s = s.replaceFirst("<pcModeDpi>\\d+</pcModeDpi>", "<pcModeDpi>" + dpi + "</pcModeDpi>"); // a tablet with a desktop mode has a density of its own for it
+    if (fold == null || !fold.getOriginal()) s = s.replaceFirst("<dpi>\\d+</dpi>", "<dpi>" + dpi + "</dpi>"); if (pad) s = s.replaceFirst("<pcModeDpi>\\d+</pcModeDpi>", "<pcModeDpi>" + dpi + "</pcModeDpi>"); // a tablet with a desktop mode has a density of its own for it
     if (pad && two) s = s.replaceFirst("(<externalScreenDefaultMode>)mirror<", "$1extend<").replaceFirst("(<isSupportOffScreenRendering enable=\")true\"", "$1false\""); // a monitor is drawn at its own size, also after a change of mode
-    if (fold != null) { String hole = cutout == null ? "" : cutout.path(); s = fold.display(s, big ? hole : "", big ? "" : hole); }
+    if (fold != null) { if (!fold.getOriginal()) { String hole = cutout == null ? "" : cutout.path(); s = fold.display(s, big ? hole : "", big ? "" : hole); } }
     else { if (folds) s = s.replaceFirst("<defaultDeviceRotationOffset>\\d+<", "<defaultDeviceRotationOffset>0<"); // it is that of the inner screen, which is not used here
     s = Panel.Companion.applyCutout(s, cutout); } java.nio.file.Files.write(f.toPath(), s.getBytes());
-    f = new File(root, "sys_prod/etc/SceneBoard/launcher_layout_rules.json"); o = new File(base, "launcher_layout_rules.json"); if (fold != null && f.exists()) { if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath()); put(f, fold.launcher(Store.read(o))); }
+    f = new File(root, "sys_prod/etc/SceneBoard/launcher_layout_rules.json"); o = new File(base, "launcher_layout_rules.json"); if (fold != null && f.exists()) { if (!o.exists()) java.nio.file.Files.copy(f.toPath(), o.toPath()); put(f, fold.getOriginal() ? Store.read(o) : fold.launcher(Store.read(o))); }
     // the mouse: HarmonyOS makes its steps longer on a finer and on a larger screen; with this number one step is one dot
     standard = droidmony.Mouse.INSTANCE.standard(touchW(), touchH(), pc ? ppi : dm.densityDpi); f = new File(root, "system/etc/multimodalinput/pointer_motion_acceleration_config.json"); if (f.exists()) put(f, Store.read(f).replaceAll("\"standard_ppi\": [0-9.]+", String.format(Locale.ROOT, "\"standard_ppi\": %.4f", standard)));
     hibernate(); if (two) ownSize();

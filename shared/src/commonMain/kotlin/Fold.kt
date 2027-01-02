@@ -11,7 +11,7 @@ import kotlin.math.sqrt
  * HarmonyOS has one density for both, so on a phone that does not fold it is drawn larger than it is shown.
  * Android phones that fold have both, and only the one that is not seen at the start has to be worked out.
  */
-class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int, val innerH: Int, /** quarter turns by which the inner panel is built in */ val mount: Int, val dpi: Int, private val fullW: Int, private val fullH: Int) {
+class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int, val innerH: Int, /** quarter turns by which the inner panel is built in */ val mount: Int, val dpi: Int, private val fullW: Int, private val fullH: Int, val original: Boolean = false) {
     /** The inner panel as it is built in, on its side. */
     val panelW get() = if (mount % 2 == 0) innerW else innerH
     val panelH get() = if (mount % 2 == 0) innerH else innerW
@@ -39,6 +39,8 @@ class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int
         /** Whether the firmware is for a phone with an outer and an inner screen of which one is on (type 1). */
         fun two(firmware: String) = value(firmware, TYPE).startsWith("1,")
 
+        fun model(firmware: String) = Identity.original(firmware, "device.name").ifBlank { Identity.original(firmware, "device.model") }
+
         /** Android's phone is unfolded: a screen that is wide for its height, and no small one like that on the lid of a phone that folds the other way. `dpi` is Android's for the panel. */
         fun large(w: Int, h: Int, dpi: Int) = min(w, h) >= max(w, h) * .7 && min(w, h) * 160 / max(1, dpi) >= 520
 
@@ -46,12 +48,13 @@ class Fold private constructor(val outerW: Int, val outerH: Int, val innerW: Int
          * Null if the firmware is not for a phone with an outer and an inner screen of which one is on (type 1).
          * `w` and `h`: the Android screen that is there, upright; `other`: the size of the other one, if the phone has shown it before, else 0.
          */
-        fun of(firmware: String, display: String, w: Int, h: Int, large: Boolean, otherW: Int = 0, otherH: Int = 0): Fold? {
+        fun of(firmware: String, display: String, w: Int, h: Int, large: Boolean, otherW: Int = 0, otherH: Int = 0, original: Boolean = false): Fold? {
             if (!two(firmware) || w <= 0 || h <= 0) return null
             val turns = value(firmware, PANEL).split(';').map { it.trim().toIntOrNull() ?: return null }; if (turns.size != 2) return null; val mount = (4 - turns[1] / 90 % 4) % 4
-            fun of(mode: String) = size(mode).find(display)?.let { it.groupValues[2].toInt() to it.groupValues[3].toInt() }
-            val main = of("MAIN") ?: return null; val full = (of("FULL") ?: return null).let { if (mount % 2 == 0) it else it.second to it.first }; val theirs = Regex("<dpi>(\\d+)</dpi>").find(display)?.groupValues?.get(1)?.toInt() ?: return null
+            fun of(mode: String): Pair<Int, Int>? = size(mode).find(display)?.let { (it.groupValues[2].toIntOrNull() ?: return@let null) to (it.groupValues[3].toIntOrNull() ?: return@let null) }
+            val main = of("MAIN") ?: return null; val full = (of("FULL") ?: return null).let { if (mount % 2 == 0) it else it.second to it.first }; val theirs = Regex("<dpi>(\\d+)</dpi>").find(display)?.groupValues?.get(1)?.toIntOrNull() ?: return null
             if (main.first <= 0 || main.second <= 0 || full.first <= 0 || full.second <= 0 || theirs <= 0) return null
+            if (original) return Fold(main.first, main.second, full.first, full.second, mount, theirs, full.first, full.second, true)
             val units = full.first * 160.0 / theirs // how wide the inner screen is for HarmonyOS
             val outer = if (!large) w to h else if (otherW > 0) otherW to otherH else (w * 360 / units).let { even(it) to even(it * main.second / main.first) }
             val dpi = (outer.first * 160.0 / 360).roundToInt().coerceIn(80, 640)
