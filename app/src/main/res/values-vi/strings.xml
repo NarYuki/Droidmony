@@ -782,4 +782,6 @@
     <string name="preload_which_note">Ứng dụng của các hãng khác có sẵn trên thiết bị HUAWEI. Bạn có thể tiếp tục mà không chọn ứng dụng nào.</string>
     <string name="preload_first">Sau khi HarmonyOS khởi động xong lần đầu, Droidmony tải các ứng dụng đã chọn từ máy chủ của HUAWEI rồi cài đặt. Khi dùng dữ liệu di động, Droidmony chờ đến khi có Wi-Fi.</string>
     <string name="preload_waiting">Còn %1$s ứng dụng đã chọn chưa được cài. Chúng sẽ được cài khi HarmonyOS đang chạy và điện thoại có Wi-Fi.</string>
+    <string name="external_display">Màn hình ngoài</string>
+    <string name="external_display_shows_second">Khi được kết nối, HarmonyOS hiển thị màn hình thứ hai của nó ở đó</string>
 </resources>

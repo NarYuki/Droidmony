@@ -796,4 +796,6 @@
     <string name="droidmony_in_harmonyos_there">مثبّت، انقر للفتح</string>
     <string name="this_name_is_reserved">%1$s هو اسم تطبيق Droidmony نفسه</string>
     <string name="there_is_already_one">يوجد عنصر بهذا الاسم</string>
+    <string name="external_display">شاشة خارجية</string>
+    <string name="external_display_shows_second">أثناء توصيلها يعرض HarmonyOS شاشته الثانية عليها</string>
 </resources>

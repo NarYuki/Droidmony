@@ -737,4 +737,6 @@
     <string name="droidmony_in_harmonyos_there">インストール済み。タップで開きます</string>
     <string name="this_name_is_reserved">%1$sはDroidmony自身のアプリの名前です</string>
     <string name="there_is_already_one">同じ名前のものがすでにあります</string>
+    <string name="external_display">外部ディスプレイ</string>
+    <string name="external_display_shows_second">接続している間、HarmonyOSの2枚目の画面を表示します</string>
 </resources>
