@@ -3,11 +3,13 @@
 # tools/licenses.sh compares the libraries with those Gradle really puts in.
 
 = @licenses_inside_the_app
-Mesa|27.0.0-devel|MIT, BSD, BSL-1.0, CC0|Brian Paul, Intel, Red Hat, Valve, Google, Igalia, Collabora …|https://gitlab.freedesktop.org/mesa/mesa|mesa.txt|@license_mesa
-panvk-kbase-android, panvk-kirin990||MIT, GPL-2.0 WITH Linux-syscall-note|Abhay Byte, soulexit, XclipseTools, panvk-kbase-android contributors, ARM Limited|https://github.com/zenithblue-oss/panvk-kbase-android|mesa.txt|@license_panvk_kbase
+Mesa|27.0.0-devel, 26.3.0-devel|MIT, BSD, BSL-1.0, CC0|Brian Paul, Intel, Red Hat, Valve, Google, Igalia, Collabora …|https://gitlab.freedesktop.org/mesa/mesa|mesa.txt|@license_mesa
+panvk-kbase-android||MIT, GPL-2.0 WITH Linux-syscall-note|Abhay Byte, XclipseTools, panvk-kbase-android contributors, ARM Limited|https://github.com/zenithblue-oss/panvk-kbase-android|mesa.txt|@license_panvk_kbase
+panvk-kirin990||MIT, GPL-2.0 WITH Linux-syscall-note|soulexit, Abhay Byte, XclipseTools, panvk-kbase-android contributors, ARM Limited|https://github.com/soulexit/panvk-kirin990|mesa.txt|@license_panvk_kirin
 OpenHarmony HUKS||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/security_huks|apache-2.0.txt|@license_openharmony_huks
 OpenHarmony Drivers Peripheral||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_peripheral|apache-2.0.txt|@license_openharmony_drivers_peripheral
 OpenHarmony Drivers Interface||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_interface|apache-2.0.txt|@license_openharmony_drivers_interface
+OpenHarmony Telephony RIL Adapter||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/telephony_ril_adapter|apache-2.0.txt|@license_openharmony_ril
 OpenHarmony HDF Core||BSD-3-Clause, Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/drivers_hdf_core|bsd-3-hdf.txt|@license_openharmony_hdf_core
 OpenHarmony C Utils, HiLog, User Auth Framework||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony|apache-2.0.txt|@license_openharmony_c_utils_hilog
 OpenHarmony Multimodal Input||Apache-2.0|Huawei Device Co., Ltd.|https://github.com/openharmony/multimodalinput_input|apache-2.0.txt|@license_openharmony_multimodalinput
@@ -17,6 +19,7 @@ libstdc++||GPL-3.0 WITH GCC-exception-3.1|Free Software Foundation, Inc.|https:/
 musl||MIT|Rich Felker, et al.|https://musl.libc.org|musl.txt|@license_musl
 Linux||GPL-2.0 WITH Linux-syscall-note|Linus Torvalds and others|https://www.kernel.org|gpl-2.0-syscall-note.txt|@license_linux
 Vulkan Headers||Apache-2.0|The Khronos Group Inc.|https://github.com/KhronosGroup/Vulkan-Headers|apache-2.0.txt|@license_vulkan_headers
+Droidmony-NEXT||AGPL-3.0|willingkun|https://github.com/willingkun/Droidmony-NEXT|agpl-3.0.txt|@license_droidmony_next
 Material Symbols||Apache-2.0|Google LLC|https://github.com/google/material-design-icons|apache-2.0.txt|@license_material_symbols
 Android robot||CC-BY-3.0|Google LLC|https://developer.android.com/distribute/marketing-tools/brand-guidelines|cc-by-3.0.txt|@license_android_robot
 

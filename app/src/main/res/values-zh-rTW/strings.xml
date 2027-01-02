@@ -647,9 +647,11 @@
     <string name="licenses_inside_the_app">應用程式中包含的元件</string>
     <string name="license_mesa">以 GPU 繪製 HarmonyOS 畫面的驅動程式。使用為 Droidmony 修改的 Turnip、PanVK、zink、EGL 和 OpenGL ES。</string>
     <string name="license_panvk_kbase">讓 Mesa 的 PanVK 能在搭載 Mali GPU 的手機的核心驅動程式上運作的修補程式。</string>
+    <string name="license_panvk_kirin">讓 Mesa 的 PanVK 能在 G76 等較舊的 Mali GPU 上運作的修補程式。</string>
     <string name="license_openharmony_huks">保管 HarmonyOS 金鑰的元件，已為 Droidmony 修改。</string>
-    <string name="license_openharmony_drivers_peripheral">處理 PIN 與使用者身分驗證的元件，已為 Droidmony 修改。</string>
-    <string name="license_openharmony_drivers_interface">定義 HarmonyOS 呼叫驅動程式的方式，也使用了音訊驅動程式的標頭檔。</string>
+    <string name="license_openharmony_drivers_peripheral">PIN 與使用者身分驗證的元件（已為 Droidmony 修改），以及驅動程式的介面定義。</string>
+    <string name="license_openharmony_drivers_interface">定義 HarmonyOS 呼叫驅動程式的方式，相機驅動程式也使用了這些定義。</string>
+    <string name="license_openharmony_ril">數據機驅動程式使用的介面定義。</string>
     <string name="license_openharmony_hdf_core">HarmonyOS 驅動程式的基礎架構，也使用了產生驅動呼叫程式碼的工具。</string>
     <string name="license_openharmony_c_utils_hilog">建置 HarmonyOS 元件時使用的標頭檔。</string>
     <string name="license_openharmony_multimodalinput">決定滑鼠與觸控板移動速度的設定，已為 Droidmony 修改。</string>
@@ -657,9 +659,10 @@
     <string name="license_llvm_libc_compiler_rt">C++ 標準程式庫，以及編譯器使用的輔助函式庫。</string>
     <string name="license_libstdc">建置 Mesa 時使用的 C++ 標準程式庫。</string>
     <string name="license_musl">C 標準程式庫，建置時使用其標頭檔。</string>
-    <string name="license_linux">建置時使用 Linux 核心與 Adreno 驅動程式的標頭檔。</string>
+    <string name="license_linux">建置時使用 Linux 核心、Adreno 驅動程式與 Mali 驅動程式的標頭檔。</string>
     <string name="license_vulkan_headers">建置時使用的 Vulkan 標頭檔。</string>
     <string name="license_material_symbols">Droidmony 介面中顯示的圖示。</string>
+    <string name="license_droidmony_next">來自 Droidmony 修改版的改進。</string>
     <string name="license_android_robot">修改後用於 Droidmony 的圖示。Android 機器人是根據 Google 建立並分享的作品複製或修改而成，並依創用 CC 姓名標示 3.0 授權條款使用。</string>
     <string name="licenses_libraries">函式庫</string>
 

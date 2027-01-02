@@ -680,11 +680,13 @@
     <string name="source_code">الشيفرة المصدرية</string>
     <string name="license_droidmony">Droidmony برمجية مفتوحة المصدر صادرة بموجب رخصة GNU Affero General Public License v3.0. يمكنك استخدامها وتعديلها ومشاركتها وفق شروط تلك الرخصة، وتأتي دون أي ضمان.</string>
     <string name="licenses_inside_the_app">داخل التطبيق</string>
-    <string name="license_mesa">Turnip وzink وEGL وOpenGL ES: تعريفات GPU، معدّلة لصالح Droidmony</string>
+    <string name="license_mesa">Turnip وPanVK وzink وEGL وOpenGL ES: تعريفات GPU، معدّلة لصالح Droidmony</string>
     <string name="license_panvk_kbase">رِقَع تُشغّل PanVK من Mesa على مشغّل النواة الموجود في هواتف GPU Mali</string>
+    <string name="license_panvk_kirin">رِقَع تُشغّل PanVK من Mesa على معالجات GPU Mali الأقدم مثل G76</string>
     <string name="license_openharmony_huks">مخزن المفاتيح، معدّل لصالح Droidmony</string>
-    <string name="license_openharmony_drivers_peripheral">رمز PIN ومصادقة المستخدم، معدّلة لصالح Droidmony</string>
-    <string name="license_openharmony_drivers_interface">كيفية استدعاء HarmonyOS لتعريفاته، مع ترويسات تعريف الصوت</string>
+    <string name="license_openharmony_drivers_peripheral">رمز PIN ومصادقة المستخدم، معدّلة لصالح Droidmony، وواجهات التعريفات</string>
+    <string name="license_openharmony_drivers_interface">كيفية استدعاء HarmonyOS لتعريفاته، ومنها تعريف الكاميرا</string>
+    <string name="license_openharmony_ril">واجهة تعريف المودم</string>
     <string name="license_openharmony_hdf_core">إطار التعريفات والأداة التي تكتب استدعاءاتها</string>
     <string name="license_openharmony_c_utils_hilog">ترويسات</string>
     <string name="license_openharmony_multimodalinput">إعدادات سرعة حركة المؤشر، معدّلة لصالح Droidmony</string>
@@ -692,9 +694,10 @@
     <string name="license_llvm_libc_compiler_rt">مكتبة ++C وما يضيفه المصرّف</string>
     <string name="license_libstdc">مكتبة ++C التي بُنيت عليها Mesa</string>
     <string name="license_musl">ترويسات مكتبة C</string>
-    <string name="license_linux">ترويسات النواة وتعريف Adreno</string>
+    <string name="license_linux">ترويسات النواة وتعريفَي Adreno وMali</string>
     <string name="license_vulkan_headers">ترويسات</string>
     <string name="license_material_symbols">الأيقونات في الصفحات</string>
+    <string name="license_droidmony_next">تحسينات من نسخة معدّلة من Droidmony</string>
     <string name="license_android_robot">في أيقونة التطبيق، معدّلة. تم إعادة إنتاج روبوت Android أو تعديله من عمل أنشأته وشاركته Google ويُستخدم وفق شروط رخصة Creative Commons 3.0 Attribution.</string>
     <string name="licenses_libraries">المكتبات</string>
 

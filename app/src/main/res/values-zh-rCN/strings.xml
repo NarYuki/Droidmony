@@ -649,9 +649,11 @@
     <string name="licenses_inside_the_app">应用中包含的组件</string>
     <string name="license_mesa">用GPU绘制HarmonyOS画面的驱动程序。使用了为Droidmony修改的Turnip、PanVK、zink、EGL和OpenGL ES。</string>
     <string name="license_panvk_kbase">让Mesa的PanVK在搭载Mali GPU的手机的内核驱动上运行的补丁。</string>
+    <string name="license_panvk_kirin">让Mesa的PanVK在G76等较旧的Mali GPU上运行的补丁。</string>
     <string name="license_openharmony_huks">保管HarmonyOS密钥的组件，已为Droidmony修改。</string>
-    <string name="license_openharmony_drivers_peripheral">处理PIN和用户身份验证的组件，已为Droidmony修改。</string>
-    <string name="license_openharmony_drivers_interface">定义HarmonyOS调用驱动程序的方式，也使用了音频驱动的头文件。</string>
+    <string name="license_openharmony_drivers_peripheral">PIN和用户身份验证的组件（已为Droidmony修改），以及驱动程序的接口定义。</string>
+    <string name="license_openharmony_drivers_interface">定义HarmonyOS调用驱动程序的方式，相机驱动也使用了这些定义。</string>
+    <string name="license_openharmony_ril">调制解调器驱动使用的接口定义。</string>
     <string name="license_openharmony_hdf_core">HarmonyOS驱动程序的基础框架，也使用了生成驱动调用代码的工具。</string>
     <string name="license_openharmony_c_utils_hilog">构建HarmonyOS组件时使用的头文件。</string>
     <string name="license_openharmony_multimodalinput">决定鼠标和触控板移动速度的设置，已为Droidmony修改。</string>
@@ -659,9 +661,10 @@
     <string name="license_llvm_libc_compiler_rt">C++标准库，以及编译器使用的辅助库。</string>
     <string name="license_libstdc">构建Mesa时使用的C++标准库。</string>
     <string name="license_musl">C标准库，构建时使用其头文件。</string>
-    <string name="license_linux">构建时使用Linux内核和Adreno驱动的头文件。</string>
+    <string name="license_linux">构建时使用Linux内核、Adreno驱动和Mali驱动的头文件。</string>
     <string name="license_vulkan_headers">构建时使用的Vulkan头文件。</string>
     <string name="license_material_symbols">Droidmony界面中显示的图标。</string>
+    <string name="license_droidmony_next">来自Droidmony修改版的改进。</string>
     <string name="license_android_robot">修改后用于Droidmony的图标。Android机器人是根据Google创建并共享的作品复制或修改而成，按照知识共享署名3.0许可证使用。</string>
     <string name="licenses_libraries">库</string>
 
