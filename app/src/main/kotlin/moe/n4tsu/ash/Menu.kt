@@ -58,6 +58,11 @@ class Menu : ComponentActivity() {
             Quick(R.drawable.ic_visibility, t(R.string.stay_on), d.conf.on(Settings.AWAKE), size = 48.dp) { l.set(d.id, Settings.AWAKE, if (d.conf.on(Settings.AWAKE)) "0" else "1") }
             Quick(R.drawable.ic_picture_in_picture, t(R.string.pip_short), pip, size = 48.dp) { pip = !pip; Store.app(appCtx, Settings.PIP, if (pip) "1" else "0") }
         }
+        val pinned = remember { getSystemService(android.app.ActivityManager::class.java)?.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_PINNED }
+        Group {
+            page(R.drawable.ic_pin_app, l.t(if (pinned) R.string.flow_pinned else R.string.flow_pin),
+                l.t(if (pinned) R.string.flow_unpin_hint else R.string.flow_pin_info)) { close { l.pinApp(d.id) } }
+        }
         Group { page(R.drawable.ic_terminal, l.t(R.string.root_shell), l.t(R.string.type_commands)) { close { l.page("device/${d.id}/shell") } }; page(R.drawable.ic_description, l.t(R.string.logs), "hilog · kernel · init · runtime") { close { l.page("device/${d.id}/logs") } }; page(R.drawable.ic_tune, l.t(R.string.all_about_this_container), l.t(R.string.apps_files_system)) { close { l.page("device/${d.id}") } } }
         val h = ButtonDefaults.MediumContainerHeight; var sure by remember { mutableStateOf(false) }; if (sure) Sure(t(R.string.switch_harmonyos_off), t(R.string.it_is_shut_down_in), t(R.string.switch_off), close = { sure = false }) { close { l.stop(d.id) } }
         Button({ sure = true }, shapes = ButtonDefaults.shapesFor(h), modifier = Modifier.fillMaxWidth().heightIn(h), contentPadding = ButtonDefaults.contentPaddingFor(h)) { Sign(R.drawable.ic_power_settings_new); Spacer(Modifier.width(8.dp)); Text(t(R.string.switch_off)) }

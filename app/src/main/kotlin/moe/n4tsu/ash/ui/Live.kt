@@ -58,6 +58,7 @@ class Live(private val c: Context) {
     fun key(id: String, code: Int) = c.startActivity(main(id).putExtra("key", code).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
     /** Droidmony's keyboard over HarmonyOS: there, or away again. */
     fun keys(id: String) = c.startActivity(main(id).putExtra("keys", true).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    fun pinApp(id: String) = c.startActivity(main(id).putExtra("flow_pin", true).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
     fun page(route: String) = c.startActivity(Intent(c, Home::class.java).putExtra("route", route).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     fun show(id: String) = c.startActivity(main(id))
     fun stop(id: String) { pending[id] = Stage.STOPPING to System.currentTimeMillis(); sessions.remove(id)?.close(); c.startActivity(main(id).putExtra("stop", true).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)) }

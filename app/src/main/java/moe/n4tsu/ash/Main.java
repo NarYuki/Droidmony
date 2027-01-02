@@ -46,7 +46,9 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   Monitor monitor; Overlay overlay;
   final Object napLock = new Object(); boolean nudged; volatile long wakeUntil;
   void nudge() { synchronized (napLock) { nudged = true; napLock.notifyAll(); } }
-  protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getExtras() != null && i.getExtras().size() == 1) { /* only "device": opened again */ Second.closed = -1; h.post(() -> Second.follow(this)); } if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getBooleanExtra("menu", false)) { menu = true; nudge(); } int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); } }
+  protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("stop", false)) off(); if (i.getExtras() != null && i.getExtras().size() == 1) { /* only "device": opened again */ Second.closed = -1; h.post(() -> Second.follow(this)); } if (i.getStringExtra("note") != null) Notices.act(i.getStringExtra("do"), i.getStringExtra("note")); if (i.getBooleanExtra("menu", false)) { menu = true; nudge(); } int k = i.getIntExtra("key", 0); if (k > 0) key(k); if (i.getBooleanExtra("keys", false) && touch != null && frames() > 0) { soft.show(!soft.getShown()); devices(); }
+    if (i.getBooleanExtra("flow_pin", false) && id != null && id.equals(i.getStringExtra("device"))) pinRequested = true;
+  }
   /** Settings that count at once: the overlay, the volume keys, what HarmonyOS is told about the network, the time zone. */
   void changed() { long t = Store.confFile(this, id).lastModified(); if (t == confAt) return; confAt = t; conf = Store.conf(this, id); if (net != null) { net.conf = conf; net.save(); } zone(); Notices.follow(this, id, root, conf.on("notes"), false); h.post(() -> { plate(); pip(); Second.follow(this); if (conf.on("screen.awake")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
   /** How the menu is opened is the same for all containers: looked up whenever this window comes to the front. The button is there as long as HarmonyOS has a picture. */
@@ -321,9 +323,32 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     getSystemService(DisplayManager.class).registerDisplayListener(displays, h);
     if (orientation != null && orientation.canDetectOrientation()) orientation.enable(); shaking(!sleeping); syncBackground(); nudge();
   }
+  private boolean pinRequested;
   @Override protected void onPostResume() {
     super.onPostResume();
     if (net != null) net.hotspotForeground();
+    if (!pinRequested) return;
+    pinRequested = false;
+    if (isFinishing() || isDestroyed()) return;
+    try {
+      android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+      int state = am.getLockTaskModeState();
+      if (state == android.app.ActivityManager.LOCK_TASK_MODE_PINNED) {
+        Toast.makeText(this, R.string.flow_unpin_hint, Toast.LENGTH_LONG).show();
+        return;
+      }
+      android.app.admin.DevicePolicyManager policy = getSystemService(android.app.admin.DevicePolicyManager.class);
+      // Never enter managed kiosk mode, where the Android unpin gesture would not work.
+      if (state != android.app.ActivityManager.LOCK_TASK_MODE_NONE || policy == null ||
+          policy.isLockTaskPermitted(getPackageName()) || isInPictureInPictureMode() || isInMultiWindowMode()) {
+        Toast.makeText(this, R.string.flow_pin_unavailable, Toast.LENGTH_SHORT).show();
+        return;
+      }
+      startLockTask();
+    } catch (RuntimeException e) {
+      android.util.Log.w("msh", "Android screen pinning unavailable", e);
+      Toast.makeText(this, R.string.flow_pin_unavailable, Toast.LENGTH_SHORT).show();
+    }
   }
   protected void onStop() {
     getContentResolver().unregisterContentObserver(sky);
