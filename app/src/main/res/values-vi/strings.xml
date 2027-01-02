@@ -29,6 +29,7 @@
     <!-- %1$s: free space, like 20 GB; %2$s: space that is needed -->
     <string name="needs">%1$s · cần %2$s</string>
     <string name="only_adreno_and_mali_are_supported">HarmonyOS chỉ hiển thị được trên GPU Adreno (Snapdragon) và các GPU Mali hoặc Immortalis đời mới, từ Mali-G310, G610 và G710 trở lên.</string>
+    <string name="cpu_phone_firmware_unsupported">Bộ xử lý này thiếu tập lệnh ARMv8.1/8.3 (atomics và lrcpc). Firmware điện thoại (Pura, Mate) sẽ không khởi động được, nhưng firmware máy tính bảng hoặc PC như MatePad Air vẫn có thể chạy.</string>
     <string name="linux_4_19_or_newer">Cần Linux 4.19 trở lên.</string>
     <string name="not_enough_memory">Không đủ RAM</string>
     <string name="memory_too_low">Cần ít nhất 6 GB RAM. Trên điện thoại có ít RAM hơn, Android sẽ đóng Droidmony khi HarmonyOS đang khởi động.</string>
@@ -782,4 +783,6 @@
     <string name="preload_which_note">Ứng dụng của các hãng khác có sẵn trên thiết bị HUAWEI. Bạn có thể tiếp tục mà không chọn ứng dụng nào.</string>
     <string name="preload_first">Sau khi HarmonyOS khởi động xong lần đầu, Droidmony tải các ứng dụng đã chọn từ máy chủ của HUAWEI rồi cài đặt. Khi dùng dữ liệu di động, Droidmony chờ đến khi có Wi-Fi.</string>
     <string name="preload_waiting">Còn %1$s ứng dụng đã chọn chưa được cài. Chúng sẽ được cài khi HarmonyOS đang chạy và điện thoại có Wi-Fi.</string>
+    <string name="external_display">Màn hình ngoài</string>
+    <string name="external_display_shows_second">Khi được kết nối, HarmonyOS hiển thị màn hình thứ hai của nó ở đó</string>
 </resources>

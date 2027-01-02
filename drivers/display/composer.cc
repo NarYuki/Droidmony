@@ -1,4 +1,4 @@
-// The display: replaces the vendor's libdisplay_composer_vdi_impl. The screen, or the inner and the outer one of a phone that folds; their frames go to Android as shared buffers, without a copy (native/screen.cc, protocol/disp.h).
+// The display: replaces the vendor's libdisplay_composer_vdi_impl. The screen, or the inner and the outer one of a phone that folds, or the screen and a monitor; their frames go to Android as shared buffers, without a copy (native/screen.cc, protocol/disp.h).
 // A single full-screen layer is shown directly. Several (the user interface and videos below it) are put together by Android. What it cannot do
 // (rotated layers) goes back to render_service for GPU composition.
 #include "link.h"
@@ -15,7 +15,7 @@ struct Given { int fd; u64 seq,at; };
 struct Disp { u32 id=0; Ctx*c=nullptr; int SW=3120,SH=2080,HZ=60,DPI=264; pthread_mutex_t M=PTHREAD_MUTEX_INITIALIZER; pthread_cond_t CV=PTHREAD_COND_INITIALIZER; bool started=false;
   Layer L[65]; NB fb; int fbfence=-1; bool hasfb=false,use_layer=false; u32 shown=0,nstack=0,stack[MAXL]; u32 power=0,light=255; Frame Qf[16]; u32 qh=0,qt=0; bool vson=false; u64 frames=0,sig=0; Given given[256]; u32 gh=0,gt=0; u64 late=0; };
 // The window manager of a phone that folds knows its inner screen as 0 and its outer one as 5 (OpenHarmony: fold_screen_base_policy.cpp).
-enum { OUTER=5 }; static Ctx X1; static Disp Ds[2];
+enum { MONITOR=1, OUTER=5 }; static Ctx X1; static Disp Ds[2]; static hot_t hot; static void*hotd;
 // The service copies every fence it gets from here into its answer and leaves the original open: two a frame, so after 16384 frames the process had no
 // file numbers left, no frame could be committed and the screen flickered between old buffers. So the fences are closed here, 16 frames after they were
 // handed out, and only if the number still is that very fence (the kernel names it "...-SEQ").
@@ -42,37 +42,45 @@ static void*show(void*of){ Disp&D=*(Disp*)of; pthread_mutex_lock(&D.M); for(;;){
 // Whom the beat is told. The service keeps only the callback that was registered last, for whichever screen, and lets go of the one before (OpenHarmony: display_composer_service.cpp).
 static pthread_mutex_t VM=PTHREAD_MUTEX_INITIALIZER; static vblank_t vb; static void*vbd; static u32 vseq;
 static void tick(u64 t){ vsync_last=now(); if(!__atomic_load_n(&Ds[0].vson,__ATOMIC_RELAXED)&&!__atomic_load_n(&Ds[1].vson,__ATOMIC_RELAXED))return; pthread_mutex_lock(&VM); if(vb)vb(++vseq,t,vbd); pthread_mutex_unlock(&VM); }
-static void*answers(void*of){ Disp&D=*(Disp*)of; Ctx&c=*D.c; DMsg m; while(d_recv(c.s,m,nullptr)){ if(m.type==D_VSYNC)tick(m.seq); else if(m.type==D_DONE)seq_done(c,m.seq); } LOG(6,"screen %{public}u: the app is gone",D.id); for(;;){ seq_done(c,c.submits); usleep(100000); } return nullptr; }
+// A monitor comes and goes. HarmonyOS is told in a thread of its own: it asks for the new screen's properties before the call returns, and the pictures of the first one must not wait for that.
+static pthread_mutex_t PM=PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t PC=PTHREAD_COND_INITIALIZER; static DMsg want; static u32 asked; static bool there;
+static void ask(const DMsg*m){ pthread_mutex_lock(&PM); if(m)memcpy(&want,m,D_HEAD); asked++; pthread_cond_broadcast(&PC); pthread_mutex_unlock(&PM); }
+static void*answers(void*of){ Disp&D=*(Disp*)of; Ctx&c=*D.c; DMsg m; while(d_recv(c.s,m,nullptr)){ if(m.type==D_VSYNC)tick(m.seq); else if(m.type==D_DONE)seq_done(c,m.seq); else if(m.type==D_PLUG&&!D.id)ask(&m); } LOG(6,"screen %{public}u: the app is gone",D.id); for(;;){ seq_done(c,c.submits); usleep(100000); } return nullptr; }
 static void*beat(void*){ for(;;){ usleep(50000); if(now()-vsync_last>200000000ull)tick(now()); } return nullptr; } // nothing on the screen: slowly on
 static bool open_screen(Disp&D,u32*screens=nullptr){ Ctx&c=*D.c; if(c.s<0)c.s=d_connect(); if(c.s<0||!fences(c))return false; DMsg m; memset(&m,0,D_HEAD); m.type=D_DISPLAY; m.n=D.id?1:0; if(!d_send(c.s,m,D_HEAD,nullptr,0)||!d_recv(c.s,m,nullptr)||m.type!=D_HELLO)return false; D.SW=m.w; D.SH=m.h; D.HZ=m.hz; D.DPI=m.dpi; if(screens)*screens=m.n; return true; }
 static void run_screen(Disp&D){ D.started=true; pthread_t t; pthread_create(&t,0,show,&D); pthread_create(&t,0,answers,&D); LOG(4,"screen %{public}u: %{public}dx%{public}d at %{public}d Hz",D.id,D.SW,D.SH,D.HZ); }
-static int start(){ Disp&D=Ds[0]; pthread_mutex_lock(&D.M); for(int i=0;!D.started&&i<50;i++){ Ds[0].c=&X; Ds[1].c=&X1; Ds[1].id=OUTER; if(!up()||!fences()){ usleep(100000); continue; } u32 n=1; if(!open_screen(D,&n))break; if(n==2&&open_screen(Ds[1]))run_screen(Ds[1]); run_screen(D); pthread_t t; pthread_create(&t,0,beat,0); } bool r=D.started; pthread_mutex_unlock(&D.M); if(!r)LOG(6,"no display: socket %{public}d, fences %{public}u",X.s,X.tl); return r?OK:FAIL; }
-#define DEV if((dev&&dev!=OUTER)||!Ds[dev!=0].started)return BAD; Disp&D=Ds[dev!=0]; (void)D
+static void*plugs(void*){ Disp&D=Ds[1]; u32 seen=0; for(;;){ pthread_mutex_lock(&PM); while(seen==asked)pthread_cond_wait(&PC,&PM); seen=asked; int w=want.w,h=want.h,hz=want.hz,dpi=want.dpi; pthread_mutex_unlock(&PM); hot_t f=hot; void*d=hotd; if(!f||D.id==OUTER)continue;
+  if(there){ there=false; f(MONITOR,false,d); __atomic_store_n(&D.vson,false,__ATOMIC_RELAXED); LOG(4,"monitor: gone"); }
+  if(w<=0)continue;
+  pthread_mutex_lock(&D.M); D.id=MONITOR; bool ok=D.started; if(ok){ for(u32 i=1;i<=64;i++){ Layer&l=D.L[i]; if(l.used&&l.fence>=0)close(l.fence); l.used=false; l.fence=-1; } D.hasfb=D.use_layer=false; D.nstack=D.shown=0; } else if((ok=open_screen(D)))run_screen(D); D.SW=w; D.SH=h; D.HZ=hz; D.DPI=dpi; pthread_mutex_unlock(&D.M);
+  if(!ok){ LOG(6,"monitor: no connection"); continue; } there=true; f(MONITOR,true,d); LOG(4,"monitor: %{public}dx%{public}d at %{public}d Hz",w,h,hz); } return nullptr; }
+static int start(){ Disp&D=Ds[0]; pthread_mutex_lock(&D.M); for(int i=0;!D.started&&i<50;i++){ Ds[0].c=&X; Ds[1].c=&X1; if(!up()||!fences()){ usleep(100000); continue; } u32 n=1; if(!open_screen(D,&n))break; if(n==2){ Ds[1].id=OUTER; if(open_screen(Ds[1]))run_screen(Ds[1]); } run_screen(D); pthread_t t; pthread_create(&t,0,beat,0); pthread_create(&t,0,plugs,0); } bool r=D.started; pthread_mutex_unlock(&D.M); if(!r)LOG(6,"no display: socket %{public}d, fences %{public}u",X.s,X.tl); return r?OK:FAIL; }
+#define DEV if((dev&&dev!=Ds[1].id)||!Ds[dev!=0].started)return BAD; Disp&D=Ds[dev!=0]; (void)D
 #define LAY(i) if(!(i)||(i)>64||!D.L[i].used)return BAD; Layer&l=D.L[i]
 struct Guard { Disp&D; explicit Guard(Disp&d):D(d){ pthread_mutex_lock(&D.M); } ~Guard(){ pthread_mutex_unlock(&D.M); } };
-EXPORT int RegHotPlugCallback(hot_t cb,void*d){ if(start())return FAIL; if(cb){ cb(0,true,d); if(Ds[1].started)cb(OUTER,true,d); } return OK; }
+EXPORT int RegHotPlugCallback(hot_t cb,void*d){ if(start())return FAIL; if(cb){ cb(0,true,d); if(Ds[1].id==OUTER&&Ds[1].started)cb(OUTER,true,d); } hot=cb; hotd=d; there=false; ask(nullptr); return OK; }
 EXPORT int RegRefreshCallback(void*,void*){ return OK; } EXPORT int RegHwcEventCallback(void*,void*){ return OK; } EXPORT int RegSeamlessChangeCallback(void*,void*){ return OK; } EXPORT int RegDisplayVBlankIdleCallback(void*,void*){ return OK; }
 EXPORT int RegDisplayVBlankCallback(u32 dev,vblank_t cb,void*d){ DEV; pthread_mutex_lock(&VM); vb=cb; vbd=d; pthread_mutex_unlock(&VM); return OK; }
 EXPORT int SetDisplayVsyncEnabled(u32 dev,bool on){ DEV; Guard g(D); D.vson=on; pthread_cond_broadcast(&D.CV); return OK; }
 EXPORT int WaitForVBlank(u32 dev,u64*ns){ DEV; if(ns)*ns=now(); return OK; }
 EXPORT int InitDisplay(u32 dev){ if(!dev&&start())return FAIL; DEV; return OK; } EXPORT int DeinitDisplay(u32 dev){ DEV; return OK; }
-EXPORT int GetDisplayCapability(u32 dev,Cap&c){ DEV; c.type=1; c.phyw=(u32)(D.SW*254/(D.DPI*10)); c.phyh=(u32)(D.SH*254/(D.DPI*10)); c.layers=12; c.virt=0; c.wb=false; c.nprop=0; return OK; }
+EXPORT int GetDisplayCapability(u32 dev,Cap&c){ DEV; c.type=dev!=MONITOR; c.phyw=(u32)(D.SW*254/(D.DPI*10)); c.phyh=(u32)(D.SH*254/(D.DPI*10)); c.layers=12; c.virt=0; c.wb=false; c.nprop=0; return OK; }
 EXPORT int GetDisplaySupportedModes(u32 dev,Vec<Mode>&v){ DEV; v.resize(1); v.b[0]={D.SW,D.SH,(u32)D.HZ,0}; return OK; }
 EXPORT int GetDisplaySupportedModesExt(u32 dev,Vec<ModeExt>&v){ DEV; v.resize(1); v.b[0]={D.SW,D.SH,(u32)D.HZ,0,0}; return OK; }
 EXPORT int GetDisplayMode(u32 dev,u32&m){ DEV; m=0; return OK; } EXPORT int SetDisplayMode(u32 dev,u32 m){ DEV; return m?BAD:OK; }
 EXPORT int SetDisplayModeAsync(u32 dev,u32 m,mode_t_ cb,void*d){ DEV; if(m)return BAD; if(cb)cb(0,now(),d); return OK; } EXPORT int GetDisplayVBlankPeriod(u32 dev,u64&p){ DEV; p=1000000000ull/D.HZ; return OK; }
-EXPORT int GetDisplayPowerStatus(u32 dev,u32&s){ DEV; s=D.power; return OK; } EXPORT int SetDisplayPowerStatus(u32 dev,u32 s){ DEV; D.power=s;
+EXPORT int GetDisplayPowerStatus(u32 dev,u32&s){ DEV; s=D.power; return OK; } EXPORT int SetDisplayPowerStatus(u32 dev,u32 s){ DEV; D.power=s; if(dev==MONITOR)return OK;
  DMsg m; memset(&m,0,D_HEAD); m.type=D_POWER; m.n=s; m.w=dev!=0; d_send(D.c->s,m,D_HEAD,nullptr,0); // the app then offers to wake it
  return OK; }
  EXPORT int GetPanelPowerStatus(u32 dev,u32&s){ DEV; s=0; return OK; }
-EXPORT int GetDisplayBacklight(u32 dev,u32&v){ DEV; v=D.light; return OK; } EXPORT int SetDisplayBacklight(u32 dev,u32 v){ DEV; if(v!=D.light){ D.light=v; DMsg m; memset(&m,0,D_HEAD); m.type=D_LIGHT; m.n=v; m.w=dev!=0; d_send(D.c->s,m,D_HEAD,nullptr,0); } return OK; }
-EXPORT int GetDisplayProperty(u32 dev,u32,u64&v){ DEV; v=0; return UNSUPPORTED; } EXPORT int SetDisplayProperty(u32 dev,u32,u64){ DEV; return OK; } EXPORT int GetDisplayConnectionType(u32 dev,u32&t){ DEV; t=0; return OK; } // built in
+EXPORT int GetDisplayBacklight(u32 dev,u32&v){ DEV; v=D.light; return OK; } EXPORT int SetDisplayBacklight(u32 dev,u32 v){ DEV; if(v!=D.light){ D.light=v; if(dev==MONITOR)return OK; DMsg m; memset(&m,0,D_HEAD); m.type=D_LIGHT; m.n=v; m.w=dev!=0; d_send(D.c->s,m,D_HEAD,nullptr,0); } return OK; }
+EXPORT int GetDisplayProperty(u32 dev,u32,u64&v){ DEV; v=0; return UNSUPPORTED; } EXPORT int SetDisplayProperty(u32 dev,u32,u64){ DEV; return OK; } EXPORT int GetDisplayConnectionType(u32 dev,u32&t){ DEV; t=dev==MONITOR; return OK; } // 0: built in, 1: external
 EXPORT int GetDisplaySupportedColorGamuts(u32 dev,Vec<int>&v){ DEV; v.resize(1); v.b[0]=4; return OK; } // sRGB
 EXPORT int SetDisplayColorGamut(u32 dev,int){ DEV; return OK; } 
 // HDR: HarmonyOS draws everything ordinary darker, so that there is room above it, and tells with every picture by how much (SDRBrightnessRatio). The app passes that on, and Android makes the white of the picture so much brighter than
 // its own; what the panel cannot give is cut off at the top, never in what is ordinary.
 struct HdrCap { u32 n; Vec<int> f; float most,average,least; }; struct Str { u8 b[24]; const char*c()const{ return b[0]&1?*(const char*const*)(b+16):(const char*)b+1; } }; // Str: libc++'s std::string, short ones inside
-EXPORT int GetHDRCapabilityInfos(u32 dev,HdrCap&c){ DEV; static const int k[]={2,3,5}; c.f.resize(3); for(int i=0;i<3;i++)c.f.b[i]=k[i]; c.n=3; c.most=1600; c.average=600; c.least=0; return OK; } // HDR10, HLG, Vivid
+EXPORT int GetHDRCapabilityInfos(u32 dev,HdrCap&c){ DEV; if(dev==MONITOR){ c.f.resize(0); c.n=0; c.most=c.average=c.least=0; return OK; } static const int k[]={2,3,5}; c.f.resize(3); for(int i=0;i<3;i++)c.f.b[i]=k[i]; c.n=3; c.most=1600; c.average=600; c.least=0; return OK; } // HDR10, HLG, Vivid
 EXPORT int GetSupportedLayerPerFrameParameterKey(Vec<Str>&v){ static const char k[]="SDRBrightnessRatio"; v.resize(1); memset(&v.b[0],0,24); v.b[0].b[0]=(u8)((sizeof k-1)*2); memcpy(v.b[0].b+1,k,sizeof k); return OK; }
 
 EXPORT int GetDisplayClientTargetProperty(u32 dev,int&fmt,int&space){ DEV; fmt=12; space=0; return OK; }
@@ -99,5 +107,9 @@ EXPORT int Commit(u32 dev,int&fence){ DEV; fence=-1; pthread_mutex_lock(&D.M); F
 // the buffer shown before is free once the frame of the latest commit is on the screen
 EXPORT int GetDisplayReleaseFence(u32 dev,Vec<u32>&ids,Vec<int>&fds){ DEV; pthread_mutex_lock(&D.M); u32 n=0,k[64]; for(u32 i=1;i<=64;i++)if(D.L[i].used&&D.L[i].has)k[n++]=i; u64 s=D.c->submits; ids.resize(n); fds.resize(n); for(u32 i=0;i<n;i++){ ids.b[i]=k[i]; fds.b[i]=hand(D,s); } pthread_mutex_unlock(&D.M); return OK; }
 // What a monitor says of itself (EDID): HarmonyOS remembers by the serial number whether the screen extends the desktop or repeats it, and where it stands.
+EXPORT int GetDisplayIdentificationData(u32 dev,u8&port,Vec<u8>&v){ DEV; if(dev!=MONITOR)return UNSUPPORTED; port=1; v.resize(128); u8*e=v.b; memset(e,0,128); memset(e+1,255,6); const u32 mm=(u32)D.SW*254/((u32)D.DPI*10),mh=(u32)D.SH*254/((u32)D.DPI*10);
+  e[8]=0x36; e[9]=0x68; e[10]=1; e[12]=1; e[16]=1; e[17]=36; e[18]=1; e[19]=4; e[20]=0xa5; e[21]=(u8)(mm/10); e[22]=(u8)(mh/10); e[23]=120; e[24]=2; static const u8 rgb[]={0xee,0x91,0xa3,0x54,0x4c,0x99,0x26,0x0f,0x50,0x54}; memcpy(e+25,rgb,10); for(int i=38;i<54;i++)e[i]=1; // sRGB's colours, no standard timings
+  const u32 hb=160,vb=40,w=(u32)D.SW,h=(u32)D.SH; u64 clk=(u64)(w+hb)*(h+vb)*(u32)D.HZ/10000; if(clk>65535)clk=65535; u8*t=e+54; t[0]=(u8)clk; t[1]=(u8)(clk>>8); t[2]=(u8)w; t[3]=(u8)hb; t[4]=(u8)((w>>8&15)<<4|hb>>8); t[5]=(u8)h; t[6]=(u8)vb; t[7]=(u8)((h>>8&15)<<4|vb>>8); t[8]=48; t[9]=32; t[10]=3<<4|5; t[12]=(u8)mm; t[13]=(u8)mh; t[14]=(u8)((mm>>8&15)<<4|(mh>>8&15)); t[17]=0x1a;
+  auto text=[&](int at,u8 kind,const char*x){ u8*q=e+at; q[3]=kind; int i=0; for(;x[i]&&i<13;i++)q[5+i]=(u8)x[i]; if(i<13)q[5+i++]=10; for(;i<13;i++)q[5+i]=32; }; text(72,0xfc,"Android"); text(90,0xff,"MSH00001"); e[111]=0x10; u8 sum=0; for(int i=0;i<127;i++)sum=(u8)(sum+e[i]); e[127]=(u8)-sum; return OK; }
 #define NOPE(n) EXPORT int n(...){ return UNSUPPORTED; }
-NOPE(CreateVirtualDisplay) NOPE(DestroyVirtualDisplay) NOPE(SetVirtualDisplayBuffer) NOPE(FastPresent) NOPE(GetDisplayIdentificationData) NOPE(GetDisplayVCPFeature) NOPE(SetDisplayVCPFeature) NOPE(GetHardwareCursorStats) NOPE(EnableHardwareCursorStats) NOPE(UpdateHardwareCursor) NOPE(SetTunnelLayerBuffer) NOPE(SetTunnelLayerId) NOPE(SetTunnelLayerPosition) NOPE(SetTunnelLayerProperty) NOPE(CommitTunnelLayer) NOPE(SetDisplayOverlayResolution) NOPE(GetLayerColor) NOPE(GetLayerAlpha) NOPE(GetLayerSize) NOPE(GetLayerColorKey) NOPE(GetLayerPalette) NOPE(GetLayerCompression) NOPE(SetLayerReadback) NOPE(InvokeLayerCmd) NOPE(GetDumpInfo) NOPE(UpdateConfig)
+NOPE(CreateVirtualDisplay) NOPE(DestroyVirtualDisplay) NOPE(SetVirtualDisplayBuffer) NOPE(FastPresent) NOPE(GetDisplayVCPFeature) NOPE(SetDisplayVCPFeature) NOPE(GetHardwareCursorStats) NOPE(EnableHardwareCursorStats) NOPE(UpdateHardwareCursor) NOPE(SetTunnelLayerBuffer) NOPE(SetTunnelLayerId) NOPE(SetTunnelLayerPosition) NOPE(SetTunnelLayerProperty) NOPE(CommitTunnelLayer) NOPE(SetDisplayOverlayResolution) NOPE(GetLayerColor) NOPE(GetLayerAlpha) NOPE(GetLayerSize) NOPE(GetLayerColorKey) NOPE(GetLayerPalette) NOPE(GetLayerCompression) NOPE(SetLayerReadback) NOPE(InvokeLayerCmd) NOPE(GetDumpInfo) NOPE(UpdateConfig)

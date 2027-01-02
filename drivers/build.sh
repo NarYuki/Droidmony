@@ -4,7 +4,7 @@
 set -e; cd "$(dirname "$0")/.."; . tools/env.sh; need "the headers" "$SYSROOT/include"; need "Vulkan's headers" "$SYSROOT/vulkan"
 S=$SYSROOT; O=build/vendor/lib64; T=build/o/drivers; mkdir -p $O/passthrough/indirect $O/hw $T
 H="-target aarch64-linux-musl -nostdinc -isystem $S/cl -isystem $S/include"; X="-target aarch64-linux-musl -nostdinc -nostdinc++ -isystem $S/cl -isystem $S/include"
-F="clang++ $X -I$S/vulkan -Idrivers -Iprotocol -march=armv8.2-a -mno-outline-atomics -O2 -fPIC -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fvisibility=hidden -std=c++20 -Wall -Wno-unused -Wno-missing-field-initializers -Wno-parentheses"
+F="clang++ $X -I$S/vulkan -Idrivers -Iprotocol -march=armv8-a -mno-outline-atomics -O2 -fPIC -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fvisibility=hidden -std=c++20 -Wall -Wno-unused -Wno-missing-field-initializers -Wno-parentheses"
 L="$LINK -shared -s -Bsymbolic --eh-frame-hdr -z max-page-size=16384"
 
 # empty libraries with the names the drivers use
