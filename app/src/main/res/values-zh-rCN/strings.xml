@@ -748,4 +748,9 @@
     <string name="sync_hotspot_config">双向同步热点配置</string>
     <string name="sync_hotspot_config_note">在鸿蒙中修改名称、密码或频段也会更改 Android 热点。热点重启会断开已连接的设备。启动时或两边同时修改时以 Android 为准。鸿蒙可显示并保存密码，关闭同步后仍会保留。</string>
     <string name="sync_hotspot_note">允许此容器开关 Android 的真实热点，并在可用时查看已连接设备的名称、IP 地址和 MAC 地址。热点配置沿用 Android 设置。关闭热点将断开已连接的设备。</string>
+    <string name="flow_pin">应用固定</string>
+    <string name="flow_pinned">已固定</string>
+    <string name="flow_unpin_hint">从屏幕底部上滑并按住可取消固定。三键导航请同时长按返回键和最近任务键。</string>
+    <string name="flow_pin_unavailable">暂时无法固定，请检查是否全屏及安卓系统的应用固定设置。</string>
+    <string name="flow_pin_info">使用安卓的应用固定功能保持此窗口在前台</string>
 </resources>
