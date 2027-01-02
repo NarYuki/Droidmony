@@ -83,7 +83,7 @@ object Installer {
         val shares = if (cachedFlow) listOf(1f, 60f, 30f, 5f, 2f, 1f, 1f) else if (net) listOf(1f, 90f, 5f, 2f, 1f, 1f) else listOf(1f, 80f, 15f, 2f, 1f, 1f)
         val j = Job(name, id, steps, shares, kind)
         j.again = { install(c, from, name, kind, say, keepZip, apps) }; val hands = java.util.concurrent.Executors.newSingleThreadExecutor()
-        return go(j, { hands.shutdownNow(); hands.awaitTermination(60, TimeUnit.SECONDS); if (part.exists()) wipe(part) }) {
+        return go(j, { hands.shutdownNow(); val ended = try { hands.awaitTermination(60, TimeUnit.SECONDS) } catch (e: InterruptedException) { false }; if (ended) { if (part.exists()) wipe(part) } else android.util.Log.w("msh", "install worker still running; keeping ${part.name} for tidy") }) {
             at(0); val root = File(part, "root"); var now: java.util.concurrent.Future<*>? = null; var what = ""
             fun rest() { try { now?.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e } }
             fun take(n: String, f: File) { if (stop) throw Stopped(); if (n.startsWith("updater")) Firmware.ramdisk(f, File(part, "recovery").also { it.mkdirs() })
@@ -351,7 +351,8 @@ object Installer {
     }
     /** Imports public X.509 certificate(s) only (PEM/DER). Private keys are rejected. Returns imported subject DN summary. */
     fun importCa(c: Context, uri: Uri): String {
-        val raw = (c.contentResolver.openInputStream(uri) ?: throw IOException(name(c, uri))).use { it.readBytes() }
+        val raw = (c.contentResolver.openInputStream(uri) ?: throw IOException(name(c, uri))).use { Store.readBytes(it, (1 shl 20) + 1) }
+        if (raw.size > 1 shl 20) throw IOException("certificate file is too large")
         if (String(raw, Charsets.ISO_8859_1).contains("PRIVATE KEY")) throw IOException("private keys are not allowed; import a public .cer/.pem certificate")
         val certs = Signer.parseCerts(raw); if (certs.isEmpty()) throw IOException("no valid X.509 certificate found")
         val d = trustedCaDir(c); if (!d.exists() && !d.mkdirs()) throw IOException("$d")

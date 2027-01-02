@@ -22,7 +22,7 @@ class Home : ComponentActivity() {
     private lateinit var live: Live
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved); enableEdgeToEdge(); live = live(this); Installer.ready(this); Installer.tidy(this); val targeted = page(intent)
-        if (saved == null) lifecycleStart(targeted)
+        lifecycleStart(targeted)
         setContent { Theme { CompositionLocalProvider(LocalLive provides live) { androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainer) { Pages() } } } }
     }
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); page(i) }

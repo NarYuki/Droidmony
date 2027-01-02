@@ -14,8 +14,10 @@ object Store {
     /** Reads up to [limit] bytes from [i]; InputStream.readNBytes requires Android 13 (API 33). */
     fun readBytes(i: InputStream, limit: Int): ByteArray { val o = ByteArrayOutputStream(minOf(limit, 1 shl 14).coerceAtLeast(0)); val b = ByteArray(1 shl 14); while (o.size() < limit) { val n = i.read(b, 0, minOf(b.size, limit - o.size())); if (n < 0) break; o.write(b, 0, n) }; return o.toByteArray() }
 
+    private val seq = java.util.concurrent.atomic.AtomicLong()
+    private fun part(f: File) = File(f.parentFile, f.name + ".new." + android.os.Process.myPid() + "." + seq.incrementAndGet())
     /** Whole or not at all: the other process may read at any moment. */
-    @JvmStatic fun write(f: File, t: String) { f.parentFile?.mkdirs(); val n = File(f.path + ".new" + android.os.Process.myPid()); n.writeText(t); if (!n.renameTo(f)) throw IOException("$f") }
+    @JvmStatic fun write(f: File, t: String) { f.parentFile?.mkdirs(); val n = part(f); try { n.writeText(t); if (!n.renameTo(f)) throw IOException("$f") } finally { if (n.exists()) n.delete() } }
 
     fun folder(c: Context, id: String): File { require(Fleet.valid(id)) { id }; return File(c.filesDir, id) }
     fun root(c: Context, id: String) = File(folder(c, id), "root")
@@ -47,7 +49,7 @@ object Store {
 
     private fun appFile(c: Context) = File(c.filesDir, "devices/app")
     fun app(c: Context) = Settings(read(appFile(c)))
-    fun app(c: Context, k: String, v: String) = write(appFile(c), app(c).also { it[k] = v }.toString())
+    @Synchronized fun app(c: Context, k: String, v: String) = write(appFile(c), app(c).also { it[k] = v }.toString())
 
     @Synchronized fun change(c: Context, id: String, k: String, v: String): Settings { val s = conf(c, id); s[k] = v; write(confFile(c, id), s.toString()); return s }
 
@@ -68,7 +70,7 @@ object Store {
     @JvmStatic fun last(c: Context): String { val l = app(c)[Settings.LAST]; val a = all(c); return a.firstOrNull { it.id == l }?.id ?: a.firstOrNull()?.id ?: "msh" }
 
     /** The camera bridge (native/camera.cc) reads the chosen colours from here; without the file HarmonyOS sees no camera. */
-    @JvmStatic fun colours(c: Context, s: Settings) { val f = File(c.filesDir, "camera.look"); if (!s.on(Settings.CAMERA)) { f.delete(); return }; val n = File(f.path + ".new"); n.writeBytes(Look.of(s[Settings.LOOK]).table(s.number(Settings.STRENGTH, 100).coerceIn(0, 100) / 100.0)); n.renameTo(f) }
+    @JvmStatic fun colours(c: Context, s: Settings) { val f = File(c.filesDir, "camera.look"); if (!s.on(Settings.CAMERA)) { f.delete(); return }; val n = part(f); try { n.writeBytes(Look.of(s[Settings.LOOK]).table(s.number(Settings.STRENGTH, 100).coerceIn(0, 100) / 100.0)); n.renameTo(f) } finally { if (n.exists()) n.delete() } }
 
     fun state(c: Context, id: String) = State.parse(read(File(folder(c, id), "run/state")))
     /** Tells the runtime's process that somebody looks: it measures only then. */
@@ -109,8 +111,8 @@ object Store {
     /** Runs a line of shell in HarmonyOS and waits for it, at most `seconds`. */
     fun shell(c: Context, id: String, command: String, seconds: Long = 20, most: Int = 1 shl 20): Answer {
         val p = try { process(c, id, command) } catch (e: IOException) { return Answer(-1, "$e") }
-        p.outputStream.close(); val o = StringBuilder(); val t = Thread { try { p.inputStream.reader().use { r -> val b = CharArray(8192); while (true) { val n = r.read(b); if (n < 0) break; if (o.length < most) synchronized(o) { o.append(b, 0, n) } } } } catch (e: IOException) { } }; t.start()
-        val done = p.waitFor(seconds, TimeUnit.SECONDS); if (!done) p.destroyForcibly(); t.join(500)
+        p.outputStream.close(); val o = StringBuilder(); val t = Thread { try { p.inputStream.reader().use { r -> val b = CharArray(8192); while (true) { val n = r.read(b); if (n < 0) break; if (o.length < most) synchronized(o) { o.append(b, 0, n) } } } } catch (e: IOException) { } }.apply { isDaemon = true }; t.start()
+        val done = p.waitFor(seconds, TimeUnit.SECONDS); if (!done) { p.destroyForcibly(); try { p.inputStream.close() } catch (e: IOException) { } }; t.join(500)
         return Answer(if (done) p.exitValue() else -2, synchronized(o) { o.toString() }.lineSequence().filterNot { it.startsWith("HiLogBase:") || it.startsWith("HiLogAdapter_init") }.joinToString("\n").trim())
     }
     /** A word for the shell. */

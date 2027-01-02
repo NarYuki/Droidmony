@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
 object Inside {
     const val BUNDLE = "moe.n4tsu.ash.harmony"; private const val TEXT = 1 shl 20
     private val worker = Executors.newFixedThreadPool(3) { Thread(it, "msh-inside").apply { isDaemon = true } }
-    private var eye: FileObserver? = null; private var seen: File? = null; private var tries = 0; private var next = 0L; private var update: Job? = null; private val jobs = java.util.concurrent.ConcurrentHashMap<Int, Job>(); private val tasks = java.util.concurrent.ConcurrentHashMap<Int, Chores.Task>()
+    private var eye: FileObserver? = null; private var seen: File? = null; private var tries = 0; private var next = 0L; private var update: Job? = null; private var taskId = 0; private val jobs = java.util.concurrent.ConcurrentHashMap<Int, Job>(); private val tasks = java.util.concurrent.ConcurrentHashMap<Int, Chores.Task>()
 
     /** Whether this Droidmony was built with the app. */
     fun about(c: Context): Tools? = try { Tools(c.assets.open("tools.json").use { it.readBytes().decodeToString() }) } catch (e: IOException) { null }
@@ -42,7 +42,7 @@ object Inside {
         seen = ask; eye = object : FileObserver(ask, MOVED_TO) { override fun onEvent(event: Int, path: String?) { if (path != null) worker.execute { answer(c, id, ask, path) } } }.also { it.startWatching() }
         worker.execute { ask.list()?.forEach { answer(c, id, ask, it) } } }
     /** HarmonyOS has ended: the next one is a new one. */
-    @JvmStatic fun forget() { eye?.stopWatching(); eye = null; seen = null; tries = 0; next = 0; update = null; tasks.values.forEach { it.stop = true } }
+    @JvmStatic fun forget() { eye?.stopWatching(); eye = null; seen = null; tries = 0; next = 0; update = null; tasks.values.forEach { it.stop = true }; tasks.clear(); jobs.clear() }
 
     private fun answer(c: Context, id: String, ask: File, n: String) { if (n.isEmpty() || !n.all { it.isDigit() }) return; val q = File(ask, n); val door = ask.parentFile!!
         try { if (!q.isFile) return; val t = plain(q, door).readText(); if (!q.delete()) return
@@ -59,7 +59,7 @@ object Inside {
             "list" -> mapOf("path" to tree.name(path), "files" to tree.list(path).map(chores::line))
             "read" -> { val f = tree.real(path); if (!f.isFile) throw IOException(path); if (Installer.free(c) < f.length() + (256L shl 20)) throw IOException(say(R.string.android_has_too_little_free)); val o = File(data, name(q["as"])); if (o.exists()) plain(o, door); f.inputStream().use { i -> o.outputStream().use { i.copyTo(it) } }; Os.chmod(o.path, 420)
                 val b = if (f.length() <= TEXT) f.readBytes() else null; mapOf("size" to f.length(), "text" to (b != null && b.none { it == 0.toByte() } && String(b).toByteArray().contentEquals(b)), "mode" to (Os.stat(f.path).st_mode and 4095), "changed" to (tree.backup(path) != null)) }
-            "write" -> { val f = file(q["from"]); tree.write(path) { o -> f.inputStream().use { it.copyTo(o) } }; f.delete(); emptyMap() }
+            "write" -> { val f = file(q["from"]); try { tree.write(path) { o -> f.inputStream().use { it.copyTo(o) } } } finally { f.delete() }; emptyMap() }
             "folder" -> { tree.folder(path); emptyMap() }
             "move" -> { tree.move(path, (q["to"] as? String ?: "").trim('/')); emptyMap() }
             "mode" -> { tree.mode(path, number(q["mode"]) and 4095); emptyMap() }
@@ -70,7 +70,7 @@ object Inside {
             "table" -> chores.table(path, q["name"] as? String, if (q["name"] == null) 0 else number(q["from"]))
             "link" -> { chores.link(path, q["to"] as? String ?: ""); emptyMap() }
             "homes" -> chores.homes(q["bundle"] as String)
-            "task" -> { val t = synchronized(tasks) { Chores.Task(tasks.size + 1).also { tasks[it.number] = it } }; Thread({ try { t.result = chores.work(t, q["what"] as String, q) } catch (e: Exception) { Log.w("msh", "inside", e); t.error = (e.message ?: "$e").lines().first().take(300) }; t.done = true }, "chores").start(); mapOf("job" to t.number) }
+            "task" -> { val t = synchronized(tasks) { Chores.Task(++taskId).also { tasks[it.number] = it } }; Thread({ try { t.result = chores.work(t, q["what"] as String, q) } catch (e: Exception) { Log.w("msh", "inside", e); t.error = (e.message ?: "$e").lines().first().take(300) }; t.done = true }, "chores").start(); mapOf("job" to t.number) }
             "way" -> { val t = tasks[number(q["job"])] ?: throw IOException("job"); val done = t.done; mapOf("at" to t.at, "of" to t.of, "name" to t.name, "error" to (t.error ?: ""), "done" to done, "result" to if (done) t.result else emptyMap<String, Any?>()) }
             "stop" -> { tasks[number(q["job"])]?.stop = true; emptyMap() }
             "changes" -> mapOf("files" to tree.changes())

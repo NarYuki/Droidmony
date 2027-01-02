@@ -67,5 +67,5 @@ class TermView(c: Context) : View(c) {
             CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), Arrangement.spacedBy(4.dp)) {
                 @Composable fun key(n: String, on: Boolean = false, f: (TermView) -> Unit) = ToggleButton(on, { view?.let(f) }, contentPadding = PaddingValues(14.dp, 8.dp)) { Text(n) }
                 key("Esc") { it.send("\u001b") }; key("Tab") { it.send("\t") }; key("Ctrl", ctrl) { ctrl = !ctrl; it.ctrl = ctrl; it.keyboard() }; key("Alt", alt) { alt = !alt; it.alt = alt; it.keyboard() }; key("↑") { it.arrow('A') }; key("↓") { it.arrow('B') }; key("←") { it.arrow('D') }; key("→") { it.arrow('C') }; key("^C") { it.send("\u0003") }; key("|") { it.send("|") }; key("/") { it.send("/") }; key("-") { it.send("-") }; key("~") { it.send("~") }
-                key(t(R.string.paste)) { v -> c.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(c)?.let { v.send(it.toString().replace("\n", "\r")) } } } } }
+                key(t(R.string.paste)) { v -> c.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(c)?.let { v.send(it.toString().replace("\n", "\r")) } } } } }
     } } }

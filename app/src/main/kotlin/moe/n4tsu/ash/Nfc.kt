@@ -18,7 +18,8 @@ import java.io.IOException
  * HarmonyOS' NFC, done with Android's: shared's Nci.kt plays the chip, this reads the tags.
  * While HarmonyOS looks for tags and Droidmony is in front, tags are HarmonyOS' and not Android's. With Android's NFC off there are none.
  */
-class Nfc private constructor(private val c: Activity, private val adapter: NfcAdapter) : Tags, NfcAdapter.ReaderCallback {
+class Nfc private constructor(a: Activity, private val adapter: NfcAdapter) : Tags, NfcAdapter.ReaderCallback {
+    @Volatile private var c: Activity = a
     private val h = Handler(HandlerThread("msh-nfc").apply { start() }.looper); private val nci: Nci
     @Volatile private var stream: java.io.OutputStream? = null
     private var tag: Tag? = null; private var way: TagTechnology? = null
@@ -28,9 +29,11 @@ class Nfc private constructor(private val c: Activity, private val adapter: NfcA
         Thread({ while (true) ParcelFileDescriptor.adoptFd(Main.chipNext(1)).use { fd -> Log.i(TAG, "HarmonyOS has switched its NFC on"); stream = java.io.FileOutputStream(fd.fileDescriptor)
             try { nci.run(java.io.BufferedInputStream(java.io.FileInputStream(fd.fileDescriptor))) } catch (_: IOException) { } finally { stream = null }; Log.i(TAG, "and off") } }, "msh-nfc-nci").apply { isDaemon = true }.start() }
 
-    override fun look(kinds: Int) { h.post { drop() }; c.runOnUiThread { if (c.isDestroyed) return@runOnUiThread; try { if (kinds == 0) adapter.disableReaderMode(c) else { var f = NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS
+    fun attach(a: Activity) { c = a }
+
+    override fun look(kinds: Int) { h.post { drop() }; val a = c; a.runOnUiThread { if (a.isDestroyed) return@runOnUiThread; try { if (kinds == 0) adapter.disableReaderMode(a) else { var f = NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS
         if (kinds and Nci.A != 0) f = f or NfcAdapter.FLAG_READER_NFC_A; if (kinds and Nci.B != 0) f = f or NfcAdapter.FLAG_READER_NFC_B; if (kinds and Nci.F != 0) f = f or NfcAdapter.FLAG_READER_NFC_F; if (kinds and Nci.V != 0) f = f or NfcAdapter.FLAG_READER_NFC_V
-        adapter.enableReaderMode(c, this, f, Bundle().apply { putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 1000) }) } } catch (e: RuntimeException) { Log.w(TAG, "look: $e") } } }
+        adapter.enableReaderMode(a, this, f, Bundle().apply { putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 1000) }) } } catch (e: RuntimeException) { Log.w(TAG, "look: $e") } } }
 
     override fun onTagDiscovered(t: Tag) { h.post { drop(); val a = NfcA.get(t); val b = NfcB.get(t); val f = NfcF.get(t); val v = NfcV.get(t); val iso = IsoDep.get(t); val w: TagTechnology = iso ?: a ?: b ?: f ?: v ?: return@post
         try { w.connect() } catch (e: IOException) { Log.w(TAG, "a tag that went at once"); return@post } catch (e: RuntimeException) { Log.w(TAG, "tag: $e"); return@post }
@@ -47,6 +50,6 @@ class Nfc private constructor(private val c: Activity, private val adapter: NfcA
 
     companion object { private const val TAG = "msh-nfc"; private var one: Nfc? = null
         /** HarmonyOS chooses its NFC programs by the chip's name in /sys; with none it only pretends. This one's are for plain NCI. */
-        @JvmStatic fun start(a: Activity, root: File) { if (one != null) return; val n = File(root, "sys/nfc/nfc_chip_type"); n.delete(); val x = NfcAdapter.getDefaultAdapter(a) ?: return // HarmonyOS makes it read-only
+        @JvmStatic fun start(a: Activity, root: File) { if (one != null) { one?.attach(a); return }; val n = File(root, "sys/nfc/nfc_chip_type"); n.delete(); val x = NfcAdapter.getDefaultAdapter(a) ?: return // HarmonyOS makes it read-only
             try { n.parentFile!!.mkdirs(); n.writeText("sn110u") } catch (e: IOException) { Log.w(TAG, "$e") }; one = Nfc(a, x) } }
 }

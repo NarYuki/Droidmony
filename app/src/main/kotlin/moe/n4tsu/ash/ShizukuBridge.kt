@@ -226,13 +226,17 @@ object ShizukuBridge {
             }
         }
         val ok = try { latch.await(6, TimeUnit.SECONDS) } catch (_: InterruptedException) { false }
+        var drop = false
         synchronized(lock) {
             if (!ok && service == null && binding === latch) {
                 binding = null
+                drop = true
                 android.util.Log.w("msh", "shizuku user service bind timeout")
             }
-            return service
+            if (!drop) return service
         }
+        try { if (safePingBinder()) Shizuku.unbindUserService(userServiceArgs(ctx), conn, true) } catch (_: Throwable) { }
+        return null
     }
 
     fun <T> withService(block: (IPrivilegedService) -> T): T? {

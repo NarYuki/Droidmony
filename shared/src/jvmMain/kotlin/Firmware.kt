@@ -216,9 +216,10 @@ object Firmware {
         ch.force(true)
         val pack = try {
             sink.openRead().use { look(it) }
-        } catch (e: IOException) {
+        } catch (e: Exception) {
             try { sink.abort() } finally { metaFile.delete() }
-            throw e
+            if (e is IOException) throw e
+            throw IOException(e.message ?: "$e")
         }
         sink.commit()
         metaFile.delete()
@@ -232,17 +233,35 @@ object Firmware {
     private fun le(b: ByteArray) = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
 
     /** Reads the table at the end of the zip. */
-    fun look(s: Source): Pack {
+    fun look(s: Source): Pack = try { look0(s) } catch (e: IOException) { throw e } catch (e: RuntimeException) { throw IOException("not an update package") }
+    private fun look0(s: Source): Pack {
+        if (s.size < 22) throw IOException("not an update package (no zip)")
         val n = minOf(s.size, 70000L).toInt(); val from = s.size - n; val t = s.open(from).use { it.full(n) }; val b = le(t)
         val e = (n - 22 downTo 0).firstOrNull { b.getInt(it) == 0x06054b50 && it + 22 + (b.getShort(it + 20).toInt() and 0xffff) == n } ?: throw IOException("not an update package (no zip)")
         var count = b.getShort(e + 10).toLong() and 0xffff; var size = b.getInt(e + 12).toLong() and 0xffffffff; var at = b.getInt(e + 16).toLong() and 0xffffffff
-        if (count == 0xffffL || size == 0xffffffff || at == 0xffffffff) { if (e < 20 || b.getInt(e - 20) != 0x07064b50) throw IOException("not an update package"); val z = le(s.open(b.getLong(e - 12)).use { it.full(56) }); if (z.getInt(0) != 0x06064b50) throw IOException("not an update package"); count = z.getLong(32); size = z.getLong(40); at = z.getLong(48) }
-        if (size > 1 shl 20 || count > 1000 || at < 0 || at > s.size - size) throw IOException("not an update package"); val d = le(s.open(at).use { it.full(size.toInt()) }); var p = 0; var info = ""; var big: LongArray? = null
-        repeat(count.toInt()) { if (p + 46 > size || d.getInt(p) != 0x02014b50) throw IOException("a damaged zip"); val how = d.getShort(p + 10).toInt(); var packed = d.getInt(p + 20).toLong() and 0xffffffff; var plain = d.getInt(p + 24).toLong() and 0xffffffff; val nl = d.getShort(p + 28).toInt() and 0xffff; val xl = d.getShort(p + 30).toInt() and 0xffff; val cl = d.getShort(p + 32).toInt() and 0xffff; var where = d.getInt(p + 42).toLong() and 0xffffffff
-            val name = String(d.array(), p + 46, nl); var x = p + 46 + nl; val end = x + xl; while (x + 4 <= end) { val id = d.getShort(x).toInt() and 0xffff; val l = d.getShort(x + 2).toInt() and 0xffff; if (id == 1) { var q = x + 4; if (plain == 0xffffffff) { plain = d.getLong(q); q += 8 }; if (packed == 0xffffffff) { packed = d.getLong(q); q += 8 }; if (where == 0xffffffff) where = d.getLong(q) }; x += 4 + l }; p = end + cl
-            if (name == "update.bin" || name == "package_info" || name == "packageinfo.mbn") { val h = le(s.open(where).use { it.full(30) }); if (h.getInt(0) != 0x04034b50) throw IOException("a damaged zip"); val body = where + 30 + (h.getShort(26).toInt() and 0xffff) + (h.getShort(28).toInt() and 0xffff); if (body + packed > s.size) throw IOException("the package is cut off")
-                if (name == "update.bin") { if (how != 8) throw IOException("update.bin is packed in a way not known here ($how)"); big = longArrayOf(body, packed, plain) } else if (info.isEmpty() && packed < 65536) { val raw = s.open(body).use { it.full(packed.toInt()) }; info = if (how == 0) String(raw) else { val i = Inflater(true); i.setInput(raw + 0); val o = ByteArray(65536); String(o, 0, i.inflate(o)).also { i.end() } } } } }
+        if (count == 0xffffL || size == 0xffffffff || at == 0xffffffff) {
+            if (e < 20 || b.getInt(e - 20) != 0x07064b50) throw IOException("not an update package")
+            val zAt = b.getLong(e - 12); if (zAt < 0 || zAt > s.size - 56) throw IOException("not an update package")
+            val z = le(s.open(zAt).use { it.full(56) }); if (z.getInt(0) != 0x06064b50) throw IOException("not an update package"); count = z.getLong(32); size = z.getLong(40); at = z.getLong(48)
+        }
+        if (size < 0 || size > 1 shl 20 || count <= 0 || count > 1000 || at < 0 || at > s.size - size) throw IOException("not an update package")
+        val len = size.toInt(); val d = le(s.open(at).use { it.full(len) }); var p = 0; var info = ""; var big: LongArray? = null
+        repeat(count.toInt()) { if (p + 46 > len || d.getInt(p) != 0x02014b50) throw IOException("a damaged zip")
+            val how = d.getShort(p + 10).toInt(); var packed = d.getInt(p + 20).toLong() and 0xffffffff; var plain = d.getInt(p + 24).toLong() and 0xffffffff; val nl = d.getShort(p + 28).toInt() and 0xffff; val xl = d.getShort(p + 30).toInt() and 0xffff; val cl = d.getShort(p + 32).toInt() and 0xffff; var where = d.getInt(p + 42).toLong() and 0xffffffff
+            if (p + 46 + nl + xl + cl > len) throw IOException("a damaged zip")
+            val name = String(d.array(), p + 46, nl); var x = p + 46 + nl; val end = x + xl
+            while (x + 4 <= end) { val id = d.getShort(x).toInt() and 0xffff; val l = d.getShort(x + 2).toInt() and 0xffff; if (x + 4 + l > end) throw IOException("a damaged zip"); if (id == 1) { var q = x + 4; if (plain == 0xffffffff) { if (q + 8 > end) throw IOException("a damaged zip"); plain = d.getLong(q); q += 8 }; if (packed == 0xffffffff) { if (q + 8 > end) throw IOException("a damaged zip"); packed = d.getLong(q); q += 8 }; if (where == 0xffffffff) { if (q + 8 > end) throw IOException("a damaged zip"); where = d.getLong(q) } }; x += 4 + l }
+            p = end + cl
+            if (name == "update.bin" || name == "package_info" || name == "packageinfo.mbn") {
+                if (packed < 0 || where < 0 || where > s.size - 30) throw IOException("the package is cut off")
+                val h = le(s.open(where).use { it.full(30) }); if (h.getInt(0) != 0x04034b50) throw IOException("a damaged zip"); val body = where + 30 + (h.getShort(26).toInt() and 0xffff) + (h.getShort(28).toInt() and 0xffff); if (body < 0 || body > s.size || packed > s.size - body) throw IOException("the package is cut off")
+                if (name == "update.bin") { if (how != 8) throw IOException("update.bin is packed in a way not known here ($how)"); big = longArrayOf(body, packed, plain) } else if (info.isEmpty() && packed < 65536) { val raw = s.open(body).use { it.full(packed.toInt()) }; info = infoText(raw, how) } } }
         val u = big ?: throw IOException("no update.bin: not a full update package"); val i = Settings(info); return Pack(i["deviceModel"], i["versionCode"], u[0], u[1], u[2])
+    }
+    private fun infoText(raw: ByteArray, how: Int): String = when (how) {
+        0 -> String(raw)
+        8 -> { val i = Inflater(true); try { i.setInput(raw); val o = ByteArray(1 shl 16); val out = ByteArrayOutputStream(); while (true) { val k = i.inflate(o); if (k > 0) { out.write(o, 0, k); if (out.size() > 1 shl 20) throw IOException("package_info is too large") } else if (i.finished() || i.needsInput() || i.needsDictionary()) break }; if (!i.finished()) throw IOException("a damaged zip"); String(out.toByteArray()) } finally { i.end() } }
+        else -> throw IOException("package_info is packed in a way not known here ($how)")
     }
 
     class Part(val name: String, val at: Long, val size: Long, val sha: String)

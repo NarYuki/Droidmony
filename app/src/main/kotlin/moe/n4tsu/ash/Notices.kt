@@ -26,13 +26,13 @@ object Notices {
 
     /** From the start of a container to its end, and again when the setting changes. `fresh`: what lies there is from the last time. */
     @JvmStatic fun follow(c: Context, device: String, at: File, on: Boolean, fresh: Boolean) { app = c.applicationContext; h.post { if (on == (watch != null)) return@post; if (!on) { stop(); return@post }
-        id = device; root = at; val d = File(at, "dev/msh/notes"); d.mkdirs(); clear(); dir = d; if (fresh) d.listFiles()?.forEach { if (it.isFile) it.delete() }
+        if (id != device || root != at) apps.clear(); id = device; root = at; val d = File(at, "dev/msh/notes"); d.mkdirs(); clear(); dir = d; if (fresh) d.listFiles()?.forEach { if (it.isFile) it.delete() }
         watch = object : FileObserver(d, MOVED_TO or DELETE) { override fun onEvent(e: Int, f: String?) { if (f == null || !Notice.named(f)) return; h.post { if (e and DELETE != 0) gone(f) else show(f) } } }.also { it.startWatching() }
         d.list()?.filter(Notice::named)?.forEach(::show) } }
     /** Before the process ends: nothing of HarmonyOS stays behind. */
     @JvmStatic fun end(c: Context) { app = c.applicationContext; watch?.stopWatching(); cancel() }
     private fun stop() { watch?.stopWatching(); watch = null; dir = null; clear() }
-    private fun clear() { last.clear(); cancel() }
+    private fun clear() { last.clear(); apps.clear(); cancel() }
     private fun cancel() { try { notes.activeNotifications.filter { it.tag?.startsWith(TAG) == true }.forEach { notes.cancel(it.tag, it.id) } } catch (e: RuntimeException) { android.util.Log.w("msh", "notices", e) } }
     /** A container that is deleted takes its channels with it. */
     fun forget(c: Context, device: String) = c.getSystemService(NotificationManager::class.java).deleteNotificationChannelGroup("harmony/$device")
@@ -61,7 +61,7 @@ object Notices {
         notes.notify(TAG + f, NOTE, b.build())
     }
     private fun picture(f: File): Bitmap? = try { val x = f.readBytes(); val b = ByteBuffer.wrap(x).order(ByteOrder.LITTLE_ENDIAN); val w = b.getInt(); val y = b.getInt(); val k = b.getInt(); if (w !in 1..2048 || y !in 1..2048 || x.size != 12 + w * y * 4) null else {
-        if (k == 4) for (i in 12 until x.size step 4) { val r = x[i]; x[i] = x[i + 2]; x[i + 2] = r }; Bitmap.createBitmap(w, y, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(ByteBuffer.wrap(x, 12, w * y * 4)) } } } catch (e: java.io.IOException) { null }
+        if (k == 4) for (i in 12 until x.size step 4) { val r = x[i]; x[i] = x[i + 2]; x[i + 2] = r }; Bitmap.createBitmap(w, y, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(ByteBuffer.wrap(x, 12, w * y * 4)) } } } catch (e: Exception) { null }
 
     private fun app(bundle: String): App = apps[bundle] ?: Names.of(app, root, bundle)[bundle]?.let { x -> App(x.name, x.icon?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }).also { apps[bundle] = it } } ?: App(bundle, null)
 }

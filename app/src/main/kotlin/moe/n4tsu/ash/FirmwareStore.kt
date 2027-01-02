@@ -222,20 +222,26 @@ object FirmwareStore {
                 val updated = try { resolver.update(savedUri, pendingValues(withExpiry = true), null, null) }
                 catch (_: Exception) { resolver.update(savedUri, pendingValues(withExpiry = false), null, null) }
                 if (updated > 0) {
-                    resolver.openFileDescriptor(savedUri, "rw")?.let { return MediaSink(c, savedUri, it) }
+                    val pfd = try { resolver.openFileDescriptor(savedUri, "rw") } catch (_: Exception) { null }
+                    if (pfd != null) return MediaSink(c, savedUri, pfd)
+                    try { resolver.delete(savedUri, null, null) } catch (_: Exception) {}
                 }
-                mf.delete()
-            } catch (_: Exception) { mf.delete() }
+            } catch (_: Exception) {}
+            mf.delete()
         }
+        var uri: Uri? = null
+        var opened = false
         try {
-            val uri = try { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, pendingValues(fileName, withExpiry = true)) }
+            uri = try { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, pendingValues(fileName, withExpiry = true)) }
             catch (_: Exception) { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, pendingValues(fileName, withExpiry = false)) }
             if (uri != null) {
-                val pfd = resolver.openFileDescriptor(uri, "rw")
-                if (pfd != null) return MediaSink(c, uri, pfd)
-                resolver.delete(uri, null, null)
+                val pfd = try { resolver.openFileDescriptor(uri, "rw") } catch (_: Exception) { null }
+                if (pfd != null) { opened = true; return MediaSink(c, uri, pfd) }
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+        } finally {
+            if (uri != null && !opened) try { c.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+        }
 
         val dir = privDir(c)
         val dest = File(dir, fileName)
