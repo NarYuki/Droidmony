@@ -50,6 +50,7 @@ class Menu : ComponentActivity() {
         Head(d.name, if (g == Stage.READY && x != null) "${x.fps.toInt()} FPS · CPU ${x.cpu.toInt()}% · ${Meter.size(x.memory)}" else l.t(g.text), { Face(d.kind, true) }) { FilledTonalIconButton({ close(null) }, shapes = IconButtonDefaults.shapes()) { Sign(R.drawable.ic_close, t(R.string.close)) } }
         val appCtx = androidx.compose.ui.platform.LocalContext.current
         var pip by remember { mutableStateOf(Store.app(appCtx).on(Settings.PIP)) }
+        var pinned by remember { mutableStateOf(Store.app(appCtx).on(Settings.SCREEN_PIN)) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Quick(R.drawable.ic_arrow_back, t(R.string.back), size = 48.dp) { close { l.key(d.id, 158) } }
             Quick(R.drawable.ic_lock, t(R.string.lock), size = 48.dp) { close { l.key(d.id, 116) } }
@@ -57,6 +58,13 @@ class Menu : ComponentActivity() {
             Quick(R.drawable.ic_speed, t(R.string.meter), d.conf.on(Settings.OVERLAY), size = 48.dp) { l.set(d.id, Settings.OVERLAY, if (d.conf.on(Settings.OVERLAY)) "0" else "1") }
             Quick(R.drawable.ic_visibility, t(R.string.stay_on), d.conf.on(Settings.AWAKE), size = 48.dp) { l.set(d.id, Settings.AWAKE, if (d.conf.on(Settings.AWAKE)) "0" else "1") }
             Quick(R.drawable.ic_picture_in_picture, t(R.string.pip_short), pip, size = 48.dp) { pip = !pip; Store.app(appCtx, Settings.PIP, if (pip) "1" else "0") }
+        }
+        Group {
+            switch(R.drawable.ic_pin, t(R.string.screen_pinning), t(R.string.screen_pinning_note), pinned) { want ->
+                pinned = want
+                Store.app(appCtx, Settings.SCREEN_PIN, if (want) "1" else "0")
+                close(null)
+            }
         }
         Group { page(R.drawable.ic_terminal, l.t(R.string.root_shell), l.t(R.string.type_commands)) { close { l.page("device/${d.id}/shell") } }; page(R.drawable.ic_description, l.t(R.string.logs), "hilog · kernel · init · runtime") { close { l.page("device/${d.id}/logs") } }; page(R.drawable.ic_tune, l.t(R.string.all_about_this_container), l.t(R.string.apps_files_system)) { close { l.page("device/${d.id}") } } }
         val h = ButtonDefaults.MediumContainerHeight; var sure by remember { mutableStateOf(false) }; if (sure) Sure(t(R.string.switch_harmonyos_off), t(R.string.it_is_shut_down_in), t(R.string.switch_off), close = { sure = false }) { close { l.stop(d.id) } }

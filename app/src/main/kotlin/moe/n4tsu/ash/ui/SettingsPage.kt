@@ -30,6 +30,7 @@ import kotlinx.coroutines.*
     DisposableEffect(lifecycleOwner, c) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                s = Store.app(c)
                 scope.launch { shizukuStatus = withContext(Dispatchers.IO) { ShizukuBridge.status(c) } }
             }
         }
@@ -49,7 +50,11 @@ import kotlinx.coroutines.*
             switch(R.drawable.ic_refresh, l.t(R.string.check_when_the_app_starts), null, s.on(Settings.CHECK)) { Store.app(c, Settings.CHECK, if (it) "1" else "0"); s = Store.app(c) } }
         Group(t(R.string.start)) { switch(R.drawable.ic_play_arrow, t(R.string.start_the_last_container_with), null, s.on(Settings.AUTOSTART)) { Store.app(c, Settings.AUTOSTART, if (it) "1" else "0"); s = Store.app(c) } }
         Group(t(R.string.menu_over_harmonyos), t(R.string.if_three_fingers_already_do_settings)) {
-            choice(R.drawable.ic_menu, t(R.string.open_it_with), listOf("swipe" to l.t(R.string.n_3_fingers), "button" to l.t(R.string.button), "both" to l.t(R.string.both)), s[Settings.MENU]) { Store.app(c, Settings.MENU, it); s = Store.app(c) } }
+            choice(R.drawable.ic_menu, t(R.string.open_it_with), listOf("swipe" to l.t(R.string.n_3_fingers), "button" to l.t(R.string.button), "both" to l.t(R.string.both)), s[Settings.MENU]) { Store.app(c, Settings.MENU, it); s = Store.app(c) }
+            switch(R.drawable.ic_pin, l.t(R.string.screen_pinning), l.t(R.string.screen_pinning_note), s.on(Settings.SCREEN_PIN)) { want ->
+                Store.app(c, Settings.SCREEN_PIN, if (want) "1" else "0"); s = Store.app(c)
+                if (want) l.running.keys.firstOrNull()?.let { l.show(it) }
+            } }
         Group { switch(R.drawable.ic_picture_in_picture, l.t(R.string.picture_in_picture), null, s.on(Settings.PIP)) { Store.app(c, Settings.PIP, if (it) "1" else "0"); s = Store.app(c) } }
         Group(t(R.string.background), t(R.string.background_note)) {
             switch(R.drawable.ic_layers, l.t(R.string.background_running), l.t(R.string.background_running_note), s.on(Settings.BG_RUN)) { Store.app(c, Settings.BG_RUN, if (it) "1" else "0"); s = Store.app(c); Running.notifyApp(c) }
