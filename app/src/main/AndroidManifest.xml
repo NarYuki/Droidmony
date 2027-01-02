@@ -7,6 +7,10 @@
   <uses-permission android:name="android.permission.READ_BASIC_PHONE_STATE"/>
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
+  <uses-permission android:name="android.permission.NFC"/>
   <uses-permission android:name="android.permission.CAMERA"/>
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
@@ -15,6 +19,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <!-- the two limits that would stop HarmonyOS (Limits.kt) -->
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
@@ -26,6 +31,8 @@
   </queries>
   <uses-feature android:name="android.hardware.microphone" android:required="false"/>
   <uses-feature android:name="android.hardware.camera" android:required="false"/>
+  <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+  <uses-feature android:name="android.hardware.nfc" android:required="false"/>
   <application android:name=".AshApp" android:label="Droidmony" android:icon="@mipmap/icon" android:allowBackup="false" android:supportsRtl="true" android:dataExtractionRules="@xml/keep" android:theme="@style/Page" android:enableOnBackInvokedCallback="true">
     <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku" android:multiprocess="false" android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
     <activity android:name=".Home" android:process=":home" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:theme="@style/Page" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|layoutDirection|locale|fontScale">
@@ -33,12 +40,19 @@
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
     </activity>
     <!-- HarmonyOS' screen: a window of its own beside Droidmony's pages -->
-    <activity android:name=".Main" android:label="HarmonyOS" android:taskAffinity="moe.n4tsu.ash.screen" android:exported="false" android:launchMode="singleTask" android:supportsPictureInPicture="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"/>
+    <activity android:name=".Main" android:label="HarmonyOS" android:taskAffinity="moe.n4tsu.ash.screen" android:exported="false" android:launchMode="singleTask" android:supportsPictureInPicture="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density">
+      <property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true" />
+    </activity>
+    <!-- HarmonyOS' second screen on a monitor with Android's own desktop -->
+    <activity android:name=".Desktop" android:label="HarmonyOS" android:taskAffinity="moe.n4tsu.ash.monitor" android:exported="false" android:launchMode="singleTask" android:resizeableActivity="true" android:enableOnBackInvokedCallback="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|layoutDirection|locale|fontScale"/>
     <!-- the menu that three fingers bring over HarmonyOS' screen; one of Droidmony's pages, so it lives with them -->
     <activity android:name=".Menu" android:process=":home" android:exported="false" android:taskAffinity="moe.n4tsu.ash.screen" android:excludeFromRecents="true" android:theme="@style/Over" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|layoutDirection|locale|fontScale"/>
     <!-- HarmonyOS goes on while another app is in front -->
     <service android:name=".Running" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Runs the operating system of a container the user has started"/></service>
     <receiver android:name=".Notices$Dropped" android:exported="false"/>
+    <receiver android:name=".Calls$Declined" android:exported="false"/>
+    <!-- a call that rings in HarmonyOS, over Android's lock -->
+    <activity android:name=".Ring" android:exported="false" android:launchMode="singleInstance" android:taskAffinity="moe.n4tsu.ash.ring" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" android:theme="@style/Ring"/>
     <service android:name=".Work" android:process=":home" android:exported="false" android:foregroundServiceType="dataSync"/>
     <!-- the containers' Download, Documents and Desktop in Android's app Files -->
     <provider android:name=".Shelf" android:process=":home" android:authorities="${applicationId}.documents" android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS"><intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER"/></intent-filter></provider>

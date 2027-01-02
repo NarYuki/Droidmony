@@ -3,7 +3,7 @@ import { window } from '@kit.ArkUI';
 
 /** The window reaches under the system's bars; how much they cover is kept for the pages. */
 export default class EntryAbility extends UIAbility {
-  onCreate(): void { this.onNewWant(); } onNewWant(): void { const w = this.lastRequestWant, fd = w.fds?.installHap, k = 'hapOffer'; if (fd !== undefined && fd >= 0) { AppStorage.setOrCreate(k, (AppStorage.get<string[]>(k) ?? []).concat(String(fd), w.action === 'moe.n4tsu.ash.action.INSTALL_HAP_FD' ? String(w.parameters?.['ohos.extra.param.key.callerRequestCode'] || '') : '', String(Date.now()))); } }
+  onCreate(): void { this.onNewWant(); } onNewWant(): void { const w = this.lastRequestWant, fd = w.fds?.installHap, k = 'hapOffer'; if (fd !== undefined && fd >= 0) { AppStorage.setOrCreate(k, (AppStorage.get<string[]>(k) ?? []).concat(String(fd), w.action === 'moe.n4tsu.ash.action.INSTALL_HAP_FD' ? String(w.parameters?.['ohos.extra.param.key.callerRequestCode'] || '') : '', String(Date.now()), String(w.parameters?.['ohos.aafwk.param.callerBundleName'] || ''))); } }
   onWindowStageCreate(stage: window.WindowStage): void {
     const w = stage.getMainWindowSync();
     const keep = (): void => {

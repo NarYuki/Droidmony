@@ -1,6 +1,6 @@
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { uiMaterial } from '@kit.ArkUI';
-import { Door, Pack, Packs, Way, size, Started, why } from './Door';
+import { App, Apps, Door, Pack, Packs, Way, size, Started, why } from './Door';
 import { Back, Card, glass, Item, Wide } from './Glass';
 
 /** Choosing packages, looking into them, and the installation: a sheet over all pages. */
@@ -15,12 +15,13 @@ export class Install {
   @StorageLink('packages') @Watch('look') files: string[] = []; @StorageLink('installed') installed: number = 0; @State open: boolean = false; @StorageProp('tall') tall: number = 2400; @StorageProp('wide') wide: number = 0; @State packs: Pack[] = []; @State wrong: ResourceStr = ''; @State grant: boolean = true; @State p: Way | null = null; private turn: number = 0;
   aboutToAppear(): void { Back.add(() => { if (!this.open) { return false; } if (!this.busy()) { this.open = false; } return true; }); }
   busy(): boolean { return this.p !== null && !this.p.done && !this.p.error; }
-  @StorageLink('hapOffer') @Watch('onDidBuild') offer: string[] = []; private active: string[] = []; private pending: string[][] = []; private copying: boolean = false; async onDidBuild(): Promise<void> { if (this.copying || !this.offer.length) { return; } this.copying = true; const fd = Number(this.offer[0]), caller = this.offer[1], n = Door.fresh('-package.hap'), t = this.turn;
-    try { if (!caller || this.active.length || this.files.length || this.pending.length || Date.now() - Number(this.offer[2]) > 15000 || !(await fs.stat(fd)).isFile()) { throw new Error(); } await fs.copyFile(fd, Door.data(n)); if (t !== this.turn || !AppStorage.set('packages', [n])) { throw new Error(); } this.active = [n, caller]; } catch (e) { Door.drop(n); if (caller) { Door.context.backToCallerAbilityWithResult({ resultCode: 2 }, caller).catch(() => {}); } } finally { fs.closeSync(fd); this.copying = false; this.offer = this.offer.slice(3); } }
+  @StorageLink('hapOffer') @Watch('onDidBuild') offer: string[] = []; private active: string[] = []; private pending: string[][] = []; private copying: boolean = false; /** The app that asks; HarmonyOS names it, not the app itself. */ @State asker: string = ''; async onDidBuild(): Promise<void> { if (this.copying || !this.offer.length) { return; } this.copying = true; const fd = Number(this.offer[0]), caller = this.offer[1], who = this.offer[3], n = Door.fresh('-package.hap'), t = this.turn;
+    try { if (!caller || !who || this.active.length || this.files.length || this.pending.length || Date.now() - Number(this.offer[2]) > 15000 || !(await fs.stat(fd)).isFile()) { throw new Error(); } await fs.copyFile(fd, Door.data(n)); if (t !== this.turn) { throw new Error(); } this.asker = who; if (!AppStorage.set('packages', [n])) { throw new Error(); } this.active = [n, caller]; this.named(who); } catch (e) { if (!this.active.length) { this.asker = ''; } Door.drop(n); if (caller) { Door.context.backToCallerAbilityWithResult({ resultCode: 2 }, caller).catch(() => {}); } } finally { fs.closeSync(fd); this.copying = false; this.offer = this.offer.slice(4); } }
+  async named(who: string): Promise<void> { try { const a = (await Door.ask<Apps>({ do: 'apps' })).apps.find((x: App) => x.bundle === who); if (a && a.name && a.name !== who && this.asker === who) { this.asker = `${a.name} (${who})`; } } catch (e) { /* its bundle name stays */ } }
   async look(): Promise<void> {
     if (this.active.length && this.files.length) { if (this.files[0] !== this.active[0]) { this.pending.push(this.files.slice()); this.files = [this.active[0]]; } return; }
-    if (!this.files.length && (this.active.length || this.pending.length)) { const t = this.turn, resultCode = this.p?.done ? 0 : this.p?.error || this.wrong || this.packs[0]?.error ? 2 : 1; this.getUIContext().postFrameCallback({ onFrame: () => {}, onIdle: () => { if (t !== this.turn) { return; } const caller = this.active[1]; this.active = []; if (caller) { Door.context.backToCallerAbilityWithResult({ resultCode }, caller).catch(() => {}); } if (this.pending.length) { this.files = this.pending.shift()!; } } }); }
-    if (this.files.length === 0) { return; } const t = ++this.turn; this.packs = []; this.wrong = ''; this.p = null; this.grant = true; this.open = true;
+    if (!this.files.length && (this.active.length || this.pending.length)) { const t = this.turn, resultCode = this.p?.done ? 0 : this.p?.error || this.wrong || this.packs[0]?.error ? 2 : 1; this.getUIContext().postFrameCallback({ onFrame: () => {}, onIdle: () => { if (t !== this.turn) { return; } const caller = this.active[1]; this.active = []; this.asker = ''; if (caller) { Door.context.backToCallerAbilityWithResult({ resultCode }, caller).catch(() => {}); } if (this.pending.length) { this.files = this.pending.shift()!; } } }); }
+    if (this.files.length === 0) { return; } const t = ++this.turn; this.packs = []; this.wrong = ''; this.p = null; this.grant = !this.asker; this.open = true;
     try { const p = await Door.ask<Packs>({ do: 'inspect', files: this.files }, 120); if (t === this.turn) { this.packs = p.packages; } } catch (e) { if (t === this.turn) { this.wrong = why(e as Error); } }
   }
   async go(): Promise<void> {
@@ -35,6 +36,7 @@ export class Install {
     Scroll() {
       Column({ space: 14 }) {
         Text($r('app.string.install')).fontSize(22).fontWeight(FontWeight.Bold).width('100%').padding({ left: 8 })
+        if (this.asker) { Text($r('app.string.asked_by', this.asker)).fontSize(14).fontColor($r('sys.color.font_secondary')).width('100%').padding({ left: 8, right: 8 }) }
         if (this.wrong) { this.said($r('sys.symbol.xmark_circle_fill'), $r('app.color.warn'), $r('app.string.failed'), this.wrong) }
         else if (this.packs.length === 0) { Column({ space: 14 }) { LoadingProgress().width(44).height(44).color($r('app.color.accent')); Text($r('app.string.reading')).fontSize(14).fontColor($r('sys.color.font_secondary')) }.padding(32) }
         else if (this.p?.done) { this.said($r('sys.symbol.checkmark_circle_fill'), $r('app.color.good'), $r('app.string.installed'), this.packs.filter((x: Pack) => !x.error).map((x: Pack) => x.bundle).join('\n')) }

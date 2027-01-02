@@ -113,6 +113,10 @@
    "value": "署名あり"
   },
   {
+   "name": "asked_by",
+   "value": "%sからの依頼"
+  },
+  {
    "name": "unsigned",
    "value": "署名なし。Droidmonyが署名します"
   },
