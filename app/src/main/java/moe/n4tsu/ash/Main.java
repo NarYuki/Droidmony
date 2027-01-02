@@ -527,12 +527,11 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   /** A monitor at its own size and with the scale that fits it. By itself HarmonyOS draws one with few dots as large as the phone's screen, with that one's scale, and makes the picture smaller. What the user has set in HarmonyOS stays. */
   void ownSize() throws IOException { String k = "off_screen_rendering_switch"; File f = new File(root, "sys_prod/etc/settings_data/default_settings.json"); if (f.exists()) { String was = Store.read(f); if (!was.contains(k)) put(f, was.replaceFirst("\"settings\"\\s*:\\s*\\[", "$0\n    { \"name\": \"" + k + "\", \"value\": \"0\" },")); }
     for (String n : new String[]{"settingsdata.db", "settingsdata_slave.db"}) { f = new File(root, "data/app/el1/0/database/com.ohos.settingsdata/entry/rdb/" + n); if (f.exists()) try (android.database.sqlite.SQLiteDatabase d = android.database.sqlite.SQLiteDatabase.openDatabase(f.getPath(), null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE | android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS | android.database.sqlite.SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING, x -> { })) { d.execSQL("insert or ignore into SETTINGSDATA (KEYWORD, VALUE) values (?, '0')", new Object[]{k}); } catch (RuntimeException e) { android.util.Log.w("msh", "settings: " + e); } } }
-  /** P50 Pro (Kirin 9000 / Mali-G78) firmware sets GpuApitype=2, which corrupts parts of the UI. The firmware copies are read before msh.para, so rewrite them to 1. */
+  /** P50 Pro (Kirin 9000 / Mali-G78) firmware sets GpuApitype=2, which corrupts parts of the UI. The firmware copies are read before msh.para, so rewrite them to 1. The base/hw_defaults.para copy is the unmodified firmware backup identity() restores from, so leave it alone. */
   void fixGpuPara() throws IOException {
     boolean mali = new File("/dev/mali0").exists();
     String custom = Store.read(Store.parameters(this, id));
     fixGpuFile(new File(root, "sys_prod/etc/param/hw_defaults.para"), mali, custom);
-    fixGpuFile(new File(base, "hw_defaults.para"), mali, custom);
     File[] variants = new File(root, "sys_prod/variant/hw_oem").listFiles();
     if (variants != null) for (File v : variants) fixGpuFile(new File(v, "etc/param/hw_defaults.para"), mali, custom);
   }
