@@ -243,7 +243,7 @@ class Tests {
             val a = ArkWeb.config(was, "vulkan"); val b = ArkWeb.config(a, "gles"); assertEquals(was, ArkWeb.config(was, "auto")); assertEquals(a, ArkWeb.config(a, "vulkan")); assertEquals(a, ArkWeb.config(b, "vulkan")); assertEquals(was, ArkWeb.config(a, "auto")); assertEquals(was, ArkWeb.config(b, "")) }
         assertTrue("  <initConfig><!--droidmony--><enableVulkanConfig>$v" in ArkWeb.config(firmware, "vulkan")); assertTrue("<WEB><!--droidmony--><deleteArgsConfig><enableVulkanConfig>$v" in ArkWeb.config(firmware, "gles"))
         val two = ArkWeb.config("<WEB><initConfig></initConfig><deleteArgsConfig><a/></deleteArgsConfig></WEB>", "gles"); assertEquals(1, Regex("<deleteArgsConfig>").findAll(two).count()); assertTrue(v in two)
-        assertTrue(ArkWeb.config("", "vulkan").let { "<WEB><!--droidmony--><enableVulkanConfig>$v" in it && it.endsWith("</WEB>\n") }); assertEquals("no xml", ArkWeb.config("no xml", "gles"))
+        assertTrue(ArkWeb.config("", "vulkan").let { "<WEB><!--droidmony--><initConfig><enableVulkanConfig>$v</enableVulkanConfig></initConfig><!--/droidmony-->" in it && it.endsWith("</WEB>\n") }); assertEquals("no xml", ArkWeb.config("no xml", "gles"))
     }
     @Test fun link() {
         val s = Settings(); val real = "state=5\nsim=44010\nsimname=A\nnet=44010\nnetname=A\nlevel=3\ntype=13\nzone=32400\n"

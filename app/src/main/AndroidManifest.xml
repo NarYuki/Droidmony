@@ -39,7 +39,9 @@
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
     </activity>
     <!-- HarmonyOS' screen: a window of its own beside Droidmony's pages -->
-    <activity android:name=".Main" android:label="HarmonyOS" android:taskAffinity="moe.n4tsu.ash.screen" android:exported="false" android:launchMode="singleTask" android:supportsPictureInPicture="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density"/>
+    <activity android:name=".Main" android:label="HarmonyOS" android:taskAffinity="moe.n4tsu.ash.screen" android:exported="false" android:launchMode="singleTask" android:supportsPictureInPicture="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density">
+      <property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true" />
+    </activity>
     <!-- HarmonyOS' second screen on a monitor with Android's own desktop -->
     <activity android:name=".Desktop" android:label="HarmonyOS" android:taskAffinity="moe.n4tsu.ash.monitor" android:exported="false" android:launchMode="singleTask" android:resizeableActivity="true" android:enableOnBackInvokedCallback="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|layoutDirection|locale|fontScale"/>
     <!-- the menu that three fingers bring over HarmonyOS' screen; one of Droidmony's pages, so it lives with them -->

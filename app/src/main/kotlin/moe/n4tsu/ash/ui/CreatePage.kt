@@ -125,6 +125,7 @@ import kotlinx.coroutines.*
                     pick(R.drawable.ic_lan, l.t(R.string.another_address), l.t(R.string.a_full_package_on_a), net == null) { offer = "" }
                 }
                 if (net == null) { val bad = url.isNotEmpty() && !NetSource.good(url); OutlinedTextField(url, { url = it.trim() }, Modifier.fillMaxWidth(), label = { Text("URL") }, placeholder = { Text("https://…/update_full_base.zip") }, isError = bad, supportingText = if (bad) { { Text(t(R.string.only_addresses_of_huaweis_servers)) } } else null, shape = MaterialTheme.shapes.large, maxLines = 4) }
+                if (!Limits.cpuPhoneGood && kind == "phone") Notice(R.drawable.ic_warning, t(R.string.cpu_phone_firmware_unsupported), false)
                 if (cachedHit != null) Notice(R.drawable.ic_check_circle, t(R.string.cached_firmware_found, cachedHit.name))
                 else {
                     partialHit?.let { pt -> Notice(R.drawable.ic_download, t(R.string.resume_available_notice, Meter.size(pt.downloaded), Meter.size(pt.total))) }
@@ -168,6 +169,7 @@ import kotlinx.coroutines.*
                 if (room != null) Room(room, l.free, enough)
                 if (!ramOk) Notice(R.drawable.ic_error, t(R.string.memory_too_low), true)
                 else if (!ramGood) Notice(R.drawable.ic_warning, t(R.string.memory_tight), false)
+                if (!Limits.cpuPhoneGood && kind == "phone") Notice(R.drawable.ic_warning, t(R.string.cpu_phone_firmware_unsupported), false)
                 if (streamWouldFit) FilledTonalButton({ keepZip = false }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) { Text(t(R.string.switch_to_stream_install, Meter.size(extraZipPeak))) }
             }
         }
