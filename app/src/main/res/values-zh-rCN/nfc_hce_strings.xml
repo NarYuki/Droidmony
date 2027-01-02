@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="nfc_hce_service">将 NFC 卡模拟转发给鸿蒙</string>
+  <string name="nfc_hce_group">鸿蒙 NFC 卡片</string>
+</resources>

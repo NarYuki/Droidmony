@@ -35,6 +35,13 @@ class NciTest {
         .say("100002 0102", credit).say("000001 03", credit).then("1000ff" + "05".repeat(255), "000001 05") { assertEquals("send 010203", did.last()); nci.answered(ByteArray(256) { 5 }) }
         .say("211000", "41100100").then("61100103") { nci.here(false) }.go()
 
+    /** Card emulation: HarmonyOS listens, Android's reader sends an APDU, HarmonyOS' HCE answer goes back. */
+    @Test fun hce() = Talk().say("210305 02 8001 0001", "41030100").then { assertEquals(listOf("look 1"), did); did.clear() }
+        .then("61050c 01 02 04 80 ff 01 00 00 00 00 00 00", "000004 00a40400") { var r: ByteArray? = null; assertTrue(nci.card(hex("00a40400")) { r = it }) }
+        .say("000002 9000", credit).then("6106020000") { nci.cardGone() }.then { assertTrue(did.isEmpty()) }
+        .say("210303 01 0001", "41030100").then { assertEquals(listOf("look 1"), did); did.clear() }
+        .then { assertFalse(nci.card(hex("00a40400")) {}) }.go()
+
     @Test fun others() = looking().then { nci.found(Nci.Tag(Nci.V, ByteArray(8))) }.then("61051d 01 01 03 02 ff 01 12 01 10 0102030405060708 1112131415161718 02 01 01 00") { nci.found(Nci.Tag(Nci.F, hex("0102030405060708"), answer = hex("01020304050607081112131415161718"))) }
         .say("210804 ffff 00 00", "41080100", "610813 00 01 10 01020304050607081112131415161718").go()
 }

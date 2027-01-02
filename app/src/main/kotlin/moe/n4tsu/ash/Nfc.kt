@@ -1,8 +1,10 @@
 package moe.n4tsu.ash
 
 import android.app.Activity
+import android.content.ComponentName
 import android.nfc.NfcAdapter
 import android.nfc.Tag
+import android.nfc.cardemulation.CardEmulation
 import android.nfc.tech.*
 import android.os.Bundle
 import android.os.Handler
@@ -13,9 +15,12 @@ import droidmony.Nci
 import droidmony.Tags
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * HarmonyOS' NFC, done with Android's: shared's Nci.kt plays the chip, this reads the tags.
+ * HarmonyOS' NFC, done with Android's: shared's Nci.kt plays the chip, this reads the tags and relays card emulation.
  * While HarmonyOS looks for tags and Droidmony is in front, tags are HarmonyOS' and not Android's. With Android's NFC off there are none.
  */
 class Nfc private constructor(private val c: Activity, private val adapter: NfcAdapter) : Tags, NfcAdapter.ReaderCallback {
@@ -28,7 +33,8 @@ class Nfc private constructor(private val c: Activity, private val adapter: NfcA
         Thread({ while (true) ParcelFileDescriptor.adoptFd(Main.chipNext(1)).use { fd -> Log.i(TAG, "HarmonyOS has switched its NFC on"); stream = java.io.FileOutputStream(fd.fileDescriptor)
             try { nci.run(java.io.BufferedInputStream(java.io.FileInputStream(fd.fileDescriptor))) } catch (_: IOException) { } finally { stream = null }; Log.i(TAG, "and off") } }, "msh-nfc-nci").apply { isDaemon = true }.start() }
 
-    override fun look(kinds: Int) { h.post { drop() }; c.runOnUiThread { if (c.isDestroyed) return@runOnUiThread; try { if (kinds == 0) adapter.disableReaderMode(c) else { var f = NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS
+    override fun look(kinds: Int) { h.post { drop() }; c.runOnUiThread { if (c.isDestroyed) return@runOnUiThread; try { CardEmulation.getInstance(adapter).setPreferredService(c, ComponentName(c, NfcHce::class.java)) } catch (e: RuntimeException) { Log.w(TAG, "prefer: $e") }
+        try { if (kinds == 0) adapter.disableReaderMode(c) else { var f = NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS
         if (kinds and Nci.A != 0) f = f or NfcAdapter.FLAG_READER_NFC_A; if (kinds and Nci.B != 0) f = f or NfcAdapter.FLAG_READER_NFC_B; if (kinds and Nci.F != 0) f = f or NfcAdapter.FLAG_READER_NFC_F; if (kinds and Nci.V != 0) f = f or NfcAdapter.FLAG_READER_NFC_V
         adapter.enableReaderMode(c, this, f, Bundle().apply { putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 1000) }) } } catch (e: RuntimeException) { Log.w(TAG, "look: $e") } } }
 
@@ -45,8 +51,19 @@ class Nfc private constructor(private val c: Activity, private val adapter: NfcA
     override fun send(b: ByteArray) { h.post { nci.answered(try { when (val w = way) { is IsoDep -> w.transceive(b); is NfcA -> w.transceive(b); is NfcB -> w.transceive(b); is NfcF -> w.transceive(b); is NfcV -> w.transceive(b); else -> null } } catch (_: IOException) { null } catch (e: RuntimeException) { Log.w(TAG, "send: $e"); null }) } }
     override fun ask() { h.post { nci.here(there()) } }
 
+    /** An APDU from Android's card emulation, answered by HarmonyOS' HCE service through the made-up controller. */
+    private fun exchange(apdu: ByteArray): ByteArray? {
+        val latch = CountDownLatch(1); val got = AtomicReference<ByteArray?>()
+        if (!nci.card(apdu) { got.set(it); latch.countDown() }) return null
+        if (!latch.await(1800, TimeUnit.MILLISECONDS)) { nci.cardGone(); return null }
+        return got.get()
+    }
+    private fun exchangeDone() { nci.cardGone() }
+
     companion object { private const val TAG = "msh-nfc"; private var one: Nfc? = null
         /** HarmonyOS chooses its NFC programs by the chip's name in /sys; with none it only pretends. This one's are for plain NCI. */
         @JvmStatic fun start(a: Activity, root: File) { if (one != null) return; val n = File(root, "sys/nfc/nfc_chip_type"); n.delete(); val x = NfcAdapter.getDefaultAdapter(a) ?: return // HarmonyOS makes it read-only
-            try { n.parentFile!!.mkdirs(); n.writeText("sn110u") } catch (e: IOException) { Log.w(TAG, "$e") }; one = Nfc(a, x) } }
+            try { n.parentFile!!.mkdirs(); n.writeText("sn110u") } catch (e: IOException) { Log.w(TAG, "$e") }; one = Nfc(a, x) }
+        @JvmStatic fun hce(apdu: ByteArray): ByteArray? = one?.exchange(apdu)
+        @JvmStatic fun hceGone() { one?.exchangeDone() } }
 }
