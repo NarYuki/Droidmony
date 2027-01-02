@@ -162,8 +162,12 @@
     <string name="choose_its_zip_file">ダウンロード済みのzipを選びます</string>
     <string name="from_a_container">作成済みのコンテナ</string>
     <string name="shares_its_system_or_copies">システムの共有、または複製</string>
-    <string name="which_harmonyos">機種を選ぶ</string>
-    <string name="a_phones_fits_this_screen">Puraは縦画面、MateBookは横画面です。</string>
+    <string name="select_firmware">ファームウェアを選択</string>
+    <string name="phones">スマホ</string>
+    <string name="tablets">タブレット</string>
+    <string name="computers">PC</string>
+    <string name="fold_about">折りたたみ式で、内側・外側の両方の画面を体験できます</string>
+    <string name="edge_about">タブレットモードとPCモードの両方が使えます</string>
     <string name="another_address">別のURLを使う</string>
     <string name="a_full_package_on_a">HUAWEIサーバーの完全版パッケージ</string>
     <string name="only_addresses_of_huaweis_servers">HUAWEIのサーバー（dbankcdn.com・hicloud.com・huawei.com）のURLだけ使えます</string>

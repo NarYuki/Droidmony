@@ -179,8 +179,12 @@
     <string name="choose_its_zip_file">اختر ملف zip الخاص به</string>
     <string name="from_a_container">من حاوية</string>
     <string name="shares_its_system_or_copies">يشارك نظامها أو ينسخه بالكامل</string>
-    <string name="which_harmonyos">أي إصدار من HarmonyOS؟</string>
-    <string name="a_phones_fits_this_screen">نسخة الهاتف تناسب هذه الشاشة؛ ونسخة الكمبيوتر توفر سطح مكتب بنوافذ.</string>
+    <string name="select_firmware">اختر البرنامج الثابت</string>
+    <string name="phones">الهواتف</string>
+    <string name="tablets">الأجهزة اللوحية</string>
+    <string name="computers">الحواسيب</string>
+    <string name="fold_about">قابل للطي، ويمكنك تجربة الشاشتين الداخلية والخارجية</string>
+    <string name="edge_about">يمكن استخدام كلٍّ من وضع الجهاز اللوحي ووضع الكمبيوتر</string>
     <string name="another_address">عنوان آخر</string>
     <string name="a_full_package_on_a">حزمة كاملة على خادم HUAWEI</string>
     <string name="only_addresses_of_huaweis_servers">عناوين خوادم HUAWEI فقط (dbankcdn.com, hicloud.com, huawei.com)</string>

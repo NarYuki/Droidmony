@@ -9,8 +9,8 @@ import java.nio.channels.FileChannel
 import java.security.MessageDigest
 import java.util.zip.Inflater
 
-/** An update package as HUAWEI's server offers it. */
-class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long, private val takes: Pair<Long, Long>? = null, val primary: Boolean = true) {
+/** An update package as HUAWEI's server offers it. `body`: what the device looks like, where its kind does not say it: "fold", "edge". */
+class Offer(val id: String, val name: String, val version: String, val kind: String, val model: String, val url: String, val size: Long, private val takes: Pair<Long, Long>? = null, val body: String = kind) {
     val room get() = takes ?: Firmware.room(kind)
 }
 
@@ -89,11 +89,11 @@ object Firmware {
     private const val HOST = "https://update.dbankcdn.com/download/data/pub_13/HWHOTA_hota_900_9"
     val offers = listOf(
         Offer("pura80-7.0.0.111", "Pura 80 Ultra", "7.0.0.111 SP22", "phone", "LMU-AL10", "$HOST/c7/v3/CLpHnGPFQzaHnfFwwd-n7g/full/update_full_base.zip", 13576847979, 17_000_000_000L to 11_000_000_000L),
-        Offer("matex7-7.0.0.130", "Mate X7", "7.0.0.130 SP6", "phone", "DEL-AL10", "$HOST/45/v3/np2msPOIRNaYir9iaWJM6A/full/update_full_base.zip", 15612782605, 19_500_000_000L to 17_000_000_000L),
+        Offer("matex7-7.0.0.130", "Mate X7", "7.0.0.130 SP6", "phone", "DEL-AL10", "$HOST/45/v3/np2msPOIRNaYir9iaWJM6A/full/update_full_base.zip", 15612782605, 19_500_000_000L to 17_000_000_000L, "fold"),
+        Offer("pura70-7.0.0.130", "Pura 70 Pro+", "7.0.0.130 SP6", "phone", "HBN-AL00;HBN-AL10;HBN-AL80", "$HOST/58/v3/i9vidU6KR1WWqSBqAhrgtw/full/update_full_base.zip", 7117321302),
         Offer("matebook-7.0.0.105", "MateBook Pro", "7.0.0.105 SP10", "pc", "HAD-W24", "$HOST/b3/v3/1T3Rl5lJSrmu4ysms3HOZw/full/update_full_base.zip", 11960779168),
         Offer("matepadair-7.0.0.130", "MatePad Air", "7.0.0.130 SP12", "tablet", "WKI-W10;WKI-W10G", "$HOST/22/v3/rhUs9CwYR0GsTP1D4ryFIg/full/update_full_base.zip", 9829385556),
-        Offer("matepadedge-7.0.0.130", "MatePad Edge", "7.0.0.130 SP12", "tablet", "QXS-W00;QXS-W10P", "$HOST/41/v3/gdyYu6EmR5KQt2jCT2qZSg/full/update_full_base.zip", 12853549687, 22_000_000_000L to 13_500_000_000L),
-        Offer("pura70-7.0.0.130", "Pura 70 Pro+", "7.0.0.130 SP6", "phone", "HBN-AL00;HBN-AL10;HBN-AL80", "$HOST/58/v3/i9vidU6KR1WWqSBqAhrgtw/full/update_full_base.zip", 7117321302, primary = false),
+        Offer("matepadedge-7.0.0.130", "MatePad Edge", "7.0.0.130 SP12", "tablet", "QXS-W00;QXS-W10P", "$HOST/41/v3/gdyYu6EmR5KQt2jCT2qZSg/full/update_full_base.zip", 12853549687, 22_000_000_000L to 13_500_000_000L, "edge"),
     )
     /** Kirin-only NPU/ISP/Maleoon blobs and Anco Android container overlays skipped during Image.unpack; `!` keeps subpaths needed on CPU (XMAGE colour styles). Must stay <= 390 UTF-8 bytes for native/image.cc. */
     val UNPACK_SKIP = listOf(

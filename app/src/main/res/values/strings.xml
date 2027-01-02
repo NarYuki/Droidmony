@@ -180,8 +180,12 @@
     <string name="choose_its_zip_file">Choose its zip file</string>
     <string name="from_a_container">From a container</string>
     <string name="shares_its_system_or_copies">Shares its system, or copies all of it</string>
-    <string name="which_harmonyos">Which HarmonyOS?</string>
-    <string name="a_phones_fits_this_screen">A phone\'s fits this screen; a computer\'s has a desktop with windows.</string>
+    <string name="select_firmware">Select firmware</string>
+    <string name="phones">Phones</string>
+    <string name="tablets">Tablets</string>
+    <string name="computers">Computers</string>
+    <string name="fold_about">Folds: try both the inner and the outer screen</string>
+    <string name="edge_about">Both tablet mode and PC mode can be used</string>
     <string name="another_address">Another address</string>
     <string name="a_full_package_on_a">A full package on a HUAWEI server</string>
     <string name="only_addresses_of_huaweis_servers">Only addresses of HUAWEI\'s servers (dbankcdn.com, hicloud.com, huawei.com)</string>

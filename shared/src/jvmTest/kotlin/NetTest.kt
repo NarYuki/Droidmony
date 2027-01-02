@@ -52,10 +52,10 @@ class NetTest {
     @Test fun resumeEtagAndVerify() {
         val dir = java.io.File(System.getProperty("java.io.tmpdir"), "fw-resume-" + System.nanoTime()); dir.mkdirs()
         try {
-            assertEquals(listOf("pura80-7.0.0.111", "matex7-7.0.0.130", "matebook-7.0.0.105", "matepadair-7.0.0.130", "matepadedge-7.0.0.130"), Firmware.offers.filter { it.primary }.map { it.id })
+            assertEquals(listOf("pura80-7.0.0.111", "matex7-7.0.0.130", "pura70-7.0.0.130", "matebook-7.0.0.105", "matepadair-7.0.0.130", "matepadedge-7.0.0.130"), Firmware.offers.map { it.id })
             assertEquals("Droidmony_pura80-7.0.0.111_update_full_base.zip", Firmware.cacheName(Firmware.offers.first(), null, ""))
             val p70 = Firmware.offers.first { it.id == "pura70-7.0.0.130" }
-            assertFalse(p70.primary)
+            assertEquals(listOf("phone", "fold", "phone", "pc", "tablet", "edge"), Firmware.offers.map { it.body })
             assertEquals("Droidmony_pura70-7.0.0.130_update_full_base.zip", Firmware.cacheName(p70, null, ""))
             val p80Pack = droidmony.Pack("LMU-AL10", "20700111", 0L, 0L, 0L)
             assertEquals("pura80-7.0.0.111", p80Pack.offer?.id)

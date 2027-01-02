@@ -177,8 +177,12 @@
     <string name="choose_its_zip_file">Chọn tệp zip của firmware</string>
     <string name="from_a_container">Từ một container</string>
     <string name="shares_its_system_or_copies">Dùng chung hệ thống hoặc sao chép toàn bộ</string>
-    <string name="which_harmonyos">Chọn HarmonyOS nào?</string>
-    <string name="a_phones_fits_this_screen">Bản điện thoại vừa với màn hình này; bản máy tính có màn hình nền và cửa sổ.</string>
+    <string name="select_firmware">Chọn firmware</string>
+    <string name="phones">Điện thoại</string>
+    <string name="tablets">Máy tính bảng</string>
+    <string name="computers">Máy tính</string>
+    <string name="fold_about">Màn hình gập, trải nghiệm được cả màn hình trong lẫn màn hình ngoài</string>
+    <string name="edge_about">Dùng được cả chế độ máy tính bảng lẫn chế độ PC</string>
     <string name="another_address">Địa chỉ khác</string>
     <string name="a_full_package_on_a">Gói đầy đủ trên máy chủ HUAWEI</string>
     <string name="only_addresses_of_huaweis_servers">Chỉ nhận địa chỉ máy chủ của HUAWEI (dbankcdn.com, hicloud.com, huawei.com)</string>

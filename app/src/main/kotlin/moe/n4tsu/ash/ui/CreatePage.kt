@@ -118,10 +118,9 @@ import kotlinx.coroutines.*
                 pick(R.drawable.ic_download, l.t(R.string.download_from_huawei), l.t(R.string.the_official_package_from_huaweis), way == "net") { way = "net" }
                 pick(R.drawable.ic_upload_file, l.t(R.string.a_saved_firmware), l.t(R.string.choose_its_zip_file), way == "file") { way = "file" }
                 if (l.devices.isNotEmpty()) pick(R.drawable.ic_content_copy, l.t(R.string.from_a_container), l.t(R.string.shares_its_system_or_copies), way == "share") { way = "share" } } }
-            "net" -> Question(R.drawable.ic_download, t(R.string.which_harmonyos), t(R.string.a_phones_fits_this_screen)) {
-                for (two in Firmware.offers.filter { it.primary }.chunked(2)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) { for (o in two) OfferCard(o, o.id == offer, Modifier.weight(1f).fillMaxHeight()) { offer = o.id }; if (two.size == 1) Spacer(Modifier.weight(1f)) }
+            "net" -> Question(R.drawable.ic_download, t(R.string.select_firmware), "") {
+                Models(Firmware.offers, offer) { offer = it }
                 Group {
-                    for (o in Firmware.offers.filter { !it.primary }) pick(outline(o.kind), o.name, "${o.version} · ${Meter.size(o.size)}", o.id == offer) { offer = o.id }
                     pick(R.drawable.ic_lan, l.t(R.string.another_address), l.t(R.string.a_full_package_on_a), net == null) { offer = "" }
                 }
                 if (net == null) { val bad = url.isNotEmpty() && !NetSource.good(url); OutlinedTextField(url, { url = it.trim() }, Modifier.fillMaxWidth(), label = { Text("URL") }, placeholder = { Text("https://…/update_full_base.zip") }, isError = bad, supportingText = if (bad) { { Text(t(R.string.only_addresses_of_huaweis_servers)) } } else null, shape = MaterialTheme.shapes.large, maxLines = 4) }
@@ -177,12 +176,6 @@ import kotlinx.coroutines.*
 }
 private fun hint0(p: Pack) = p.offer?.name ?: p.model.substringBefore(';').ifEmpty { "HarmonyOS" }
 @Composable fun Notice(icon: Int, text: String, bad: Boolean = false) = Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, if (bad) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer) { Row(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Sign(icon); Text(text, style = MaterialTheme.typography.bodyMedium) } }
-
-@Composable private fun OfferCard(o: Offer, on: Boolean, modifier: Modifier, pick: () -> Unit) { val m = MaterialTheme.motionScheme; val s = MaterialTheme.colorScheme
-    val back by animateColorAsState(if (on) s.primaryContainer else s.surfaceBright, m.defaultEffectsSpec(), label = "offer"); val round by androidx.compose.animation.core.animateDpAsState(if (on) 40.dp else 24.dp, m.fastSpatialSpec(), label = "offer")
-    Card(pick, modifier, shape = RoundedCornerShape(round.coerceAtLeast(0.dp)), colors = CardDefaults.cardColors(back, if (on) s.onPrimaryContainer else s.onSurface)) { Column(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Face(o.kind, on, 64.dp); RadioButton(on, null) }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(o.name, style = MaterialTheme.typography.titleLargeEmphasized); Text(o.version, style = MaterialTheme.typography.bodyMedium); Text(Meter.size(o.size), style = MaterialTheme.typography.bodyMedium) } } } }
 
 /** Free space, and what of it goes. */
 @Composable private fun Room(room: Pair<Long, Long>, free: Long, enough: Boolean) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(28.dp), if (enough) MaterialTheme.colorScheme.surfaceBright else MaterialTheme.colorScheme.errorContainer) { Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {

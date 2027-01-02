@@ -162,8 +162,12 @@
     <string name="choose_its_zip_file">选择已下载的zip文件</string>
     <string name="from_a_container">已有的容器</string>
     <string name="shares_its_system_or_copies">共享系统，或完整复制</string>
-    <string name="which_harmonyos">选择机型</string>
-    <string name="a_phones_fits_this_screen">Pura为竖屏，MateBook为横屏。</string>
+    <string name="select_firmware">选择固件</string>
+    <string name="phones">手机</string>
+    <string name="tablets">平板</string>
+    <string name="computers">电脑</string>
+    <string name="fold_about">折叠屏，内屏和外屏都可以体验</string>
+    <string name="edge_about">平板模式和电脑模式都可以使用</string>
     <string name="another_address">使用其他网址</string>
     <string name="a_full_package_on_a">HUAWEI服务器上的完整软件包</string>
     <string name="only_addresses_of_huaweis_servers">只能使用HUAWEI服务器的网址（dbankcdn.com、hicloud.com、huawei.com）</string>
