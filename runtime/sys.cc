@@ -9,6 +9,7 @@ static char kroot[256]; static int kl;
 static char broot[2][256]; static int bl[2],bs;
 static void base_get(){ char b[300]; memcpy(b,root,rootlen); memcpy(b+rootlen,"/../base",9); i64 n=sc(N_readlinkat,-100,(u64)b,(u64)broot[0],250); if(n>0&&broot[0][0]=='/'){ broot[0][n]=0; bl[0]=(int)n; i64 f=sc(N_openat,-100,(u64)broot[0],010000000|02000000,0); if(f>=0){ char p[40]; memcpy(p,"/proc/self/fd/",14); char t[24]; int k=0; char*w=p+14; u64 v=f; do t[k++]='0'+v%10; while(v/=10); while(k)*w++=t[--k]; *w=0; n=sc(N_readlinkat,-100,(u64)p,(u64)broot[1],255); sc(N_close,f); if(n>0){ broot[1][n]=0; bl[1]=(int)n; } } } __atomic_store_n(&bs,1,__ATOMIC_RELEASE); }
 static void kroot_get(){ i64 f=sc(N_openat,-100,(u64)root,010000000|02000000,0); if(f<0){ kl=-1; return; } char n[40]; memcpy(n,"/proc/self/fd/",14); char t[24]; int k=0; char*w=n+14; u64 v=f; do t[k++]='0'+v%10; while(v/=10); while(k)*w++=t[--k]; *w=0; i64 r=sc(N_readlinkat,-100,(u64)n,(u64)kroot,255); sc(N_close,f); if(r>0)kroot[r]=0; __atomic_store_n(&kl,r>0?(int)r:-1,__ATOMIC_RELEASE); }
+extern bool storage_manager;
 struct Path{ char b[560]; const char*p; };
 static bool digit(char c){ return c>='0'&&c<='9'; }
 static char*num(char*w,u64 v){ char t[24]; int k=0; do t[k++]='0'+v%10; while(v/=10); while(k)*w++=t[--k]; return w; }
@@ -41,6 +42,12 @@ static int tr(const char*g,Path&o,bool wr=false){ o.p=g; if(!g||g[0]!='/')return
   bool real=false; if(pre(g,"/proc")&&(!g[5]||g[5]=='/'))real=true; else if(pre(g,"/dev/")){ for(int i=0;realdev[i];i++)if(eq(g+5,realdev[i]))real=true; if(pre(g+5,"pts")&&(!g[8]||g[8]=='/'))real=true; } else if(pre(g,"/sys/devices/system/cpu"))real=true; else if((pre(g,root)&&(!g[rootlen]||g[rootlen]=='/'))||(kl>0&&pre(g,kroot)&&(!g[kl]||g[kl]=='/')))real=true; // an answer of the kernel given back to it
   if(real&&g[1]=='p'&&g[5]=='/'){ const char*q=g+6; // what lies below the root of a process is HarmonyOS' own, not Android's
     for(int i=0;i<2;i++){ if(pre(q,"self/")||(!i&&pre(q,"thread-self/")))while(*q++!='/'); else if(digit(*q)){ while(digit(*q))q++; if(*q++!='/')break; } else break; if(pre(q,"root/"))return tr(q+4,o,wr); if(!pre(q,"task/"))break; q+=5; }
+    // Only storage_manager uses the host's size hint. Keep statfs and every other process's /proc intact.
+    if(storage_manager&&!wr&&eq(g,"/proc/bootdevice/size")){
+      const char path[]="/../run/boot.size";
+      memcpy(o.b,root,rootlen); memcpy(o.b+rootlen,path,sizeof path);
+      if(!sc(N_faccessat,-100,(u64)o.b,0)){ o.p=o.b; return 0; }
+    }
     if(g[6]=='1'&&(g[7]=='/'||!g[7])&&arena_have()&&A->init_pid){ memcpy(o.b,"/proc/",6); char*w=num(o.b+6,A->init_pid); if(strlen(g)>400)return -ENAMETOOLONG; memcpy(w,g+7,strlen(g+7)+1); o.p=o.b; return 0; }
     if(g[6]&&!digit(g[6])&&!pre(g+6,"self")&&!pre(g+6,"thread-self")){ if(strlen(g)+rootlen+8>560)return -ENAMETOOLONG; memcpy(o.b,root,rootlen); memcpy(o.b+rootlen,"/.fake",6); memcpy(o.b+rootlen+6,g,strlen(g)+1); if(wr||!sc(N_faccessat,-100,(u64)o.b,0)){ o.p=o.b; return 0; } } }   // our own version of a file of /proc, if there is one; nothing is ever written to the real ones. "/proc/" itself is the real folder: Chromium looks for self/task in it
   int l=strlen(g),r=real?0:rootlen; if(l+r+1>560)return -ENAMETOOLONG; memcpy(o.b,root,r); memcpy(o.b+r,g,l+1); o.p=o.b; return 0; }
@@ -185,7 +192,6 @@ static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r;
   case 43:{ // statfs
     if(x[0]&&eq((char*)x[0],"/sys/fs/selinux")&&arena_have()){ memset((void*)x[1],0,120); *(u64*)x[1]=0xf97cff8c; ((u64*)x[1])[1]=4096; return 0; }
     P(0); i64 r=sc(nr,(u64)p0.p,x[1]);
-    extern bool storage_manager;
     if(!r&&storage_manager&&eq((const char*)x[0],"/")&&shares_data(p0.p)){
       struct Fs{ u64 type,bsize,blocks,bfree,bavail; };
       Fs*fs=(Fs*)x[1]; fs->blocks=fs->bfree=fs->bavail=0;
@@ -208,7 +214,7 @@ static i64 go(u64*x){ long nr=x[8]; if(i64 r;from_cwd(x,r))return r;
   case 78:{ const char*g=(const char*)x[1]; if(eq(g,"/proc/self/exe")){ extern const char*prog; u64 l=strlen(prog); if(l>x[3])l=x[3]; memcpy((void*)x[2],prog,l); return l; } P(1); if(lent(x[0],p1.p))return -EINVAL; i64 r=sc(78,x[0],(u64)p1.p,x[2],x[3]); return r>0?back((char*)x[2],r):r; }
   case 79:{ P(1); i64 r=sc(79,x[0],(u64)p1.p,x[2],x[3]); if(!r&&x[3]&0x100&&(((St*)x[2])->mode&0170000)==0120000&&lent(x[0],p1.p))r=sc(79,x[0],(u64)p1.p,x[2],x[3]&~0x100ul); r=own(r,x[2],Of(x[0],p1.p)); St*s=(St*)x[2]; if(!r&&x[3]&0x1000&&p1.p&&!*p1.p&&odd(s->mode,s->nlink)&&device(x[0],s->mode))s->rdev=10<<8|58; return r; } case 80:{ i64 r=own(sc(80,x[0],x[1]),x[1],Of(x[0],0)); St*s=(St*)x[1]; if(!r&&s&&odd(s->mode,s->nlink)){ if(device(x[0],s->mode))s->rdev=10<<8|58; } return r; } // libutils wants /dev/ashmem as a device; Flutter OHOS checks S_ISCHR on anon_inode:sync_file
   case 72: case 73: case 22: case 133: case 137:{ const u64 keep=keep_sigs(); int i=nr==133?0:nr==137?0:nr==72?5:nr==73?3:4; if(nr==72){ u64*q=(u64*)x[5]; if(!q||!q[0])return sc(72,x[0],x[1],x[2],x[3],x[4],x[5]); u64 m=*(u64*)q[0]&~keep; u64 n[2]={(u64)&m,q[1]}; return sc(72,x[0],x[1],x[2],x[3],x[4],(u64)n); } if(!x[i])return sc(nr,x[0],x[1],x[2],x[3],x[4],x[5]); u64 m=*(u64*)x[i]&~(nr==137?0ul:keep); u64 y[6]={x[0],x[1],x[2],x[3],x[4],x[5]}; y[i]=(u64)&m; return sc(nr,y[0],y[1],y[2],y[3],y[4],y[5]); }
-  case 134:{ const u64 keep=keep_sigs(); if(x[0]==31||(pac_trap&&x[0]==4)){ if(x[2])memset((void*)x[2],0,32); return 0; } if(!x[1])return sc(134,x[0],0,x[2],x[3]); u64 a[4]; memcpy(a,(void*)x[1],32); a[3]&=~keep; return sc(134,x[0],(u64)a,x[2],x[3]); }
+  case 134:{ const u64 keep=keep_sigs(); if(x[0]==31){ if(x[2])memset((void*)x[2],0,32); return 0; } if(pac_trap&&x[0]==4){ u64 was[4]; memcpy(was,own_ill,32); if(x[1])memcpy(own_ill,(void*)x[1],32); if(x[2])memcpy((void*)x[2],was,32); return 0; } if(pac_trap&&(x[0]==11||x[0]==5))return fault_action(x[0],(const u64*)x[1],(u64*)x[2],x[3]); if(!x[1])return sc(134,x[0],0,x[2],x[3]); u64 a[4]; memcpy(a,(void*)x[1],32); a[3]&=~keep; return sc(134,x[0],(u64)a,x[2],x[3]); }
   case 135:{ const u64 keep=keep_sigs(); if(!x[1])return sc(135,x[0],0,x[2],x[3]); u64 m=*(u64*)x[1]; if(x[0]!=1)m&=~keep; return sc(135,x[0],(u64)&m,x[2],x[3]); }
   case 90:{ if(x[1]){ u32*d=(u32*)x[1]; bool r=ids.e==0; for(int i=0;i<2;i++){ d[i*3]=r?~0u:0; d[i*3+1]=r?~0u:0; d[i*3+2]=0; } } else *(u32*)x[0]=0x20080522; return 0; } case 91: return 0;
   case 170: return x[0]?-EPERM:0; // the zone the kernel is told is for nobody here, but HarmonyOS takes its own only if that worked; the clock itself is Android's
