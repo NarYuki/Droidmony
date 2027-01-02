@@ -100,14 +100,19 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     }
   }
   /** Switches HarmonyOS off as its own power menu does, so that nothing is lost; after ten seconds without it. */
-  void off() { if (asleep() == 0) keep(false); if (monitor != null) monitor.setPhase(droidmony.Stage.STOPPING); new Thread(() -> { orderly(); h.post(this::finishAndRemoveTask); }).start(); }
+  void off() { NavigationLock.unlock(this, true); if (asleep() == 0) keep(false); if (monitor != null) monitor.setPhase(droidmony.Stage.STOPPING); new Thread(() -> { orderly(); h.post(this::finishAndRemoveTask); }).start(); }
   volatile boolean logged; // HarmonyOS' log goes to a file
   void orderly() { if (net != null) net.stopHotspotSync(); java.lang.Process p = init; try { if (p != null && p.isAlive() && frames() > 0) { if (!logged) { java.lang.Process l = run(new File(base, "run/hilog.log"), rt, root.getPath(), "/system/bin/hilog", "hilog", "-x"); if (!l.waitFor(4, java.util.concurrent.TimeUnit.SECONDS)) l.destroyForcibly(); } run(new File(base, "run/off.log"), rt, root.getPath(), "/system/bin/reboot", "reboot", "shutdown"); p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS); } } catch (Exception e) { } }
-  public void onCreate(Bundle b) { super.onCreate(b); appCtx = getApplicationContext(); Journal.notePackage(this); id = getIntent().getStringExtra("device"); if (id == null || !droidmony.Fleet.INSTANCE.valid(id)) id = Store.last(this); confAt = Store.confFile(this, id).lastModified(); conf = Store.conf(this, id); if (getIntent().getBooleanExtra("stop", false)) { left(true); finishAndRemoveTask(); return; } menu = getIntent().getBooleanExtra("menu", false);
+  public void onCreate(Bundle b) { super.onCreate(b); appCtx = getApplicationContext(); Journal.notePackage(this); id = getIntent().getStringExtra("device"); if (id == null || !droidmony.Fleet.INSTANCE.valid(id)) id = Store.last(this); confAt = Store.confFile(this, id).lastModified(); conf = Store.conf(this, id); if (getIntent().getBooleanExtra("stop", false)) { NavigationLock.unlock(this, true); left(true); finishAndRemoveTask(); return; } menu = getIntent().getBooleanExtra("menu", false);
     // Android's way back would end the app and HarmonyOS with it: it goes to HarmonyOS
     if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (refused) finishAndRemoveTask(); else if (report.back()) { } else if (rec == null || !rec.back()) key(158); });
     pc = conf.getLies(); pad = pc && !conf.getPc(); if (pc) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); FrameLayout f = new FrameLayout(this);
-    if (pc) f.setBackgroundColor(0xff000000); if (pc && !conf.on("pc.full")) { f.setOnApplyWindowInsetsListener((x, i) -> { android.graphics.Insets c = i.getInsets(WindowInsets.Type.displayCutout()); x.setPadding(c.left, c.top, c.right, c.bottom); return i; }); } // the user wants nothing under the camera hole; else the whole screen is used
+    if (pc) f.setBackgroundColor(0xff000000);
+    final Runnable rehide = () -> { if (inPip || isFinishing() || isDestroyed()) return; WindowInsetsController ic = getWindow().getInsetsController(); if (ic != null) ic.hide(WindowInsets.Type.systemBars()); };
+    f.setOnApplyWindowInsetsListener((x, i) -> {
+      if (!inPip && (i.isVisible(WindowInsets.Type.statusBars()) || i.isVisible(WindowInsets.Type.navigationBars())) && !i.isVisible(WindowInsets.Type.ime())) { h.removeCallbacks(rehide); h.postDelayed(rehide, 250); } else h.removeCallbacks(rehide);
+      if (pc && !conf.on("pc.full")) { android.graphics.Insets c = i.getInsets(WindowInsets.Type.displayCutout()); x.setPadding(c.left, c.top, c.right, c.bottom); }
+      return x.onApplyWindowInsets(i); }); // the user wants nothing under the camera hole; else the whole screen is used
     SurfaceView v = view = new SurfaceView(this) {
       // before the picture goes small its size stays fixed (pip()), but it has to follow the window: turned, or beside another app
       @Override public void layout(int l, int t, int r, int b) { if (fixed && !inPip && !isInPictureInPictureMode() && r > l && b > t) getHolder().setFixedSize(r - l, b - t); boolean other = r - l != getWidth() || b - t != getHeight(); super.layout(l, t, r, b); if (other && !inPip) h.post(Main.this::pip); }
@@ -115,7 +120,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     ;
     setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); Window w = getWindow(); if (conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; p.preferredRefreshRate = 120; w.setAttributes(p); w.setDecorFitsSystemWindows(false);
     WindowInsetsController c = w.getInsetsController(); if (c != null) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
-    base = new File(getFilesDir(), id); root = new File(base, "root"); new File(base, "run").mkdirs(); watch(); quiet(false); bgBlocked = false; bgQuiet = false; sleeping = false; senWindow(true); gpsWindow(true); Running.begin(this, id);
+    base = new File(getFilesDir(), id); root = new File(base, "root"); new File(base, "run").mkdirs(); watch(); quiet(false); bgBlocked = false; bgQuiet = false; sleeping = false; senWindow(true); gpsWindow(true); Running.begin(this, id); NavigationLock.lock(this);
     android.content.IntentFilter appFilter = new android.content.IntentFilter(Running.ACTION_APP);
     if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(appState, appFilter, android.content.Context.RECEIVER_NOT_EXPORTED); else registerReceiver(appState, appFilter, "moe.n4tsu.ash.APP_STATE", null);
     registerReceiver(zones, new android.content.IntentFilter(android.content.Intent.ACTION_TIMEZONE_CHANGED)); battery(registerReceiver(power, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))); rt = getApplicationInfo().nativeLibraryDir + "/libmsh.so";
@@ -981,7 +986,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     t.start();
   }
   protected void onDestroy() {
-    super.onDestroy(); h.removeCallbacks(bgApply);
+    super.onDestroy(); NavigationLock.unlock(this, true); h.removeCallbacks(bgApply);
     try { unregisterReceiver(appState); } catch (IllegalArgumentException ignored) { }
     try { unregisterReceiver(zones); } catch (IllegalArgumentException ignored) { }
     try { unregisterReceiver(power); } catch (IllegalArgumentException ignored) { }

@@ -551,6 +551,9 @@
     <string name="as_harmonyos_has_it">自動</string>
     <string name="devices">相機、麥克風、音量</string>
     <string name="camera">相機</string>
+    <string name="experimental">實驗性功能</string>
+    <string name="experimental_lens_switching">嘗試額外鏡頭切換</string>
+    <string name="experimental_lens_switching_note">實驗性：變焦後相機若停留在錯誤鏡頭，會短暫改變變焦迫使 HarmonyOS 切換到其他實體鏡頭。部分應用可能閃爍，出現時請關閉。</string>
     <string name="colours">色彩</string>
     <string name="strength">強度</string>
     <string name="microphone">麥克風</string>

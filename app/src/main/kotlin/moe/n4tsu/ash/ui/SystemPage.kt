@@ -49,6 +49,8 @@ import java.io.File
             switch(R.drawable.ic_mic, t(R.string.microphone), null, s.on(Settings.MIC)) { set(Settings.MIC, if (it) "1" else "0"); if (it) home?.ask(Manifest.permission.RECORD_AUDIO) }
             switch(R.drawable.ic_volume_up, t(R.string.volume_keys_for_harmonyos), t(R.string.its_volume_is_its_own), s.on(Settings.VOLUME), set = yes(Settings.VOLUME))
             switch(R.drawable.ic_notifications, t(R.string.notifications_on_android), t(R.string.notifications_on_android_note), s.on(Settings.NOTES)) { set(Settings.NOTES, if (it) "1" else "0"); if (it) askNotes(home) } }
+        Group(t(R.string.experimental)) {
+            switch(R.drawable.ic_camera, t(R.string.experimental_lens_switching), t(R.string.experimental_lens_switching_note), s.on(Settings.LENS_TRY), enabled = s.on(Settings.CAMERA), set = yes(Settings.LENS_TRY)) }
         Group(t(R.string.time_system)) { tap(R.drawable.ic_schedule, t(R.string.time_zone), s[Settings.ZONE].ifEmpty { t(R.string.as_androids_system, java.util.TimeZone.getDefault().id) }) { zones = true } }
         Group(t(R.string.deeper)) {
             tap(R.drawable.ic_tune, t(R.string.parameters), "const.*, persist.* …") { open("para") }

@@ -13,4 +13,6 @@ interface IPrivilegedService {
     int setWifiHotspot(boolean enabled, in byte[] expected) = 9;
     boolean watchHotspotClients(in ResultReceiver receiver) = 10;
     byte[] syncWifiHotspotConfig(in byte[] guest, in byte[] acknowledged) = 11;
+    String lockNavigationGestures() = 12;
+    boolean restoreNavigationGestures(String snapshot) = 13;
 }

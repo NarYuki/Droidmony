@@ -553,6 +553,9 @@
     <string name="picture_in_picture">画中画</string>
     <string name="devices">相机、麦克风、音量</string>
     <string name="camera">相机</string>
+    <string name="experimental">实验性功能</string>
+    <string name="experimental_lens_switching">尝试额外镜头切换</string>
+    <string name="experimental_lens_switching_note">实验性：变焦后相机若停留在错误镜头，会短暂改变变焦迫使 HarmonyOS 切换到其他物理镜头。部分应用可能闪烁，出现时请关闭。</string>
     <string name="colours">色彩</string>
     <string name="strength">强度</string>
     <string name="microphone">麦克风</string>

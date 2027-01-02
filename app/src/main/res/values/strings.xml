@@ -602,6 +602,9 @@
     <string name="picture_in_picture">Picture-in-picture</string>
     <string name="devices">Devices</string>
     <string name="camera">Camera</string>
+    <string name="experimental">Experimental</string>
+    <string name="experimental_lens_switching">Try extra lens switching</string>
+    <string name="experimental_lens_switching_note">Experimental: when the camera stays on the wrong lens after zooming, briefly move the zoom so HarmonyOS picks another physical lens. Some apps may flicker; turn it off if so.</string>
     <string name="colours">Colours</string>
     <string name="strength">Strength</string>
     <string name="microphone">Microphone</string>

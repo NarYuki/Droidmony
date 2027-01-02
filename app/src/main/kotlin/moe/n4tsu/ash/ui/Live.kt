@@ -50,7 +50,7 @@ class Live(private val c: Context) {
     fun answers(id: String) = stage(id).let { it == Stage.READY || it == Stage.PICTURE || it == Stage.GRAPHICS }
     fun other(id: String) = devices.firstOrNull { it.id != id && on(it.id) }
 
-    fun set(id: String, k: String, v: String) { val s = Store.change(c, id, k, v); devices = devices.map { if (it.id == id) Device(id, s) else it }; if (k == Settings.CAMERA || k == Settings.LOOK || k == Settings.STRENGTH) if (running.containsKey(id)) Store.colours(c, s) }
+    fun set(id: String, k: String, v: String) { val s = Store.change(c, id, k, v); devices = devices.map { if (it.id == id) Device(id, s) else it }; if (k == Settings.CAMERA || k == Settings.LOOK || k == Settings.STRENGTH || k == Settings.LENS_TRY) if (running.containsKey(id)) Store.colours(c, s) }
 
     private fun main(id: String) = Intent(c, Main::class.java).putExtra("device", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     fun start(id: String, menu: Boolean = false) { if (!on(id)) pending[id] = Stage.PREPARE to System.currentTimeMillis(); past.remove(id); last = id; Store.app(c, Settings.LAST, id); c.startActivity(main(id).apply { if (menu) putExtra("menu", true) }) }
@@ -64,5 +64,5 @@ class Live(private val c: Context) {
     /** One HarmonyOS at a time: the other one is switched off in order first. */
     suspend fun instead(id: String, menu: Boolean) { val o = other(id); if (o != null) { stop(o.id); withTimeoutOrNull(20000) { while (withContext(Dispatchers.IO) { Store.running().containsKey(o.id) }) delay(300) }; delay(700) }; start(id, menu) }
     /** For one that no longer answers: HarmonyOS' process ends without saving anything. */
-    suspend fun force(id: String) = withContext(Dispatchers.IO) { val me = c.packageName; for (p in java.io.File("/proc").list() ?: emptyArray()) if (p[0].isDigit() && Store.read(java.io.File("/proc/$p/cmdline")).substringBefore('\u0000') == me) android.os.Process.killProcess(p.toInt()); for (i in 0 until 5) { if (Store.kill(id) == 0) break; delay(150) }; java.io.File(Store.folder(c, id), "run/state").delete(); pending.remove(id); look() }
+    suspend fun force(id: String) = withContext(Dispatchers.IO) { val me = c.packageName; for (p in java.io.File("/proc").list() ?: emptyArray()) if (p[0].isDigit() && Store.read(java.io.File("/proc/$p/cmdline")).substringBefore('\u0000') == me) android.os.Process.killProcess(p.toInt()); for (i in 0 until 5) { if (Store.kill(id) == 0) break; delay(150) }; java.io.File(Store.folder(c, id), "run/state").delete(); pending.remove(id); NavigationLock.recover(c); look() }
 }

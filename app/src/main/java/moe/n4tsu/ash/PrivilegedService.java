@@ -70,6 +70,60 @@ public class PrivilegedService extends IPrivilegedService.Stub {
     }
   }
 
+  @Override public String lockNavigationGestures() {
+    if (!isAllowedCaller()) return null;
+    long token = android.os.Binder.clearCallingIdentity();
+    try { return Nav.lock(); } finally { android.os.Binder.restoreCallingIdentity(token); }
+  }
+
+  @Override public boolean restoreNavigationGestures(String snapshot) {
+    if (!isAllowedCaller()) return false;
+    if (snapshot == null || snapshot.isEmpty()) return true;
+    long token = android.os.Binder.clearCallingIdentity();
+    try { return Nav.restore(snapshot); } finally { android.os.Binder.restoreCallingIdentity(token); }
+  }
+
+  private static final class Nav {
+    private static boolean nav(String pkg) { String p = pkg.toLowerCase(Locale.ROOT); return p.contains("navbar") || (p.contains("navigation") && (p.contains("bar") || p.contains("gesture") || p.contains("three"))) || (p.contains("gestural") && p.contains("systemui")); }
+    private static List<String[]> states() {
+      String s = runCmd("cmd", "overlay", "list"); List<String[]> l = new ArrayList<>(); if (s == null) return l;
+      for (String line : s.split("\n")) { String t = line.trim(); if (t.isEmpty()) continue; boolean on = t.startsWith("[x]") || t.startsWith("[X]"); String pkg = t.replaceFirst("^\\[[ xX]\\]\\s*", "").trim(); if (pkg.isEmpty() || pkg.contains(" ") || !nav(pkg)) continue; l.add(new String[]{on ? "1" : "0", pkg}); }
+      return l;
+    }
+    private static String pick(List<String[]> l, String... keys) { for (String k : keys) for (String[] e : l) if (e[1].toLowerCase(Locale.ROOT).contains(k)) return e[1]; return null; }
+    private static String mode() { String s = runCmd("settings", "get", "secure", "navigation_mode"); return s == null ? "" : s.trim(); }
+    private static boolean enable(String pkg) { return runCmdExit("cmd", "overlay", "enable-exclusive", "--category", pkg) == 0 || runCmdExit("cmd", "overlay", "enable", pkg) == 0; }
+    private static boolean disable(String pkg) { return runCmdExit("cmd", "overlay", "disable", pkg) == 0; }
+    private static boolean setMode(String m) { return runCmd("settings", "put", "secure", "navigation_mode", m) != null; }
+    static synchronized String lock() {
+      List<String[]> all = states(); String old = mode(); String three = pick(all, "three", "3button", "triple", "classic");
+      if (three == null) { if (old.isEmpty() || old.equals("0") || old.equals("null")) return ""; setMode("0"); return "mode=" + old; }
+      String gesture = pick(all, "gestur", "gesture", "swipe"); boolean threeOn = false, gestureOn = false; StringBuilder on = new StringBuilder();
+      for (String[] e : all) if (e[0].equals("1")) { if (on.length() > 0) on.append(','); on.append(e[1]); if (e[1].equals(three)) threeOn = true; if (gesture != null && e[1].equals(gesture)) gestureOn = true; }
+      if (threeOn && !gestureOn && (old.equals("0") || old.isEmpty() || old.equals("null"))) return "";
+      if (!threeOn) enable(three);
+      if (gesture != null && !gesture.equals(three)) disable(gesture);
+      setMode("0");
+      return "mode=" + old + ";on=" + on + ";three=" + three;
+    }
+    static synchronized boolean restore(String snap) {
+      String old = "", on = "", three = "";
+      for (String part : snap.split(";")) { int i = part.indexOf('='); if (i <= 0) continue; String k = part.substring(0, i), v = part.substring(i + 1); if (k.equals("mode")) old = v; else if (k.equals("on")) on = v; else if (k.equals("three")) three = v; }
+      List<String[]> all = states(); java.util.Set<String> want = new java.util.HashSet<>();
+      if (!on.isEmpty()) for (String p : on.split(",")) if (!p.isEmpty()) want.add(p);
+      boolean ok = true, did = false;
+      if (!want.isEmpty()) {
+        for (String p : want) { if (enable(p)) did = true; else ok = false; }
+        for (String[] e : all) if (e[0].equals("1") && !want.contains(e[1])) { if (disable(e[1])) did = true; }
+      } else if (!three.isEmpty()) {
+        String gesture = pick(all, "gestur", "gesture", "swipe");
+        if (gesture != null) { if (enable(gesture)) did = true; else ok = false; if (disable(three)) did = true; }
+      }
+      if (!old.isEmpty() && !old.equals("null")) { if (setMode(old)) did = true; else ok = false; }
+      return did || ok;
+    }
+  }
+
   private boolean isShell() { return Os.getuid() == 2000; }
 
   private Context baseContext() {

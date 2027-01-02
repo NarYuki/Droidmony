@@ -239,6 +239,17 @@ object ShizukuBridge {
         return null
     }
 
+    fun <T> withBoundService(block: (IPrivilegedService) -> T): T? {
+        val svc = synchronized(lock) { service?.takeIf { try { it.asBinder().pingBinder() } catch (_: Throwable) { false } } } ?: return null
+        return try {
+            block(svc)
+        } catch (e: Throwable) {
+            android.util.Log.w("msh", "shizuku bound service call: $e")
+            synchronized(lock) { if (service === svc) service = null }
+            null
+        }
+    }
+
     fun <T> withService(block: (IPrivilegedService) -> T): T? {
         val svc = ensureService() ?: return null
         return try {

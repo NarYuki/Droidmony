@@ -70,7 +70,7 @@ object Store {
     @JvmStatic fun last(c: Context): String { val l = app(c)[Settings.LAST]; val a = all(c); return a.firstOrNull { it.id == l }?.id ?: a.firstOrNull()?.id ?: "msh" }
 
     /** The camera bridge (native/camera.cc) reads the chosen colours from here; without the file HarmonyOS sees no camera. */
-    @JvmStatic fun colours(c: Context, s: Settings) { val f = File(c.filesDir, "camera.look"); if (!s.on(Settings.CAMERA)) { f.delete(); return }; val n = part(f); try { n.writeBytes(Look.of(s[Settings.LOOK]).table(s.number(Settings.STRENGTH, 100).coerceIn(0, 100) / 100.0)); n.renameTo(f) } finally { if (n.exists()) n.delete() } }
+    @JvmStatic fun colours(c: Context, s: Settings) { val lens = File(c.filesDir, "camera.lens"); if (s.on(Settings.LENS_TRY)) { val q = part(lens); try { q.writeText("1"); q.renameTo(lens) } finally { if (q.exists()) q.delete() } } else lens.delete(); val f = File(c.filesDir, "camera.look"); if (!s.on(Settings.CAMERA)) { f.delete(); return }; val n = part(f); try { n.writeBytes(Look.of(s[Settings.LOOK]).table(s.number(Settings.STRENGTH, 100).coerceIn(0, 100) / 100.0)); n.renameTo(f) } finally { if (n.exists()) n.delete() } }
 
     fun state(c: Context, id: String) = State.parse(read(File(folder(c, id), "run/state")))
     /** Tells the runtime's process that somebody looks: it measures only then. */
