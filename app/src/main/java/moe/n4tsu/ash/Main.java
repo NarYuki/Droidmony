@@ -131,7 +131,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       };
     } else { natural = natural(); posture(1); if (pad) asks(); } // a tablet's HarmonyOS counts from the upright picture: this is the one that lies on its side, as the window does while it starts
     // the name of the Wi-Fi network is a location matter for Android: asked for once, and without it the network has a made-up name
-    try { Store.colours(this, conf); } catch (IOException e) { android.util.Log.w("msh", "camera look", e); } cameras(new File(getFilesDir(), "camera.look").getPath()); ArrayList<String> want = new ArrayList<>(); // where one is refused, HarmonyOS does without it
+    try { Store.colours(this, conf); } catch (Exception e) { android.util.Log.w("msh", "camera look", e); } cameras(new File(getFilesDir(), "camera.look").getPath()); ArrayList<String> want = new ArrayList<>(); // where one is refused, HarmonyOS does without it
     if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("asked", false)) { want.add(android.Manifest.permission.ACCESS_FINE_LOCATION); want.add(android.Manifest.permission.ACCESS_COARSE_LOCATION); }
     if (conf.on("camera.on") && checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("asked.camera", false)) want.add(android.Manifest.permission.CAMERA);
     if (conf.on("mic.on") && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("asked.mic", false)) want.add(android.Manifest.permission.RECORD_AUDIO);
