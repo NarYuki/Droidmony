@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 /** Optional multi-process Shizuku bridge backed by RikkaApps/Shizuku-API. */
 object ShizukuBridge {
     const val SHIZUKU_PKG = "moe.shizuku.privileged.api"
-    const val SHIZUKU_URL = "https://github.com/HSSkyBoy/Shizuku"
+    const val SHIZUKU_URL = "https://github.com/RikkaApps/Shizuku"
     private const val REQ_CODE = 0x5348
 
     enum class Status { NOT_INSTALLED, NOT_RUNNING, NEEDS_PERMISSION, READY }
