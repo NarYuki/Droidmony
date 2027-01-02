@@ -35,6 +35,17 @@ class Panel(private val width: Int, private val height: Int, w: Int, h: Int, val
         private val cutoutAreaTag = Regex("<cutoutArea\\b[^>]*/>|<cutoutArea\\b[^>]*>[^<]*</cutoutArea>")
         private val cutoutPathTag = Regex("<defaultDisplayCutoutPath\\b[^>]*/>|<defaultDisplayCutoutPath\\b[^>]*>[^<]*</defaultDisplayCutoutPath>")
 
+        /** The supported rate closest to the window's 120 Hz target, at its current resolution. */
+        fun startRefreshRate(current: Int, supported: IntArray): Int {
+            var best = current
+            for (rate in supported) {
+                val distance = abs(120 - rate)
+                val bestDistance = abs(120 - best)
+                if (distance < bestDistance || distance == bestDistance && rate < best) best = rate
+            }
+            return best
+        }
+
         /** OrientationEventListener counts clockwise, Display.getRotation() the other way. Ignore flat and diagonal readings. */
         fun posture(degrees: Int): Int {
             if (degrees !in 0..359 || degrees % 90 in 31..59) return -1

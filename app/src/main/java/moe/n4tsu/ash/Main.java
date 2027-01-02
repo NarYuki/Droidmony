@@ -115,7 +115,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     ;
     setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
     try { android.media.AudioManager am = getSystemService(android.media.AudioManager.class); int ear = 0, spk = 0; if (am != null) for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) { if (ear == 0 && d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) ear = d.getId(); else if (spk == 0 && d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) spk = d.getId(); } audioDevices(ear, spk); } catch (RuntimeException ignored) { }
-    Window w = getWindow(); if (conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; p.preferredRefreshRate = 120; w.setAttributes(p); w.setDecorFitsSystemWindows(false);
+    Window w = getWindow(); if (conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; p.preferredRefreshRate = startRefreshRate(); w.setAttributes(p); w.setDecorFitsSystemWindows(false);
     WindowInsetsController c = w.getInsetsController(); if (c != null) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
     base = new File(getFilesDir(), id); root = new File(base, "root"); new File(base, "run").mkdirs(); watch(); quiet(false); bgBlocked = false; bgQuiet = false; sleeping = false; senWindow(true); gpsWindow(true); Running.begin(this, id);
     android.content.IntentFilter appFilter = new android.content.IntentFilter(Running.ACTION_APP);
@@ -209,7 +209,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static void face(boolean in) { inner = in; panelW = in ? fold.getPanelW() : fold.getOuterW(); panelH = in ? fold.getPanelH() : fold.getOuterH(); }
   /** Which screens there are, once for each start of the app. The size of the Android screen that is not open is known from the last time it was. */
   void folding() {
-    if (fold == null) { big = large(); android.content.SharedPreferences p = getSharedPreferences("fold", 0); seen(p); String o = big ? "outer" : "inner"; int hz = Math.round(getDisplay().getMode().getRefreshRate()), dpi = getResources().getDisplayMetrics().densityDpi;
+    if (fold == null) { big = large(); android.content.SharedPreferences p = getSharedPreferences("fold", 0); seen(p); String o = big ? "outer" : "inner"; int hz = startRefreshRate(), dpi = getResources().getDisplayMetrics().densityDpi;
       File x = new File(base, "display_manager_config.xml"); if (!x.exists()) x = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml");
       fold = droidmony.Fold.Companion.of(Store.firmware(base, conf), Store.read(x), panelW, panelH, big, p.getInt(o + "W", 0), p.getInt(o + "H", 0)); if (fold == null) return;
       face(big); lie(); screen(1, fold.getOuterW(), fold.getOuterH(), hz, dpi); screen(0, fold.getPanelW(), fold.getPanelH(), hz, dpi); }
@@ -335,6 +335,16 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static boolean inFront() { synchronized (turnOf) { return seen; } }
   static boolean mini(Surface s) { synchronized (turnOf) { if (s == null) { if (whose == 2) { if (now != null && asleep() == 0) now.keep(false); surface(which(), null, 0, 0, 0, 0, 0, 0, 0); whose = 0; } return false; } if (seen || whose == 1 || panelW == 0 || now == null || now.rec != null && now.rec.official) return false; surface(which(), s, upW(), upH(), 30, dots, panelW, panelH, mount()); whose = 2; return true; } }
   public void surfaceCreated(SurfaceHolder h) { }
+  /** HarmonyOS keeps its first display mode, and Android can still be switching modes when the surface is created. Android's VSync paces drawing. */
+  private int startRefreshRate() {
+    Display display = getDisplay();
+    Display.Mode current = display.getMode();
+    int[] rates = Arrays.stream(display.getSupportedModes())
+        .filter(mode -> mode.getPhysicalWidth() == current.getPhysicalWidth() && mode.getPhysicalHeight() == current.getPhysicalHeight())
+        .mapToInt(mode -> Math.round(mode.getRefreshRate()))
+        .toArray();
+    return Panel.Companion.startRefreshRate(Math.round(current.getRefreshRate()), rates);
+  }
   public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
     if (w <= 0 || h <= 0 || pc && w < h && (!pad || panelW == 0)) return;
     follows(); int r = rotation();
@@ -344,7 +354,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       width = w; height = h; if (pad) side = r; panel = new Panel(panelW, panelH, w, h, r); desk.main(panelW, panelH); desk.forget();
       android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
       dots = pc ? Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi) : dm.densityDpi; whose = 1;
-      surface(which(), holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);
+      surface(which(), holder.getSurface(), w, h, startRefreshRate(), dots, panelW, panelH, r);
     }
     sized.countDown();
     this.h.post(this::pip);
