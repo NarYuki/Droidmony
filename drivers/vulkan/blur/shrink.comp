@@ -6,7 +6,15 @@ layout(push_constant) uniform P { vec4 from; ivec2 size; ivec2 taps; vec2 sigma;
 void main(){ ivec2 o=ivec2(gl_GlobalInvocationID.xy); if(any(greaterThanEqual(o,p.size)))return; vec2 cell=p.from.zw/vec2(p.size),px=1/vec2(textureSize(src,0)); vec4 s=vec4(0);
  // The common 8:1 reduction has sixteen independent bilinear samples.
  // Give the compiler a constant trip count so it can issue them together.
- if(all(equal(p.taps,ivec2(4)))){
+ if(all(equal(p.taps,ivec2(1)))){
+   vec2 q=(vec2(o)+.5)*cell;
+   s=textureLod(src,(p.from.xy+clamp(q,vec2(.5),p.from.zw-.5))*px,0);
+ }else if(all(equal(p.taps,ivec2(2)))){
+   for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+     vec2 q=(vec2(o)+(vec2(x,y)+.5)*.5)*cell;
+     s+=textureLod(src,(p.from.xy+clamp(q,vec2(.5),p.from.zw-.5))*px,0);
+   }
+ }else if(all(equal(p.taps,ivec2(4)))){
    for(int y=0;y<4;y++)for(int x=0;x<4;x++){
      vec2 q=(vec2(o)+(vec2(x,y)+.5)*.25)*cell;
      s+=textureLod(src,(p.from.xy+q)*px,0);

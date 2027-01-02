@@ -61,7 +61,7 @@ struct Guard { Disp&D; explicit Guard(Disp&d):D(d){ pthread_mutex_lock(&D.M); } 
 EXPORT int RegHotPlugCallback(hot_t cb,void*d){ if(start())return FAIL; if(cb){ cb(0,true,d); if(Ds[1].id==OUTER&&Ds[1].started)cb(OUTER,true,d); } hot=cb; hotd=d; there=false; ask(nullptr); return OK; }
 EXPORT int RegRefreshCallback(void*,void*){ return OK; } EXPORT int RegHwcEventCallback(void*,void*){ return OK; } EXPORT int RegSeamlessChangeCallback(void*,void*){ return OK; } EXPORT int RegDisplayVBlankIdleCallback(void*,void*){ return OK; }
 EXPORT int RegDisplayVBlankCallback(u32 dev,vblank_t cb,void*d){ DEV; pthread_mutex_lock(&VM); vb=cb; vbd=d; pthread_mutex_unlock(&VM); return OK; }
-EXPORT int SetDisplayVsyncEnabled(u32 dev,bool on){ DEV; Guard g(D); D.vson=on; pthread_cond_broadcast(&D.CV); return OK; }
+EXPORT int SetDisplayVsyncEnabled(u32 dev,bool on){ DEV; Guard g(D); bool was=__atomic_load_n(&Ds[0].vson,__ATOMIC_RELAXED)||__atomic_load_n(&Ds[1].vson,__ATOMIC_RELAXED); __atomic_store_n(&D.vson,on,__ATOMIC_RELAXED); bool any=__atomic_load_n(&Ds[0].vson,__ATOMIC_RELAXED)||__atomic_load_n(&Ds[1].vson,__ATOMIC_RELAXED); if(any!=was&&Ds[0].c&&Ds[0].c->s>=0){ DMsg m; memset(&m,0,D_HEAD); m.type=D_VSYNC_ON; m.n=any?1:0; d_send(Ds[0].c->s,m,D_HEAD,nullptr,0); } pthread_cond_broadcast(&D.CV); return OK; }
 EXPORT int WaitForVBlank(u32 dev,u64*ns){ DEV; if(ns)*ns=now(); return OK; }
 EXPORT int InitDisplay(u32 dev){ if(!dev&&start())return FAIL; DEV; return OK; } EXPORT int DeinitDisplay(u32 dev){ DEV; return OK; }
 EXPORT int GetDisplayCapability(u32 dev,Cap&c){ DEV; c.type=dev!=MONITOR; c.phyw=(u32)(D.SW*254/(D.DPI*10)); c.phyh=(u32)(D.SH*254/(D.DPI*10)); c.layers=12; c.virt=0; c.wb=false; c.nprop=0; return OK; }

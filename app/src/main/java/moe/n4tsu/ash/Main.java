@@ -115,7 +115,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     ;
     setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
     try { android.media.AudioManager am = getSystemService(android.media.AudioManager.class); int ear = 0, spk = 0; if (am != null) for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) { if (ear == 0 && d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) ear = d.getId(); else if (spk == 0 && d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) spk = d.getId(); } audioDevices(ear, spk); } catch (RuntimeException ignored) { }
-    Window w = getWindow(); if (conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; p.preferredRefreshRate = 120; w.setAttributes(p); w.setDecorFitsSystemWindows(false);
+    Window w = getWindow(); if (conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; p.preferredRefreshRate = 120; Display.Mode m120 = mode120(); if (m120 != null) p.preferredDisplayModeId = m120.getModeId(); w.setAttributes(p); w.setDecorFitsSystemWindows(false);
     WindowInsetsController c = w.getInsetsController(); if (c != null) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
     base = new File(getFilesDir(), id); root = new File(base, "root"); new File(base, "run").mkdirs(); watch(); quiet(false); bgBlocked = false; bgQuiet = false; sleeping = false; senWindow(true); gpsWindow(true); Running.begin(this, id);
     android.content.IntentFilter appFilter = new android.content.IntentFilter(Running.ACTION_APP);
@@ -165,8 +165,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       File d = new File(root, "dev/msh"), f = new File(d, "brightness"); d.mkdirs(); if (!Store.read(f).equals("" + n)) put(f, "" + n); glow(); }
     catch (Exception e) { android.util.Log.w("msh", "brightness", e); } }
   static int level = -1;
-  void glow() { WindowManager.LayoutParams p = getWindow().getAttributes(); if (p.screenBrightness != glow) { p.screenBrightness = glow; getWindow().setAttributes(p); } }
-  static synchronized void follow() { if (glows) return; glows = true; Thread t = new Thread(() -> { while (true) { int v = brightness(); synchronized (both) { glow = both.harmony(v, SystemClock.elapsedRealtime()); } Main m = now; if (m != null) m.h.post(m::glow); SystemClock.sleep(16); /* it comes in many small steps */ } }, "brightness"); t.setDaemon(true); t.start(); }
+  void glow() { WindowManager.LayoutParams p = getWindow().getAttributes(); if ((glow < 0) != (p.screenBrightness < 0) || (glow >= 0 && Math.abs(p.screenBrightness - glow) >= 0.005f)) { p.screenBrightness = glow; getWindow().setAttributes(p); } }
+  static synchronized void follow() { if (glows) return; glows = true; Thread t = new Thread(() -> { while (true) { int v = brightness(); synchronized (both) { glow = both.harmony(v, SystemClock.elapsedRealtime()); } Main m = now; if (m != null) m.h.post(m::glow); SystemClock.sleep(32); /* it comes in many small steps */ } }, "brightness"); t.setDaemon(true); t.start(); }
   static volatile Main now; static int panelW, panelH, dots; static int whose; /* 1: this window's, 2: the page's */ static boolean seen; static final Object turnOf = new Object();
   Panel panel; int natural, pose = -1; OrientationEventListener orientation;
   void posture(int r) {
@@ -182,6 +182,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   int pose() { return pad ? free ? held() : pose : lying() ? 0 : held(); }
   int held() { return (getDisplay().getRotation() + natural) % 4; }
   int rotation() { return pad ? (pose() + 3) % 4 : pc ? 0 : (pose() + mount()) % 4; }
+  Display.Mode mode120() { Display d = getDisplay(); if (d == null) return null; Display.Mode cur = d.getMode(); Display.Mode best = null; float diff = 999f; for (Display.Mode m : d.getSupportedModes()) { if (m.getPhysicalWidth() != cur.getPhysicalWidth() || m.getPhysicalHeight() != cur.getPhysicalHeight()) continue; float r = m.getRefreshRate(); if (r >= 118f && r <= 122f && Math.abs(r - 120f) < diff) { diff = Math.abs(r - 120f); best = m; } } return best; }
+  int displayHz() { return mode120() != null ? 120 : Math.min(120, Math.round(getDisplay().getMode().getRefreshRate())); }
   int natural() { Display.Mode m = getDisplay().getMode(); return m.getPhysicalWidth() > m.getPhysicalHeight() ? 1 : 0; }
   // ---- a tablet ---- Its panel is built in on its side, and there HarmonyOS starts. It turns with the device while its own lock is open; msh_follow says so (drivers/helpers/follow.c). While the lock is shut the window stays as HarmonyOS does, only upside up.
   boolean free; static int side; /* how its picture stands on the panel */
@@ -209,7 +211,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
   static void face(boolean in) { inner = in; panelW = in ? fold.getPanelW() : fold.getOuterW(); panelH = in ? fold.getPanelH() : fold.getOuterH(); }
   /** Which screens there are, once for each start of the app. The size of the Android screen that is not open is known from the last time it was. */
   void folding() {
-    if (fold == null) { big = large(); android.content.SharedPreferences p = getSharedPreferences("fold", 0); seen(p); String o = big ? "outer" : "inner"; int hz = Math.round(getDisplay().getMode().getRefreshRate()), dpi = getResources().getDisplayMetrics().densityDpi;
+    if (fold == null) { big = large(); android.content.SharedPreferences p = getSharedPreferences("fold", 0); seen(p); String o = big ? "outer" : "inner"; int hz = displayHz(), dpi = getResources().getDisplayMetrics().densityDpi;
       File x = new File(base, "display_manager_config.xml"); if (!x.exists()) x = new File(root, "sys_prod/etc/window/resources/display_manager_config.xml");
       fold = droidmony.Fold.Companion.of(Store.firmware(base, conf), Store.read(x), panelW, panelH, big, p.getInt(o + "W", 0), p.getInt(o + "H", 0)); if (fold == null) return;
       face(big); lie(); screen(1, fold.getOuterW(), fold.getOuterH(), hz, dpi); screen(0, fold.getPanelW(), fold.getPanelH(), hz, dpi); }
@@ -344,7 +346,7 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
       width = w; height = h; if (pad) side = r; panel = new Panel(panelW, panelH, w, h, r); desk.main(panelW, panelH); desk.forget();
       android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
       dots = pc ? Panel.Companion.physicalPpi(dm.xdpi, dm.ydpi, dm.densityDpi) : dm.densityDpi; whose = 1;
-      surface(which(), holder.getSurface(), w, h, Math.round(getDisplay().getMode().getRefreshRate()), dots, panelW, panelH, r);
+      surface(which(), holder.getSurface(), w, h, displayHz(), dots, panelW, panelH, r);
     }
     sized.countDown();
     this.h.post(this::pip);
@@ -513,7 +515,8 @@ public class Main extends Activity implements SurfaceHolder.Callback, View.OnTou
     if (new File(root, "sys_prod/etc/param").isDirectory()) {
       String params = droidmony.Graphics.INSTANCE.bootParameters(pc, new File("/dev/mali0").exists(),
           Build.HARDWARE, Build.SOC_MODEL, Store.read(Store.parameters(this, id)));
-      put(new File(root, "sys_prod/etc/param/msh.para"), "const.bootanimation.bootsound=15\npersist.graphic.bootsound.enabled=1\n" + (pc ? "" : "const.sys.radio.vendorlib.path=/vendor/lib64/libmsh_ril.z.so\n") + "const.graphics.rgba_1010108_supported=false\npersist.sys.graphic.hdrimage.enabled=" + hdr + "\npersist.sys.graphic.hdrvideo.enabled=" + hdr + "\n" + log + params);
+      String rcd = params.contains("persist.rosen.screenroundcornerrcd.enabled") ? "" : "persist.rosen.screenroundcornerrcd.enabled=false\n";
+      put(new File(root, "sys_prod/etc/param/msh.para"), "const.bootanimation.bootsound=15\npersist.graphic.bootsound.enabled=1\n" + (pc ? "" : "const.sys.radio.vendorlib.path=/vendor/lib64/libmsh_ril.z.so\n") + "const.graphics.rgba_1010108_supported=false\npersist.sys.graphic.hdrimage.enabled=" + hdr + "\npersist.sys.graphic.hdrvideo.enabled=" + hdr + "\n" + rcd + log + params);
     }
     f = new File(root, "sys_prod/etc/bootanimation/bootanimation_custom_config.json"); if (f.exists() && new File(root + bs).exists()) { String bc = Store.read(f); java.util.regex.Matcher bm = java.util.regex.Pattern.compile("(\"cust\\.bootanimation\\.sounds\"\\s*:\\s*\")([^\"]*)\"").matcher(bc); if (bm.find() && (bm.group(2).isEmpty() || !new File(root, bm.group(2)).exists())) put(f, bm.replaceFirst(java.util.regex.Matcher.quoteReplacement(bm.group(1) + bs + "\""))); }
     // recordings without the treatment made for the microphones of Huawei's own machines: it makes the sound of a room ten to twenty times louder
