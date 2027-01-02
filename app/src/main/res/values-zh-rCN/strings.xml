@@ -491,6 +491,8 @@
     <string name="these_change_what_harmonyos_displays">这里只改变HarmonyOS识别和显示的内容，实际数据仍通过Android的网络传输。“自动”表示与Android相同。</string>
     <string name="connection_net">连接类型</string>
     <string name="show_as">HarmonyOS中的显示</string>
+    <string name="render_scale">渲染比例</string>
+    <string name="render_next_start">下次启动容器生效</string>
     <string name="auto">自动</string>
     <string name="wi_fi_name">Wi-Fi名称</string>
     <string name="n_32_bytes_at_most">太长（最多32字节）</string>

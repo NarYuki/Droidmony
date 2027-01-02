@@ -59,6 +59,14 @@ class Menu : ComponentActivity() {
             Quick(R.drawable.ic_picture_in_picture, t(R.string.pip_short), pip, size = 48.dp) { pip = !pip; Store.app(appCtx, Settings.PIP, if (pip) "1" else "0") }
         }
         Group { page(R.drawable.ic_terminal, l.t(R.string.root_shell), l.t(R.string.type_commands)) { close { l.page("device/${d.id}/shell") } }; page(R.drawable.ic_description, l.t(R.string.logs), "hilog · kernel · init · runtime") { close { l.page("device/${d.id}/logs") } }; page(R.drawable.ic_tune, l.t(R.string.all_about_this_container), l.t(R.string.apps_files_system)) { close { l.page("device/${d.id}") } } }
+        val active = intent.getIntExtra("renderScale", 0)
+        if (active > 0) {
+            val scale = Fold.scale(d.conf[Settings.RENDER_SCALE])
+            val detail = if (active == scale) "$scale%" else "$active% → $scale% · " + l.t(R.string.render_next_start)
+            Group { page(R.drawable.ic_speed, l.t(R.string.render_scale), detail) {
+                l.set(d.id, Settings.RENDER_SCALE, Fold.nextScale(scale).toString())
+            } }
+        }
         val h = ButtonDefaults.MediumContainerHeight; var sure by remember { mutableStateOf(false) }; if (sure) Sure(t(R.string.switch_harmonyos_off), t(R.string.it_is_shut_down_in), t(R.string.switch_off), close = { sure = false }) { close { l.stop(d.id) } }
         Button({ sure = true }, shapes = ButtonDefaults.shapesFor(h), modifier = Modifier.fillMaxWidth().heightIn(h), contentPadding = ButtonDefaults.contentPaddingFor(h)) { Sign(R.drawable.ic_power_settings_new); Spacer(Modifier.width(8.dp)); Text(t(R.string.switch_off)) }
     }
