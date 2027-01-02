@@ -87,7 +87,7 @@ public class PrivilegedService extends IPrivilegedService.Stub {
     private static boolean nav(String pkg) { String p = pkg.toLowerCase(Locale.ROOT); return p.contains("navbar") || (p.contains("navigation") && (p.contains("bar") || p.contains("gesture") || p.contains("three"))) || (p.contains("gestural") && p.contains("systemui")); }
     private static List<String[]> states() {
       String s = runCmd("cmd", "overlay", "list"); List<String[]> l = new ArrayList<>(); if (s == null) return l;
-      for (String line : s.split("\n")) { String t = line.trim(); if (t.isEmpty()) continue; boolean on = t.startsWith("[x]") || t.startsWith("[X]"); String pkg = t.replaceFirst("^\\[[ xX]\\]\\s*", "").trim(); if (pkg.isEmpty() || pkg.contains(" ") || !nav(pkg)) continue; l.add(new String[]{on ? "1" : "0", pkg}); }
+      for (String line : s.split("\n")) { String t = line.trim(); if (t.isEmpty()) continue; boolean on = t.startsWith("[x]") || t.startsWith("[X]"); if (!on && !t.startsWith("[ ]") && !t.startsWith("[-]")) continue; String pkg = t.replaceFirst("^\\[[ xX-]\\]\\s*", "").trim(); if (pkg.isEmpty() || pkg.contains(" ") || !nav(pkg)) continue; l.add(new String[]{on ? "1" : "0", pkg}); }
       return l;
     }
     private static String pick(List<String[]> l, String... keys) { for (String k : keys) for (String[] e : l) if (e[1].toLowerCase(Locale.ROOT).contains(k)) return e[1]; return null; }

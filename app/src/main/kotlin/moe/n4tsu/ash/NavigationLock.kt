@@ -30,7 +30,7 @@ object NavigationLock {
             val snap = (try { ShizukuBridge.withService { it.lockNavigationGestures() } } catch (_: Throwable) { null }).orEmpty()
             if (snap.isEmpty()) return@execute
             synchronized(guard) {
-                if (wanted) Store.write(f, Process.myPid().toString() + "\n" + snap)
+                if (wanted) try { Store.write(f, Process.myPid().toString() + "\n" + snap) } catch (_: Throwable) { }
                 else try { ShizukuBridge.withBoundService { it.restoreNavigationGestures(snap) } } catch (_: Throwable) { }
             }
         }
