@@ -785,4 +785,6 @@
     <string name="preload_waiting">Còn %1$s ứng dụng đã chọn chưa được cài. Chúng sẽ được cài khi HarmonyOS đang chạy và điện thoại có Wi-Fi.</string>
     <string name="external_display">Màn hình ngoài</string>
     <string name="external_display_shows_second">Khi được kết nối, HarmonyOS hiển thị màn hình thứ hai của nó ở đó</string>
+    <string name="shared_clipboard">Bảng nhớ tạm dùng chung</string>
+    <string name="shared_clipboard_note">Văn bản sao chép trong HarmonyOS có thể dán trong Android và ngược lại</string>
 </resources>

@@ -752,4 +752,6 @@
     <string name="sync_hotspot_note">允許此容器開關 Android 的實際熱點，並在可用時查看已連線裝置的名稱、IP 位址和 MAC 位址。熱點設定沿用 Android 設定。關閉熱點將中斷已連線的裝置。</string>
     <string name="external_display">外接顯示器</string>
     <string name="external_display_shows_second">連接期間，在上面顯示HarmonyOS的第二個螢幕</string>
+    <string name="shared_clipboard">共用剪貼簿</string>
+    <string name="shared_clipboard_note">在HarmonyOS中複製的文字可以貼到Android，反之亦然</string>
 </resources>

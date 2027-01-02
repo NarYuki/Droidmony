@@ -740,4 +740,6 @@
     <string name="there_is_already_one">同じ名前のものがすでにあります</string>
     <string name="external_display">外部ディスプレイ</string>
     <string name="external_display_shows_second">接続している間、HarmonyOSの2枚目の画面を表示します</string>
+    <string name="shared_clipboard">クリップボードの共有</string>
+    <string name="shared_clipboard_note">HarmonyOSでコピーした文字をAndroidで貼り付けられます。逆もできます</string>
 </resources>

@@ -752,4 +752,6 @@
     <string name="external_display">外接显示器</string>
     <string name="external_display_shows_second">连接期间，在上面显示HarmonyOS的第二块屏幕</string>
     <string name="the_screen_did_not_turn">屏幕没有转为横屏。请将设备旋转到横屏或开启自动旋转后重试。</string>
+    <string name="shared_clipboard">共享剪贴板</string>
+    <string name="shared_clipboard_note">在HarmonyOS中复制的文字可以粘贴到Android，反之亦然</string>
 </resources>
