@@ -55,8 +55,13 @@ object Limits {
 
     /** What Android calls the processor; Huawei's HarmonyOS 4.2 leaves SOC_MODEL unknown and names it in HARDWARE (kirin990, kirin9000). */
     val chip: String = listOf(Build.SOC_MANUFACTURER.replace("QTI", "Qualcomm"), Build.SOC_MODEL).filter { it.isNotBlank() && it != Build.UNKNOWN }.joinToString(" ").ifEmpty { listOf(Build.HARDWARE, Build.BOARD).firstOrNull { it.isNotBlank() && it != Build.UNKNOWN } ?: "" }
-    /** An Adreno or a Mali can draw it: the driver of the first is /dev/kgsl-3d0, of the second /dev/mali0. */
-    val gpu = java.io.File("/dev/mali0").exists() || Build.SOC_MANUFACTURER.let { it.equals("QTI", true) || it.equals("Qualcomm", true) } || java.io.File("/dev/kgsl-3d0").exists()
+    /** An Adreno or a Mali, whose kernel drivers Mesa drives: /dev/kgsl-3d0 and /dev/mali0. */
+    private val direct = java.io.File("/dev/mali0").exists() || Build.SOC_MANUFACTURER.let { it.equals("QTI", true) || it.equals("Qualcomm", true) } || java.io.File("/dev/kgsl-3d0").exists()
+    /** HUAWEI's own GPU, the Maleoon. Its phones tell Android of Vulkan 1.1 only, whatever the driver knows (Mate 60 Pro: 1.2). */
+    private val maleoon = !direct && java.io.File("/dev/hvgr0").exists()
+    /** Any other GPU (the PowerVR of the Tensor G5, the Maleoon) draws through Android's own driver, which has to know Vulkan 1.2; what Android says of itself decides, as every phone has some Vulkan driver. */
+    fun gpu(c: Context): Boolean = direct || maleoon || c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_2)
+    private const val VULKAN_1_2 = 1 shl 22 or (2 shl 12)
     /** HarmonyOS phone firmwares (Pura / Mate) require ARMv8.1 atomics and ARMv8.3 lrcpc; tablet and PC firmwares run on ARMv8.0. */
     val cpuPhoneGood: Boolean = try {
         val sets = java.io.File("/proc/cpuinfo").readLines()

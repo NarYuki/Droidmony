@@ -3,6 +3,10 @@
 // (rotated layers) goes back to render_service for GPU composition.
 #include "link.h"
 #include "ohos.h"
+#include "gpu_backend.h"
+#include "present.h"
+#include "fence_copies.h"
+static bool strict;
 enum { OK=0, FAIL=-1, BAD=-3, UNSUPPORTED=-5 }; enum { CLIENT=0, DEVICE=1 };
 #define LOG(l,...) HiLogPrint(3,l,0xD001400,"mshdisp",__VA_ARGS__)
 struct Rect { int x,y,w,h; };
@@ -12,10 +16,12 @@ struct Layer { bool used,wanted_client,told; int type; Rect dst,crop; u32 z; int
 enum { MAXL=12 }; struct Frame { NB nb; int fence; u64 seq; u32 n; PL l[MAXL]; int fences[MAXL]; float over[MAXL]; }; // over: disp.h
 typedef void(*vblank_t)(u32,u64,void*); typedef void(*hot_t)(u32,bool,void*); typedef void(*mode_t_)(u32,u64,void*);
 struct Given { int fd; u64 seq,at; };
-struct Disp { u32 id=0; Ctx*c=nullptr; int SW=3120,SH=2080,HZ=60,DPI=264; pthread_mutex_t M=PTHREAD_MUTEX_INITIALIZER; pthread_cond_t CV=PTHREAD_COND_INITIALIZER; bool started=false;
-  Layer L[65]; NB fb; int fbfence=-1; bool hasfb=false,use_layer=false; u32 shown=0,nstack=0,stack[MAXL]; u32 power=0,light=255; Frame Qf[16]; u32 qh=0,qt=0; bool vson=false; u64 frames=0,sig=0; Given given[256]; u32 gh=0,gt=0; u64 late=0; };
+struct Ticket { u64 seq=0; int fd=-1; msh_gpu::FenceCopies copies; };
+struct Disp { u32 id=0; Ctx*c=nullptr; int SW=3120,SH=2080,HZ=60,DPI=264; pthread_mutex_t M=PTHREAD_MUTEX_INITIALIZER; pthread_cond_t CV=PTHREAD_COND_INITIALIZER; bool started=false,pipelined=false;
+  Layer L[65]; NB fb; int fbfence=-1; bool hasfb=false,use_layer=false; u32 shown=0,nstack=0,stack[MAXL]; u32 power=0,light=255; Frame Qf[16]; u32 qh=0,qt=0; bool vson=false; u64 frames=0,sig=0; Given given[256]; u32 gh=0,gt=0; u64 late=0;
+  msh_gpu::Present present, issued; Ticket tickets[16]; };
 // The window manager of a phone that folds knows its inner screen as 0 and its outer one as 5 (OpenHarmony: fold_screen_base_policy.cpp).
-enum { MONITOR=1, OUTER=5 }; static Ctx X1; static Disp Ds[2]; static hot_t hot; static void*hotd;
+enum { MONITOR=1, OUTER=5 }; static Ctx X1; [[clang::no_destroy]] static Disp Ds[2]; static hot_t hot; static void*hotd;
 // The service copies every fence it gets from here into its answer and leaves the original open: two a frame, so after 16384 frames the process had no
 // file numbers left, no frame could be committed and the screen flickered between old buffers. So the fences are closed here, 16 frames after they were
 // handed out, and only if the number still is that very fence (the kernel names it "...-SEQ").
@@ -34,27 +40,113 @@ static int hand(Disp&D,u64 seq){ reap(D);
   fcntl(fd,10,mark(seq));
   D.given[D.gh++&255]={fd,seq,D.frames}; return fd; } // D.M is held
 // The Android app shows the buffers themselves; the fences of the drawings go with them, nobody waits here. Its answers: a beat for every refresh and the number of the latest frame on the screen.
-static u64 vsync_last;
+static msh_gpu::VBlankClock vsync_clock;
 static void put(DMsg&m,const PL&p,int fence,int*fds,int&nf){ DLayer&d=m.l[m.n++]; memset(&d,0,sizeof d); d.ino=p.nb.off; memcpy(d.dst,p.dst,16); memcpy(d.crop,p.crop,16); d.alpha=(float)p.alpha/255; d.fmt=p.nb.fmt; d.flags=p.flags|(p.blend==0||p.nb.fmt==11||p.nb.fmt==3?2:0); d.color=p.color; d.fence=-1; if(fence>=0){ d.fence=nf; fds[nf++]=fence; } }
+static bool canExport=false, checkedExport=false;
+static void stopDisplay(Disp&D){
+  D.present.disconnect();
+  D.issued.disconnect();
+  for(auto&t:D.tickets)if(t.fd>=0){ close(t.fd); t.fd=-1; }
+}
+static bool ticket(Disp&D,u64 seq,int&dst){
+  dst=-1;
+  if(!seq)return true;
+  if(!D.pipelined)return D.present.wait(D.M,seq);
+  if(!D.issued.wait(D.M,seq)||D.present.disconnected())return false;
+  if(D.present.wait(D.M,seq,0))return true;
+  Ticket&t=D.tickets[seq&15];
+  if(t.seq!=seq||t.fd<0)return false;
+  if(!checkedExport){
+    canExport=msh_gpu::FenceCopies::supported(t.fd);
+    checkedExport=true;
+    if(!canExport)LOG(5,"waiting for display release (no F_DUPFD_QUERY)");
+  }
+  if(canExport)dst=t.copies.issue(t.fd);
+  return dst>=0||D.present.wait(D.M,seq);
+}
 static void*show(void*of){ Disp&D=*(Disp*)of; pthread_mutex_lock(&D.M); for(;;){ while(D.qh==D.qt)pthread_cond_wait(&D.CV,&D.M); Frame f=D.Qf[D.qt&15]; pthread_mutex_unlock(&D.M); DMsg m; memset(&m,0,D_HEAD); m.type=D_SHOW; m.seq=f.seq; int fds[D_MAXL+1],nf=0;
   if(f.n)for(u32 i=0;i<f.n;i++){ put(m,f.l[i],f.fences[i],fds,nf); m.l[m.n-1].over=f.over[i]; } else { PL p; memset(&p,0,sizeof p); p.nb=f.nb; p.dst[2]=D.SW; p.dst[3]=D.SH; p.crop[2]=(int)f.nb.w; p.crop[3]=(int)f.nb.h; p.alpha=255; p.flags=2; put(m,p,f.fence,fds,nf); m.l[0].over=f.over[0]; }
-  if(!d_send(D.c->s,m,D_HEAD+m.n*sizeof(DLayer),fds,nf))seq_done(*D.c,f.seq); for(int i=0;i<nf;i++)close(fds[i]); pthread_mutex_lock(&D.M); D.qt++; pthread_cond_broadcast(&D.CV); } return nullptr; }
+  if(!d_send(D.c->s,m,D_HEAD+m.n*sizeof(DLayer),fds,nf)){
+    if(strict){ pthread_mutex_lock(&D.M); stopDisplay(D); pthread_cond_broadcast(&D.CV); pthread_mutex_unlock(&D.M); }
+    else seq_done(*D.c,f.seq);
+  } for(int i=0;i<nf;i++)close(fds[i]); pthread_mutex_lock(&D.M); D.qt++; pthread_cond_broadcast(&D.CV); } return nullptr; }
 // Whom the beat is told. The service keeps only the callback that was registered last, for whichever screen, and lets go of the one before (OpenHarmony: display_composer_service.cpp).
 static pthread_mutex_t VM=PTHREAD_MUTEX_INITIALIZER; static vblank_t vb; static void*vbd; static u32 vseq;
-static void tick(u64 t){ vsync_last=now(); if(!__atomic_load_n(&Ds[0].vson,__ATOMIC_RELAXED)&&!__atomic_load_n(&Ds[1].vson,__ATOMIC_RELAXED))return; pthread_mutex_lock(&VM); if(vb)vb(++vseq,t,vbd); pthread_mutex_unlock(&VM); }
+static void tick(u64 host){
+  pthread_mutex_lock(&VM);
+  u64 stamp=vsync_clock.next(now(),host);
+  bool on=__atomic_load_n(&Ds[0].vson,__ATOMIC_RELAXED)||__atomic_load_n(&Ds[1].vson,__ATOMIC_RELAXED);
+  auto f=stamp&&on?vb:nullptr;
+  auto d=vbd;
+  u32 s=f?++vseq:0;
+  pthread_mutex_unlock(&VM);
+  if(f)f(s,stamp,d);
+}
 // A monitor comes and goes. HarmonyOS is told in a thread of its own: it asks for the new screen's properties before the call returns, and the pictures of the first one must not wait for that.
 static pthread_mutex_t PM=PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t PC=PTHREAD_COND_INITIALIZER; static DMsg want; static u32 asked; static bool there;
 static void ask(const DMsg*m){ pthread_mutex_lock(&PM); if(m)memcpy(&want,m,D_HEAD); asked++; pthread_cond_broadcast(&PC); pthread_mutex_unlock(&PM); }
-static void*answers(void*of){ Disp&D=*(Disp*)of; Ctx&c=*D.c; DMsg m; while(d_recv(c.s,m,nullptr)){ if(m.type==D_VSYNC)tick(m.seq); else if(m.type==D_DONE)seq_done(c,m.seq); else if(m.type==D_PLUG&&!D.id)ask(&m); } LOG(6,"screen %{public}u: the app is gone",D.id); for(;;){ seq_done(c,c.submits); usleep(100000); } return nullptr; }
-static void*beat(void*){ for(;;){ usleep(50000); if(now()-vsync_last>200000000ull)tick(now()); } return nullptr; } // nothing on the screen: slowly on
-static bool open_screen(Disp&D,u32*screens=nullptr){ Ctx&c=*D.c; if(c.s<0)c.s=d_connect(); if(c.s<0||!fences(c))return false; DMsg m; memset(&m,0,D_HEAD); m.type=D_DISPLAY; m.n=D.id?1:0; if(!d_send(c.s,m,D_HEAD,nullptr,0)||!d_recv(c.s,m,nullptr)||m.type!=D_HELLO)return false; D.SW=m.w; D.SH=m.h; D.HZ=m.hz; D.DPI=m.dpi; if(screens)*screens=m.n; return true; }
-static void run_screen(Disp&D){ D.started=true; pthread_t t; pthread_create(&t,0,show,&D); pthread_create(&t,0,answers,&D); LOG(4,"screen %{public}u: %{public}dx%{public}d at %{public}d Hz",D.id,D.SW,D.SH,D.HZ); }
+static void*answers(void*of){
+  Disp&D=*(Disp*)of; Ctx&c=*D.c; DMsg m; int fd=-1;
+  while(d_recv(c.s,m,&fd)){
+    if(m.type==D_VSYNC){ if(fd>=0)close(fd); tick(m.seq); }
+    else if(m.type==D_PENDING&&strict&&D.pipelined){
+      pthread_mutex_lock(&D.M);
+      if(fd>=0&&m.seq){
+        Ticket&t=D.tickets[m.seq&15];
+        if(t.fd>=0){ t.copies.retire(t.fd); close(t.fd); }
+        t.seq=m.seq; t.fd=fd; fd=-1;
+        D.issued.finish(m.seq);
+      } else {
+        if(fd>=0){ close(fd); fd=-1; }
+        stopDisplay(D);
+      }
+      pthread_mutex_unlock(&D.M);
+    } else if(m.type==D_DONE){
+      if(fd>=0)close(fd);
+      if(strict){ pthread_mutex_lock(&D.M); D.present.finish(m.seq); pthread_mutex_unlock(&D.M); }
+      else seq_done(c,m.seq);
+    } else if(m.type==D_FAILED){
+      if(fd>=0)close(fd);
+      if(strict){ pthread_mutex_lock(&D.M); stopDisplay(D); pthread_mutex_unlock(&D.M); }
+    } else if(m.type==D_PLUG&&!D.id){
+      if(fd>=0)close(fd);
+      ask(&m);
+    } else if(fd>=0){ close(fd); }
+    fd=-1;
+  }
+  LOG(6,"screen %{public}u: the app is gone",D.id);
+  if(strict){ pthread_mutex_lock(&D.M); stopDisplay(D); pthread_mutex_unlock(&D.M); return nullptr; }
+  for(;;){ seq_done(c,c.submits); usleep(100000); }
+  return nullptr;
+}
+static void*beat(void*){ for(;;){ usleep(50000); tick(0); } return nullptr; } // nothing on the screen: slowly on
+static bool open_screen(Disp&D,u32*screens=nullptr){
+  Ctx&c=*D.c; if(c.s<0)c.s=d_connect(); if(c.s<0||(!strict&&!fences(c)))return false;
+  DMsg m; memset(&m,0,D_HEAD); m.type=D_DISPLAY; m.n=D.id?1:0; m.fmt=strict?2:0;
+  if(!d_send(c.s,m,D_HEAD,nullptr,0)||!d_recv(c.s,m,nullptr)||m.type!=D_HELLO)return false;
+  D.SW=m.w; D.SH=m.h; D.HZ=m.hz; D.DPI=m.dpi; D.pipelined=strict&&m.fmt==2;
+  if(screens)*screens=m.n;
+  return true;
+}
+static void run_screen(Disp&D){ D.started=true; pthread_t t; pthread_create(&t,0,show,&D); pthread_create(&t,0,answers,&D); LOG(4,"screen %{public}u: %{public}dx%{public}d at %{public}d Hz (strict=%{public}d pipelined=%{public}d)",D.id,D.SW,D.SH,D.HZ,strict,D.pipelined); }
 static void*plugs(void*){ Disp&D=Ds[1]; u32 seen=0; for(;;){ pthread_mutex_lock(&PM); while(seen==asked)pthread_cond_wait(&PC,&PM); seen=asked; int w=want.w,h=want.h,hz=want.hz,dpi=want.dpi; pthread_mutex_unlock(&PM); hot_t f=hot; void*d=hotd; if(!f||D.id==OUTER)continue;
   if(there){ there=false; f(MONITOR,false,d); __atomic_store_n(&D.vson,false,__ATOMIC_RELAXED); LOG(4,"monitor: gone"); }
   if(w<=0)continue;
   pthread_mutex_lock(&D.M); D.id=MONITOR; bool ok=D.started; if(ok){ for(u32 i=1;i<=64;i++){ Layer&l=D.L[i]; if(l.used&&l.fence>=0)close(l.fence); l.used=false; l.fence=-1; } D.hasfb=D.use_layer=false; D.nstack=D.shown=0; } else if((ok=open_screen(D)))run_screen(D); D.SW=w; D.SH=h; D.HZ=hz; D.DPI=dpi; pthread_mutex_unlock(&D.M);
   if(!ok){ LOG(6,"monitor: no connection"); continue; } there=true; f(MONITOR,true,d); LOG(4,"monitor: %{public}dx%{public}d at %{public}d Hz",w,h,hz); } return nullptr; }
-static int start(){ Disp&D=Ds[0]; pthread_mutex_lock(&D.M); for(int i=0;!D.started&&i<50;i++){ Ds[0].c=&X; Ds[1].c=&X1; if(!up()||!fences()){ usleep(100000); continue; } u32 n=1; if(!open_screen(D,&n))break; if(n==2){ Ds[1].id=OUTER; if(open_screen(Ds[1]))run_screen(Ds[1]); } run_screen(D); pthread_t t; pthread_create(&t,0,beat,0); pthread_create(&t,0,plugs,0); } bool r=D.started; pthread_mutex_unlock(&D.M); if(!r)LOG(6,"no display: socket %{public}d, fences %{public}u",X.s,X.tl); return r?OK:FAIL; }
+static int start(){ Disp&D=Ds[0]; pthread_mutex_lock(&D.M);
+  strict=msh_gpu::strictPresentation(msh_gpu::detect());
+  for(int i=0;!D.started&&i<50;i++){
+    Ds[0].c=&X; Ds[1].c=&X1;
+    if(!up()||(!strict&&!fences())){ usleep(100000); continue; }
+    u32 n=1; if(!open_screen(D,&n))break;
+    if(n==2){ Ds[1].id=OUTER; if(open_screen(Ds[1]))run_screen(Ds[1]); }
+    run_screen(D); pthread_t t; pthread_create(&t,0,beat,0); pthread_create(&t,0,plugs,0);
+  }
+  bool r=D.started; pthread_mutex_unlock(&D.M);
+  if(!r)LOG(6,"no display: socket %{public}d, fences %{public}u",X.s,X.tl);
+  return r?OK:FAIL;
+}
 #define DEV if((dev&&dev!=Ds[1].id)||!Ds[dev!=0].started)return BAD; Disp&D=Ds[dev!=0]; (void)D
 #define LAY(i) if(!(i)||(i)>64||!D.L[i].used)return BAD; Layer&l=D.L[i]
 struct Guard { Disp&D; explicit Guard(Disp&d):D(d){ pthread_mutex_lock(&D.M); } ~Guard(){ pthread_mutex_unlock(&D.M); } };
@@ -103,9 +195,17 @@ EXPORT int PrepareDisplayLayers(u32 dev,bool&flush){ DEV; Guard g(D); D.nstack=0
 EXPORT int GetDisplayCompChange(u32 dev,Vec<u32>&ids,Vec<int>&types){ DEV; Guard g(D); u32 n=0; for(u32 i=1;i<=64;i++)n+=D.L[i].wanted_client; ids.resize(n); types.resize(n); n=0; for(u32 i=1;i<=64;i++)if(D.L[i].wanted_client){ ids.b[n]=i; types.b[n++]=CLIENT; } return OK; }
 EXPORT int Commit(u32 dev,int&fence){ DEV; fence=-1; pthread_mutex_lock(&D.M); Frame f={}; f.fence=-1; if(D.use_layer&&D.nstack){ for(u32 i=0;i<D.nstack;i++){ Layer&l=D.L[D.stack[i]]; PL&p=f.l[f.n]; if(!l.used)continue; p.nb=l.nb; p.dst[0]=l.dst.x; p.dst[1]=l.dst.y; p.dst[2]=l.dst.w; p.dst[3]=l.dst.h; p.crop[0]=l.crop.x; p.crop[1]=l.crop.y; p.crop[2]=l.crop.w?l.crop.w:(int)l.nb.w; p.crop[3]=l.crop.h?l.crop.h:(int)l.nb.h; p.alpha=l.alpha; p.blend=l.blend; p.flags=(l.type==7)|((u32)l.tr&3)<<2; p.color=l.color; f.over[f.n]=l.over; f.fences[f.n++]=l.fence; l.fence=-1; } if(f.n)f.nb=f.l[0].nb; else { pthread_mutex_unlock(&D.M); return OK; } }
   else if(D.use_layer&&D.shown&&D.L[D.shown].used&&D.L[D.shown].has){ f.nb=D.L[D.shown].nb; f.over[0]=D.L[D.shown].over; f.fence=D.L[D.shown].fence; D.L[D.shown].fence=-1; } else if(D.hasfb){ f.nb=D.fb; for(u32 i=1;i<=64;i++)if(D.L[i].used&&D.L[i].over>f.over[0])f.over[0]=D.L[i].over; f.fence=D.fbfence; D.fbfence=-1; } else { pthread_mutex_unlock(&D.M); return OK; }
-  while(D.qh-D.qt==16)pthread_cond_wait(&D.CV,&D.M); f.seq=++D.c->submits; D.Qf[D.qh++&15]=f; if(!D.frames++)LOG(5,"first frame %{public}ux%{public}u format %{public}u",f.nb.w,f.nb.h,f.nb.fmt); pthread_cond_broadcast(&D.CV); fence=hand(D,f.seq); pthread_mutex_unlock(&D.M); return OK; }
+  while(D.qh-D.qt==16)pthread_cond_wait(&D.CV,&D.M); f.seq=++D.c->submits; D.Qf[D.qh++&15]=f; if(!D.frames++)LOG(5,"first frame %{public}ux%{public}u format %{public}u",f.nb.w,f.nb.h,f.nb.fmt); pthread_cond_broadcast(&D.CV);
+  if(strict){ bool ok=ticket(D,f.seq,fence); pthread_mutex_unlock(&D.M); return ok?OK:FAIL; }
+  fence=hand(D,f.seq); pthread_mutex_unlock(&D.M); return OK; }
 // the buffer shown before is free once the frame of the latest commit is on the screen
-EXPORT int GetDisplayReleaseFence(u32 dev,Vec<u32>&ids,Vec<int>&fds){ DEV; pthread_mutex_lock(&D.M); u32 n=0,k[64]; for(u32 i=1;i<=64;i++)if(D.L[i].used&&D.L[i].has)k[n++]=i; u64 s=D.c->submits; ids.resize(n); fds.resize(n); for(u32 i=0;i<n;i++){ ids.b[i]=k[i]; fds.b[i]=hand(D,s); } pthread_mutex_unlock(&D.M); return OK; }
+EXPORT int GetDisplayReleaseFence(u32 dev,Vec<u32>&ids,Vec<int>&fds){ DEV; pthread_mutex_lock(&D.M); u32 n=0,k[64]; for(u32 i=1;i<=64;i++)if(D.L[i].used&&D.L[i].has)k[n++]=i; u64 s=D.c->submits; ids.resize(n); fds.resize(n);
+  if(strict){
+    bool ok=true;
+    for(u32 i=0;i<n;i++){ ids.b[i]=k[i]; fds.b[i]=-1; if(ok)ok=ticket(D,s,fds.b[i]); }
+    pthread_mutex_unlock(&D.M); return ok?OK:FAIL;
+  }
+  for(u32 i=0;i<n;i++){ ids.b[i]=k[i]; fds.b[i]=hand(D,s); } pthread_mutex_unlock(&D.M); return OK; }
 // What a monitor says of itself (EDID): HarmonyOS remembers by the serial number whether the screen extends the desktop or repeats it, and where it stands.
 EXPORT int GetDisplayIdentificationData(u32 dev,u8&port,Vec<u8>&v){ DEV; if(dev!=MONITOR)return UNSUPPORTED; port=1; v.resize(128); u8*e=v.b; memset(e,0,128); memset(e+1,255,6); const u32 mm=(u32)D.SW*254/((u32)D.DPI*10),mh=(u32)D.SH*254/((u32)D.DPI*10);
   e[8]=0x36; e[9]=0x68; e[10]=1; e[12]=1; e[16]=1; e[17]=36; e[18]=1; e[19]=4; e[20]=0xa5; e[21]=(u8)(mm/10); e[22]=(u8)(mh/10); e[23]=120; e[24]=2; static const u8 rgb[]={0xee,0x91,0xa3,0x54,0x4c,0x99,0x26,0x0f,0x50,0x54}; memcpy(e+25,rgb,10); for(int i=38;i<54;i++)e[i]=1; // sRGB's colours, no standard timings

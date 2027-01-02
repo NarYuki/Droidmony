@@ -35,7 +35,7 @@ Droidmony 可以在 Android 手机上启动 HUAWEI 原版的 HarmonyOS 7。程�
 
 以下是接下来想要实现的内容，没有固定的先后顺序，也欢迎参与。
 
-- **Adreno 和 Mali 以外的 GPU。** 搭载 Xclipse 或 PowerVR 的手机，以及 G57、G68、G77、G78 等较旧的 Mali GPU（[列表](docs/mali.md)），还无法运行 HarmonyOS。
+- **部分 GPU。** 搭载 Xclipse 的手机尚未测试；G57、G68、G77、G78 等较旧的 Mali GPU（[列表](docs/mali.md)）还无法运行 HarmonyOS。Pixel 10（Tensor G5）的 PowerVR [正在试验中](docs/powervr.md)，HUAWEI 麒麟 9000S 的 Maleoon 910 也在试验中（[说明](docs/maleoon.md)）。
 - **从 AppGallery 下载应用，以及主题商店、商用元服务、花瓣地图与卓易通。** AppGallery、主题商店、商用元服务和花瓣地图的在线底图／搜索都要求提供只有 HUAWEI 真机才有的硬件证明证书，因此无法使用（[原因说明](docs/appgallery.zh.md)）。HUAWEI ID 可以登录，应用可以通过 Droidmony 安装未加密 `.hap` 文件，地图可使用网页版或第三方地图 `.hap`。**卓易通**除了同样的云端校验外，底层还依赖华为内核级 `anco_hmos` Android 兼容容器，无法在 Android 里的无 root 容器中继续套娃运行 Android（卓易蒙已经尽力去优化体验了，请直接在宿主机 Android 上安装 APK）。
 - **通话和短信。** 可以显示 SIM 卡状态，但无法在 HarmonyOS 中打电话或收发短信。
 - **蓝牙键盘、鼠标和通话。** 连接到 Android 的耳机在 HarmonyOS 中也显示为已连接，并播放 HarmonyOS 的声音。键盘和鼠标只显示为已配对，输入经过 Android。耳机的麦克风和通话不可用。
