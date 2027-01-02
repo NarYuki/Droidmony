@@ -31,7 +31,7 @@ object Inside {
     fun install(c: Context, id: String, say: Say): Job { val t = about(c)!!; return Installer.tools(c, id, say) { Tools.hap(parts(c, t), Installer.version(c), code(c)).inputStream() } }
     private fun code(c: Context) = c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode
     /** From Installer, once HarmonyOS has taken it. */
-    fun arrived(c: Context, id: String) { about(c)?.let { Store.change(c, id, Settings.INSIDE, stamp(c, it)) } }
+    fun arrived(c: Context, id: String) { Installer.settled(c, id, listOf(BUNDLE)); about(c)?.let { Store.change(c, id, Settings.INSIDE, stamp(c, it)) } }
     /** What tells one build of the app from another. */
     private fun stamp(c: Context, t: Tools) = "${t.sum.take(16)}-${code(c)}"
 
