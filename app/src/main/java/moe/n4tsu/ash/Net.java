@@ -128,7 +128,8 @@ class Net {
     } }
 
   static long num(InetAddress a) { byte[] b = a.getAddress(); return (b[0] & 255L) | (b[1] & 255L) << 8 | (b[2] & 255L) << 16 | (b[3] & 255L) << 24; }
-  static void write(File d, String n, String s) { try { File t = new File(d, n + ".new"); Main.put(t, s); t.renameTo(new File(d, n)); } catch (IOException e) { } }
+  private static final java.util.concurrent.atomic.AtomicLong SEQ = new java.util.concurrent.atomic.AtomicLong();
+  static void write(File d, String n, String s) { File t = new File(d, n + ".new." + android.os.Process.myPid() + "." + SEQ.incrementAndGet()); try { Main.put(t, s); t.renameTo(new File(d, n)); } catch (IOException e) { } finally { if (t.exists()) t.delete(); } }
   InetAddress ip, gw, dns, dns2; int prefix; volatile int kind;
   void modem() { String b = android.os.Build.getRadioVersion(); write(out, "modem", droidmony.Identity.INSTANCE.modem(conf, b == null || b.isEmpty() ? "unknown" : b)); }
   void save() {

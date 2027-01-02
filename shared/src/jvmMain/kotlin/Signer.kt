@@ -127,7 +127,7 @@ object Signer {
             else {
                 if (i.packed < 0 || i.packed > budget - total) throw IOException("$nm: too large")
                 scratch.mkdirs(); val tmp = File.createTempFile("inspect-", ".hap", scratch)
-                try { var w = 0L; tmp.outputStream().use { o -> outer.stream(i) { b, n -> w += n; if (w > budget - total) throw IOException("$nm: too large"); if (((w and 0x3fffffL) < n) && scratch.usableSpace in 1 until (64L shl 20)) throw IOException("$nm: not enough space"); o.write(b, 0, n) } }; total += w
+                try { var w = 0L; tmp.outputStream().use { o -> outer.stream(i) { b, n -> w += n; if (w > budget - total) throw IOException("$nm: too large"); if (((w and 0x3fffffL) < n) && scratch.usableSpace in 1L until (64L shl 20)) throw IOException("$nm: not enough space"); o.write(b, 0, n) } }; total += w
                     inspect(tmp).let { Inspection(nm, it.bundle, it.permissions, it.signed, it.deviceTypes) } } finally { tmp.delete() }
             } }
     }
