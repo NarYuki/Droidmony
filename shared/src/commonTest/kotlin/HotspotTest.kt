@@ -47,6 +47,33 @@ class HotspotTest {
         assertFalse(h.mirrorSettings(h.generation, 10))
     }
 
+    @Test fun lateStopDuringLegacyHostRestartDoesNotTurnAndroidOffAgain() {
+        for (sdk in 34..37) {
+            val h = Hotspot()
+            h.observed(true, sdk, 0)
+            h.observed(false, sdk, 100)
+            h.observed(true, sdk, 766)
+            if (sdk < 36) {
+                assertEquals(RECONCILE, h.request(false, 1081))
+                assertEquals("on=1 host 4\n", h.retry())
+                assertTrue(h.sharing)
+            }
+            assertEquals(REQUEST, h.request(false, 1100))
+        }
+    }
+
+    @Test fun legacyRestartDoesNotConsumeAnAcknowledgedExpiredOrGuestInitiatedStop() {
+        for (sdk in 34..35) for (mode in 0..2) {
+            val h = Hotspot()
+            h.observed(true, sdk, 0)
+            if (mode == 0) assertEquals(REQUEST, h.request(false, 5))
+            h.observed(false, sdk, 10)
+            if (mode == 1) assertEquals(ALREADY, h.request(false, 15))
+            h.observed(true, sdk, 20)
+            assertEquals(REQUEST, h.request(false, if (mode == 2) 2100 else 50))
+        }
+    }
+
     @Test fun anOldRestartCannotSwallowAManualStop() {
         for (mode in 0..2) {
             val h = Hotspot()
@@ -174,10 +201,12 @@ class HotspotTest {
             assertFalse(Hotspot.configRequested(original.conf, 37)) // no old read-only grant
             original.conf[Settings.HOTSPOT_CONFIG] = Hotspot.TWO_WAY
             val saved = Settings(original.conf.toString())
-            assertTrue(Hotspot.configRequested(saved, 36))
-            assertFalse(Hotspot.configRequested(saved, 35))
-            assertTrue(Hotspot.requested(saved, 36))
-            assertFalse(Hotspot.requested(saved, 35))
+            assertFalse(Hotspot.requested(saved, 33))
+            assertFalse(Hotspot.configRequested(saved, 33))
+            for (sdk in 34..37) {
+                assertTrue(Hotspot.requested(saved, sdk))
+                assertTrue(Hotspot.configRequested(saved, sdk))
+            }
             val shared = Fleet.beside(original, "Second")
             assertFalse(Hotspot.requested(shared, 37))
             assertFalse(shared.has(Settings.HOTSPOT))

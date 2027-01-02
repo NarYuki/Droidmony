@@ -19,6 +19,8 @@ import droidmony.Hotspot;
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.LinkOption;
@@ -73,7 +75,7 @@ final class HotspotSync implements AutoCloseable, TetheringManager.TetheringEven
         if (closed) return;
         boolean active = false;
         for (TetheringInterface i : interfaces) if (i.getType() == TetheringManager.TETHERING_WIFI) active = true;
-        publish(state.observed(active));
+        publish(state.observed(active, android.os.Build.VERSION.SDK_INT, SystemClock.elapsedRealtime()));
         notifyAll();
         monitorClients();
     }
@@ -209,7 +211,8 @@ final class HotspotSync implements AutoCloseable, TetheringManager.TetheringEven
     private int follower(LocalSocket socket) throws IOException {
         var peer = socket.getPeerCredentials();
         if (peer == null || peer.getUid() != Process.myUid()) return -1;
-        String cmd = Files.readString(Path.of("/proc", Integer.toString(peer.getPid()), "cmdline"));
+        Path cmdline = Path.of("/proc", Integer.toString(peer.getPid()), "cmdline");
+        String cmd = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(Files.readAllBytes(cmdline))).toString();
         return Hotspot.Companion.follower(cmd, net.out.getParentFile().getParent()) ? peer.getPid() : -1;
     }
 
@@ -292,7 +295,7 @@ final class HotspotSync implements AutoCloseable, TetheringManager.TetheringEven
                     if (Files.isSymbolicLink(cfg)) return;
                     Files.deleteIfExists(cfg);
                     serverSocket = server;
-                    Files.writeString(cfg, "sync=" + address + "\n",
+                    Files.write(cfg, ("sync=" + address + "\n").getBytes(StandardCharsets.UTF_8),
                             StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
                     refreshConfig();
                 }

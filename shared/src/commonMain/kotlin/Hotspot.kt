@@ -3,7 +3,7 @@ package droidmony
 /** Android owns the radio. Guest requests are not state changes until confirmed by Android. */
 class Hotspot {
     companion object {
-        const val MIN_SDK = 36
+        const val MIN_SDK = 34
         private val mac = Regex("[0-9a-f][02468ace](:[0-9a-f]{2}){5}")
         // Personal hotspot control does not depend on a guest SIM or its display orientation.
         fun requested(conf: Settings, sdk: Int) = sdk >= MIN_SDK && conf.on(Settings.HOTSPOT)
@@ -107,6 +107,7 @@ class Hotspot {
         private set
     private var refresh = ""
     private var guestStopUntil = 0L
+    private var hostStopUntil = 0L
 
     // Restart only the guest when Android has already applied the new settings.
     // Only one stop may be acknowledged locally, and only for this AP session.
@@ -197,6 +198,8 @@ class Hotspot {
 
     fun request(enable: Boolean, now: Long): Action {
         if (active == null || pending != null) return Action.WAIT
+        val lateStop = !enable && now < hostStopUntil
+        hostStopUntil = 0
         if (!enable && now < guestStopUntil) {
             guestStopUntil = 0
             return Action.ALREADY
@@ -205,7 +208,7 @@ class Hotspot {
             if (enable) mirroringUntil = now + 1000
             return Action.ALREADY
         }
-        if (!enable && now < mirroringUntil) return Action.RECONCILE
+        if (lateStop || !enable && now < mirroringUntil) return Action.RECONCILE
         pending = enable
         return Action.REQUEST
     }
@@ -217,13 +220,16 @@ class Hotspot {
         return snapshot(false)
     }
 
-    fun observed(enabled: Boolean): String? {
+    fun observed(enabled: Boolean, sdk: Int = 36, now: Long = 0L): String? {
         if (active == enabled) return null
+        val echo = pending == enabled
+        // On Android 14/15 a host restart can finish before the guest acknowledges
+        // the stop. Reconcile that one late acknowledgement with the new host state.
+        if (!enabled) hostStopUntil = if (sdk < 36 && active == true && !echo) now + 2000 else 0
         active = enabled
         mirroringUntil = 0
         guestStopUntil = 0
         retried = false
-        val echo = pending == enabled
         if (echo) pending = null
         return snapshot(echo)
     }

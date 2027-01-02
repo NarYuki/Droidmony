@@ -10,6 +10,7 @@ import android.net.TetheringManager;
 import android.net.wifi.SoftApConfiguration;
 import android.net.wifi.WifiManager;
 import android.net.wifi.WifiSsid;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.ResultReceiver;
@@ -29,7 +30,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executor;
 
-/** Only called in the Shizuku UserService on API 36+. A plain Wi-Fi tethering
+/** Only called in the Shizuku UserService on API 34+. A plain Wi-Fi tethering
  * request leaves Android's saved Soft AP configuration in charge. */
 final class HotspotControl {
     private static final int WIFI = TetheringManager.TETHERING_WIFI;
@@ -273,6 +274,18 @@ final class HotspotControl {
         }
     }
 
+    // Keep the callback type out of classes loaded on Android 14 and 15.
+    @androidx.annotation.RequiresApi(36)
+    private static final class Api36 {
+        @androidx.annotation.DoNotInline
+        static void stop(TetheringManager tm, TetheringManager.TetheringRequest request, State state) {
+            tm.stopTethering(request, Runnable::run, new TetheringManager.StopTetheringCallback() {
+                public void onStopTetheringSucceeded() { state.result(0); }
+                public void onStopTetheringFailed(int error) { state.result(error); }
+            });
+        }
+    }
+
     static synchronized int set(Context base, boolean enable, byte[] expected) {
         try {
             Context c = shell(base);
@@ -290,11 +303,11 @@ final class HotspotControl {
                         public void onTetheringStarted() { state.result(0); }
                         public void onTetheringFailed(int error) { state.result(error); }
                     });
+                } else if (Build.VERSION.SDK_INT >= 36) {
+                    Api36.stop(tm, request, state);
                 } else {
-                    tm.stopTethering(request, Runnable::run, new TetheringManager.StopTetheringCallback() {
-                        public void onStopTetheringSucceeded() { state.result(0); }
-                        public void onStopTetheringFailed(int error) { state.result(error); }
-                    });
+                    // Android 14 and 15 stop by type. Only the interface callback confirms the stop.
+                    TetheringManager.class.getMethod("stopTethering", int.class).invoke(tm, WIFI);
                 }
                 boolean success = state.await(enable, 7600);
                 android.util.Log.i("msh.ap", "Wi-Fi sharing requested=" + enable + " confirmed=" + success);
