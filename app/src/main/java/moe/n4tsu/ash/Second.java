@@ -31,7 +31,7 @@ final class Second implements SurfaceHolder.Callback, View.OnTouchListener {
     try { main.startActivity(new android.content.Intent(main, Desktop.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION), android.app.ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()); } catch (RuntimeException e) { android.util.Log.w("msh", "monitor " + display, e); }
     main.h.postDelayed(() -> { if (now == this && desktop == null && shown == null && !show()) gone(); }, 3000); }
   SurfaceView fill(android.content.Context c, Window w) { view = new SurfaceView(c); view.getHolder().addCallback(this); view.setOnTouchListener(this); view.setPointerIcon(PointerIcon.getSystemIcon(c, PointerIcon.TYPE_NULL)); /* HarmonyOS draws its own */
-    view.setOnGenericMotionListener((v, e) -> panel != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && main.mouse(e, 1, panel)); view.setOnCapturedPointerListener((v, e) -> Main.touch != null && main.steps(e));
+    view.setOnGenericMotionListener((v, e) -> panel != null && e.isFromSource(InputDevice.SOURCE_MOUSE) && main.mouse(e, 1, panel));
     w.setBackgroundDrawable(new ColorDrawable(0xff000000)); w.setLayout(-1, -1); if (main.conf.on("screen.awake")) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); w.setDecorFitsSystemWindows(false);
     WindowManager.LayoutParams p = w.getAttributes(); p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; w.setAttributes(p); return view; }
   static void hide(Window w) { WindowInsetsController c = w.getInsetsController(); if (c != null) { c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); c.hide(WindowInsets.Type.systemBars()); } }
@@ -45,7 +45,7 @@ final class Second implements SurfaceHolder.Callback, View.OnTouchListener {
   public void surfaceDestroyed(SurfaceHolder h) { if (view == null || h != view.getHolder()) return; Main.surface(2, null, 0, 0, 0, 0, 0, 0, 0); }
 
   /** Its touch panel first: HarmonyOS looks for it when the screen comes (input_device_name.cfg, Main.panels()). */
-  void plug(int hz) { panel(main); int w = wide, h = high; main.h.postDelayed(() -> { if (now != this) return; double gain = droidmony.Mouse.INSTANCE.gain(w, h, dots(), Main.standard); Main.desk.external(w, h, gain); Main.stride = (float) (h / 1080.0 / gain); Main.plug(w, h, hz, dots()); main.grip(); main.syncBackground(); }, 800); }
+  void plug(int hz) { panel(main); int w = wide, h = high; main.h.postDelayed(() -> { if (now != this) return; double gain = droidmony.Mouse.INSTANCE.gain(w, h, dots(), Main.standard); Main.desk.external(w, h, gain); Main.stride = (float) (h / 1080.0 / gain); Main.plug(w, h, hz, dots()); Main.lost = SystemClock.uptimeMillis() + 8000; main.grip(); main.syncBackground(); }, 800); }
   static void panel(Main m) { if (wide == 0 || touch != null) return; try { File f = new File(m.root, "sys/devices/virtual/input/input4"); f.mkdirs(); Main.put(new File(f, "size"), wide + " " + high); touch = m.device(4, "msh touch screen 2", Main.PANEL); } catch (Exception e) { android.util.Log.w("msh", "second touch panel", e); } }
   /** HarmonyOS starts again: the old panel went with it. The screen itself is told to its display driver when that connects (native/screen.cc). */
   static void again(Main m) { shut(); panel(m); }

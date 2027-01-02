@@ -2,7 +2,7 @@ package moe.n4tsu.ash;
 import android.app.Activity; import android.content.res.Configuration; import android.os.Bundle; import android.view.*;
 
 /** HarmonyOS' second screen on a monitor that has Android's own desktop (Samsung DeX), full screen and without Android's taskbar: see Second.
-    When it has the focus, keys and the mouse go to HarmonyOS as they do from the window on the phone. */
+    When it has the focus, keys go to HarmonyOS as they do from the window on the phone. The mouse stays Android's: HarmonyOS gets it only over this window. */
 public final class Desktop extends Activity {
   Second second;
 
